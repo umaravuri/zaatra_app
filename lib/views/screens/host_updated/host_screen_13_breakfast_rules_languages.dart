@@ -24,6 +24,7 @@ class _HostScreen13BreakfastRulesLanguagesState extends State<HostScreen13Breakf
   late bool _allowsChildren;
   late List<String> _languages;
   late Set<String> _selectedLanguages;
+  bool _isSaving = false;
 
   final List<String> _defaultLanguages = [
     'Assamese',
@@ -118,19 +119,28 @@ class _HostScreen13BreakfastRulesLanguagesState extends State<HostScreen13Breakf
               Navigator.pop(ctx);
               if (text.isNotEmpty) {
                 // Call API 5
-                await HostApiService.addCustomLanguage(
+                final res = await HostApiService.addCustomLanguage(
                   language: text,
                   propertyId: _draft.propertyId,
                 );
 
-                if (mounted) {
-                  setState(() {
-                    if (!_languages.contains(text)) {
-                      _languages.add(text);
-                    }
-                    _selectedLanguages.add(text);
-                  });
+                if (!mounted) return;
+                if (res['success'] != true) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text(res['message']?.toString() ?? 'Could not add language.'),
+                      backgroundColor: Colors.redAccent,
+                    ),
+                  );
+                  return;
                 }
+
+                setState(() {
+                  if (!_languages.contains(text)) {
+                    _languages.add(text);
+                  }
+                  _selectedLanguages.add(text);
+                });
               }
             },
             child: const Text('Add', style: TextStyle(color: Colors.white)),
@@ -141,22 +151,38 @@ class _HostScreen13BreakfastRulesLanguagesState extends State<HostScreen13Breakf
   }
 
   void _onContinue() async {
+    if (_isSaving) return;
+    setState(() => _isSaving = true);
+
     final updated = _draft.copyWith(
       servesBreakfast: _servesBreakfast,
       allowsChildren: _allowsChildren,
       staffLanguages: _selectedLanguages.toList(),
     );
 
-    // Save Step 10 asynchronously
-    HostApiService.saveWizardStep(
+    final res = await HostApiService.saveWizardStep(
       step: 10,
       propertyId: updated.propertyId,
+      hostPhone: updated.hostPhone,
       payload: {
         'servesBreakfast': _servesBreakfast,
         'allowsChildren': _allowsChildren,
         'languagesSpoken': _selectedLanguages.toList(),
       },
     );
+
+    if (!mounted) return;
+    setState(() => _isSaving = false);
+
+    if (res['success'] != true) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(res['message']?.toString() ?? 'Could not save breakfast & languages. Please try again.'),
+          backgroundColor: Colors.redAccent,
+        ),
+      );
+      return;
+    }
 
     final result = await Navigator.push(
       context,

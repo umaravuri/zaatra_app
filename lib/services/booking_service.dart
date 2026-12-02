@@ -327,4 +327,33 @@ class BookingService {
 
     return [...stayItems, ...rideItems, ...heritageItems, ...banquetItems];
   }
+
+  /// Fetches bookings for [CustomerMyBookingsScreenUpdated] using
+  /// `GET /api/bookings/my-bookings?tab=<tab>&search=<search>` (with alias fallback).
+  static Future<MyBookingsResponse> fetchMyBookingsByTab({
+    required String tab,
+    String? search,
+  }) async {
+    try {
+      final cleanTab = tab.trim().toLowerCase();
+      final queryParams = <String>['tab=${Uri.encodeComponent(cleanTab)}'];
+      if (search != null && search.trim().isNotEmpty) {
+        queryParams.add('search=${Uri.encodeComponent(search.trim())}');
+      }
+      final qs = '?${queryParams.join('&')}';
+
+      var res = await ApiService.get('/bookings/my-bookings$qs');
+      if (res['success'] == true) {
+        return MyBookingsResponse.fromJson(res);
+      }
+
+      res = await ApiService.get('/bookings/customer/my-bookings$qs');
+      if (res['success'] == true) {
+        return MyBookingsResponse.fromJson(res);
+      }
+    } catch (e) {
+      debugPrint('⚠️ [BookingService] Error in fetchMyBookingsByTab($tab): $e');
+    }
+    return MyBookingsResponse(tab: tab.trim().toLowerCase());
+  }
 }

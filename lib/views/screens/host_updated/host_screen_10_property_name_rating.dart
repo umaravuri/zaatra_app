@@ -24,6 +24,7 @@ class _HostScreen10PropertyNameRatingState extends State<HostScreen10PropertyNam
   late TextEditingController _nameController;
   late String _starRating;
   late bool _isChainOrGroup;
+  bool _isSaving = false;
 
   @override
   void initState() {
@@ -43,6 +44,7 @@ class _HostScreen10PropertyNameRatingState extends State<HostScreen10PropertyNam
   }
 
   void _onContinue() async {
+    if (_isSaving) return;
     final error = HostValidators.required(_nameController.text, 'Property name');
     if (error != null) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -51,22 +53,37 @@ class _HostScreen10PropertyNameRatingState extends State<HostScreen10PropertyNam
       return;
     }
 
+    setState(() => _isSaving = true);
+
     final updated = _draft.copyWith(
       propertyName: _nameController.text.trim(),
       starRating: _starRating,
       isChainOrGroup: _isChainOrGroup,
     );
 
-    // Save Step 7 asynchronously
-    HostApiService.saveWizardStep(
+    final res = await HostApiService.saveWizardStep(
       step: 7,
       propertyId: updated.propertyId,
+      hostPhone: updated.hostPhone,
       payload: {
         'propertyName': updated.propertyName,
         'starRating': updated.starRating,
         'isPropertyManagementOrChain': updated.isChainOrGroup,
       },
     );
+
+    if (!mounted) return;
+    setState(() => _isSaving = false);
+
+    if (res['success'] != true) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(res['message']?.toString() ?? 'Could not save property name & rating. Please try again.'),
+          backgroundColor: Colors.redAccent,
+        ),
+      );
+      return;
+    }
 
     final result = await Navigator.push(
       context,

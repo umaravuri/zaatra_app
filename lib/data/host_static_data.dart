@@ -485,7 +485,7 @@ class HostStaticData {
   };
 
   static String _key(int y, int m, int d) =>
-      "${m.toString().padLeft(2, '0')}-${d.toString().padLeft(2, '0')}";
+      "${y.toString().padLeft(4, '0')}-${m.toString().padLeft(2, '0')}-${d.toString().padLeft(2, '0')}";
 
   static Map<String, dynamic> _notFoundHall() => {'success': false, 'message': 'Hall not found'};
 

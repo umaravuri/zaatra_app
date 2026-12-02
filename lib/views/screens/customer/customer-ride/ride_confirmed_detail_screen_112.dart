@@ -7,8 +7,8 @@ import '../../../../models/hotel_model.dart';
 import '../../../../models/ride_booking_model.dart';
 import '../../../../services/ride_service.dart';
 import '../../../widgets/customer_location_sharing_banner.dart';
+import '../../../widgets/route_timeline_tile.dart';
 import '../../../../services/customer_location_tracking_service.dart';
-import 'live_ride_tracking_screen_106.dart';
 import '../customer-stay/select_room_screen_54.dart';
 import 'customer_rate_ride_sheet.dart';
 import 'ride_chat_screen.dart';
@@ -58,6 +58,7 @@ class _RideConfirmedDetailScreen112State extends State<RideConfirmedDetailScreen
   String _driverRating = '';
   String _driverPhone = '';
   String _driverAvatar = '';
+  bool _driverIsVerified = true;
 
   List<Map<String, dynamic>> _timelineStops = [];
 
@@ -72,7 +73,6 @@ class _RideConfirmedDetailScreen112State extends State<RideConfirmedDetailScreen
   String _rideAcceptedDate = '';
   RidePreferences _preferences = const RidePreferences();
   TripPassDetails? _tripPassDetails;
-  String _qrPassToken = '';
   List<RoutePropertyItem> _routeProperties = [];
   bool _isLoadingProperties = false;
 
@@ -100,7 +100,6 @@ class _RideConfirmedDetailScreen112State extends State<RideConfirmedDetailScreen
       (_isUpcoming || _isPending) && (_tripPassDetails?.canCancelBooking ?? true);
   bool get _showPin => (_isUpcoming || _isActive) && _boardingPin.isNotEmpty;
   bool get _showDriverContact => _isUpcoming || _isActive;
-  bool get _canTrack => _isUpcoming || _isActive;
   bool get _canRate => _isCompleted && !_hasRated;
   bool get _showStopovers => _isUpcoming || _isActive;
 
@@ -143,6 +142,13 @@ class _RideConfirmedDetailScreen112State extends State<RideConfirmedDetailScreen
     // the booking payload, the session or the pass API.
   }
 
+  String _stripCommaBeforeYear(String value) {
+    return value
+        .replaceAll(RegExp(r'\s*[,.]\s*(?=\d{4}\b)'), ' ')
+        .replaceAll(RegExp(r'\s+,\s+'), ', ')
+        .trim();
+  }
+
   String _formatFriendlyDate(String rawDate, [String? rawTime]) {
     if (rawDate.isEmpty) return '';
     try {
@@ -151,17 +157,18 @@ class _RideConfirmedDetailScreen112State extends State<RideConfirmedDetailScreen
       if (parsed != null) {
         final days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
         final months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-        final dStr = '${days[parsed.weekday - 1]} ${parsed.day} ${months[parsed.month - 1]} . ${parsed.year}';
+        final dStr = '${days[parsed.weekday - 1]} ${parsed.day} ${months[parsed.month - 1]} ${parsed.year}';
         if (rawTime != null && rawTime.isNotEmpty) {
-          return '$dStr , $rawTime';
+          return '$dStr, $rawTime';
         }
         final hour = parsed.hour % 12 == 0 ? 12 : parsed.hour % 12;
         final ampm = parsed.hour >= 12 ? 'PM' : 'AM';
         final minute = parsed.minute.toString().padLeft(2, '0');
-        return '$dStr , $hour:$minute $ampm';
+        return '$dStr, $hour:$minute $ampm';
       }
     } catch (_) {}
-    return rawTime != null && rawTime.isNotEmpty ? '$rawDate , $rawTime' : rawDate;
+    final normalized = _stripCommaBeforeYear(rawDate);
+    return rawTime != null && rawTime.isNotEmpty ? '$normalized, $rawTime' : normalized;
   }
 
   String _formatFriendlyShortDate(String rawDate) {
@@ -171,10 +178,10 @@ class _RideConfirmedDetailScreen112State extends State<RideConfirmedDetailScreen
       final parsed = DateTime.tryParse(cleanDate);
       if (parsed != null) {
         final months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-        return '${parsed.day} ${months[parsed.month - 1]} . ${parsed.year}';
+        return '${parsed.day} ${months[parsed.month - 1]} ${parsed.year}';
       }
     } catch (_) {}
-    return rawDate;
+    return _stripCommaBeforeYear(rawDate);
   }
 
   String _getEffectiveBookingId() {
@@ -193,70 +200,6 @@ class _RideConfirmedDetailScreen112State extends State<RideConfirmedDetailScreen
       }
     }
     return '';
-  }
-
-  RideBookingSession _getEffectiveSession() {
-    final effectiveBookingId = _getEffectiveBookingId();
-    final pickupName = _timelineStops.isNotEmpty
-        ? (_timelineStops.first['title']?.toString() ?? '')
-        : '';
-    final destName = _timelineStops.length > 1
-        ? (_timelineStops.last['title']?.toString() ?? '')
-        : '';
-
-    if (widget.session != null) {
-      final s = widget.session!;
-      return s.copyWith(
-        bookingId: s.bookingId.isNotEmpty ? s.bookingId : effectiveBookingId,
-        boardingPin: s.boardingPin.isNotEmpty ? s.boardingPin : _boardingPin,
-        pickup: s.pickup.isNotEmpty ? s.pickup : pickupName,
-        destination: s.destination.isNotEmpty ? s.destination : destName,
-        date: s.date.isNotEmpty ? s.date : _checkInDate,
-        time: s.time.isNotEmpty ? s.time : _checkInTime,
-        driver: s.driver.name.isNotEmpty
-            ? s.driver
-            : RideDriver(
-                name: _driverName,
-                phone: _driverPhone,
-                rating: double.tryParse(_driverRating) ?? 0.0,
-                carModel: _driverDetails,
-                vehicleNumber: _driverDetails,
-                avatarImage: _driverAvatar,
-                departureTime: _checkInTime,
-              ),
-      );
-    }
-
-    return RideBookingSession(
-      bookingId: effectiveBookingId,
-      boardingPin: _boardingPin,
-      pickup: pickupName,
-      destination: destName,
-      date: _checkInDate,
-      time: _checkInTime,
-      driver: RideDriver(
-        name: _driverName,
-        phone: _driverPhone,
-        rating: double.tryParse(_driverRating) ?? 0.0,
-        carModel: _driverDetails,
-        vehicleNumber: _driverDetails,
-        avatarImage: _driverAvatar,
-        departureTime: _checkInTime,
-      ),
-    );
-  }
-
-  void _openRouteMap() {
-    if (!_canTrack) return;
-    Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (context) => LiveRideTrackingScreen(
-          session: _getEffectiveSession(),
-          bookingId: _getEffectiveBookingId(),
-        ),
-      ),
-    );
   }
 
   void _hydrateInitialData() {
@@ -329,6 +272,7 @@ class _RideConfirmedDetailScreen112State extends State<RideConfirmedDetailScreen
       if (s.driver.avatarImage.isNotEmpty) {
         _driverAvatar = s.driver.avatarImage;
       }
+      _driverIsVerified = s.driver.isVerifiedByAdmin;
 
       // 6. Passenger Details
       if (s.passengerName.isNotEmpty) {
@@ -439,7 +383,6 @@ class _RideConfirmedDetailScreen112State extends State<RideConfirmedDetailScreen
     if (pass.ticket.checkOutTime.isNotEmpty) _checkOutTime = pass.ticket.checkOutTime;
     if (pass.ticket.seatConfirmedValue.isNotEmpty) _seatConfirmed = pass.ticket.seatConfirmedValue;
     if (pass.boardingPin.isNotEmpty) _boardingPin = pass.boardingPin;
-    if (pass.qrPassToken.isNotEmpty) _qrPassToken = pass.qrPassToken;
     if (pass.driverName.isNotEmpty) _driverName = pass.driverName;
     if (pass.driverPhone.isNotEmpty) _driverPhone = pass.driverPhone;
     if (pass.driverAvatar.isNotEmpty) _driverAvatar = pass.driverAvatar;
@@ -590,6 +533,10 @@ class _RideConfirmedDetailScreen112State extends State<RideConfirmedDetailScreen
       }
       if (driver['avatar'] != null || driver['photo'] != null) {
         _driverAvatar = (driver['avatar'] ?? driver['photo']).toString();
+      }
+      final verifiedVal = driver['isVerifiedByAdmin'] ?? driver['isVerified'] ?? driver['verified'];
+      if (verifiedVal is bool) {
+        _driverIsVerified = verifiedVal;
       }
     }
 
@@ -1041,29 +988,75 @@ class _RideConfirmedDetailScreen112State extends State<RideConfirmedDetailScreen
     );
   }
 
-  // 1. Top Map Header with Realistic Road / Route Vector Painting
+  // 1. Top Google Map Placeholder Header
   Widget _buildTopMapHeader(BuildContext context) {
+    final topInset = MediaQuery.of(context).padding.top > 0
+        ? MediaQuery.of(context).padding.top + 8
+        : 16.0;
+
     return Stack(
       children: [
-        GestureDetector(
-          onTap: _openRouteMap,
-          child: ClipRRect(
-            borderRadius: const BorderRadius.vertical(bottom: Radius.circular(28)),
-            child: SizedBox(
-              height: 280,
-              width: double.infinity,
-              child: CustomPaint(
-                painter: _TopRouteMapPainter(),
+        ClipRRect(
+          borderRadius: const BorderRadius.vertical(bottom: Radius.circular(28)),
+          child: Container(
+            height: 260,
+            width: double.infinity,
+            decoration: const BoxDecoration(
+              gradient: LinearGradient(
+                colors: [Color(0xFFE8F0FE), Color(0xFFF1F5F9)],
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
               ),
+            ),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                SizedBox(height: topInset * 0.4),
+                Container(
+                  width: 56,
+                  height: 56,
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    shape: BoxShape.circle,
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withValues(alpha: 0.08),
+                        blurRadius: 10,
+                        offset: const Offset(0, 3),
+                      ),
+                    ],
+                  ),
+                  child: const Icon(
+                    Icons.location_on_rounded,
+                    color: Color(0xFF5945C7),
+                    size: 30,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                const Text(
+                  'Google Map',
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.bold,
+                    color: AppColors.textPrimary,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                const Text(
+                  'Live route map will appear here',
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: Color(0xFF64748B),
+                  ),
+                ),
+              ],
             ),
           ),
         ),
 
         // Back Navigation Button
         Positioned(
-          top: MediaQuery.of(context).padding.top > 0
-              ? MediaQuery.of(context).padding.top + 8
-              : 16,
+          top: topInset,
           left: 16,
           child: InkWell(
             onTap: () {
@@ -1091,45 +1084,6 @@ class _RideConfirmedDetailScreen112State extends State<RideConfirmedDetailScreen
                 Icons.arrow_back_ios_new_rounded,
                 size: 18,
                 color: AppColors.textPrimary,
-              ),
-            ),
-          ),
-        ),
-
-        // Floating "Show Route Map" badge on top map (upcoming / active only)
-        if (_canTrack)
-        Positioned(
-          bottom: 16,
-          right: 16,
-          child: GestureDetector(
-            onTap: _openRouteMap,
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(20),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.18),
-                    blurRadius: 8,
-                    offset: const Offset(0, 2),
-                  ),
-                ],
-              ),
-              child: const Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(Icons.map_rounded, size: 16, color: Color(0xFF5945C7)),
-                  SizedBox(width: 6),
-                  Text(
-                    'Show Route Map',
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.bold,
-                      color: Color(0xFF5945C7),
-                    ),
-                  ),
-                ],
               ),
             ),
           ),
@@ -1338,30 +1292,6 @@ class _RideConfirmedDetailScreen112State extends State<RideConfirmedDetailScreen
               ),
             ],
           ),
-          if (_qrPassToken.isNotEmpty) ...[
-            const SizedBox(height: 8),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-              decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: 0.15),
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Icon(Icons.qr_code_2_rounded, size: 14, color: Colors.white),
-                  const SizedBox(width: 6),
-                  Flexible(
-                    child: Text(
-                      'Pass Token: $_qrPassToken',
-                      style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Colors.white, letterSpacing: 0.5),
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
         ],
       ),
     );
@@ -1369,6 +1299,9 @@ class _RideConfirmedDetailScreen112State extends State<RideConfirmedDetailScreen
 
   // 4. Driver Information Card
   Widget _buildDriverCard() {
+    final parsedRating = double.tryParse(_driverRating) ?? 0.0;
+    final ratingDisplay = parsedRating > 0 ? parsedRating.toStringAsFixed(1) : '0 stars';
+
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
@@ -1379,22 +1312,37 @@ class _RideConfirmedDetailScreen112State extends State<RideConfirmedDetailScreen
         children: [
           Row(
             children: [
-              Container(
-                width: 48,
-                height: 48,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: const Color(0xFF5945C7).withValues(alpha: 0.15),
-                  image: _driverAvatar.isNotEmpty && _driverAvatar.startsWith('http')
-                      ? DecorationImage(
-                          image: NetworkImage(_driverAvatar),
-                          fit: BoxFit.cover,
-                        )
-                      : null,
-                ),
-                child: _driverAvatar.isEmpty || !_driverAvatar.startsWith('http')
-                    ? const Icon(Icons.person_rounded, color: Color(0xFF5945C7), size: 26)
-                    : null,
+              Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  Container(
+                    width: 48,
+                    height: 48,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: const Color(0xFF5945C7).withValues(alpha: 0.15),
+                      image: _driverAvatar.isNotEmpty && _driverAvatar.startsWith('http')
+                          ? DecorationImage(
+                              image: NetworkImage(_driverAvatar),
+                              fit: BoxFit.cover,
+                            )
+                          : null,
+                    ),
+                    child: _driverAvatar.isEmpty || !_driverAvatar.startsWith('http')
+                        ? const Icon(Icons.person_rounded, color: Color(0xFF5945C7), size: 26)
+                        : null,
+                  ),
+                  if (_driverIsVerified)
+                    Positioned(
+                      bottom: -2,
+                      right: -2,
+                      child: Image.asset(
+                        'assets/images/codicon_verified-filled.png',
+                        width: 18,
+                        height: 18,
+                      ),
+                    ),
+                ],
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -1420,7 +1368,6 @@ class _RideConfirmedDetailScreen112State extends State<RideConfirmedDetailScreen
                   ],
                 ),
               ),
-              if (_driverRating.isNotEmpty)
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                 decoration: BoxDecoration(
@@ -1433,7 +1380,7 @@ class _RideConfirmedDetailScreen112State extends State<RideConfirmedDetailScreen
                     const Icon(Icons.star_rounded, color: Color(0xFFFF7A00), size: 16),
                     const SizedBox(width: 4),
                     Text(
-                      _driverRating,
+                      ratingDisplay,
                       style: const TextStyle(
                         fontSize: 13,
                         fontWeight: FontWeight.bold,
@@ -1505,41 +1452,13 @@ class _RideConfirmedDetailScreen112State extends State<RideConfirmedDetailScreen
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            const Text(
-              'Route',
-              style: TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.bold,
-                color: AppColors.textPrimary,
-              ),
-            ),
-            if (_canTrack)
-            InkWell(
-              onTap: _openRouteMap,
-              borderRadius: BorderRadius.circular(8),
-              child: const Padding(
-                padding: EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(Icons.map_outlined, size: 16, color: Color(0xFF5945C7)),
-                    SizedBox(width: 4),
-                    Text(
-                      'Show Route Map',
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.bold,
-                        color: Color(0xFF5945C7),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ],
+        const Text(
+          'Route',
+          style: TextStyle(
+            fontSize: 16,
+            fontWeight: FontWeight.bold,
+            color: AppColors.textPrimary,
+          ),
         ),
 
         const SizedBox(height: 16),
@@ -1552,23 +1471,11 @@ class _RideConfirmedDetailScreen112State extends State<RideConfirmedDetailScreen
           )
         else
           for (final stop in _timelineStops)
-            _buildTimelineStop(
-              time: stop['time'] ?? '',
-              title: stop['title'] ?? '',
-              isFirst: stop['isFirst'] == true,
+            RouteTimelineTile(
+              time: (stop['time'] ?? '').toString(),
+              station: (stop['title'] ?? '').toString(),
+              isStart: stop['isFirst'] == true,
               isLast: stop['isLast'] == true,
-              badgeWidget: stop['isFirst'] == true
-                  ? Container(
-                      padding: const EdgeInsets.all(4),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFFFEBEE),
-                        shape: BoxShape.circle,
-                        border: Border.all(color: Colors.red.shade200),
-                      ),
-                      child: const Icon(Icons.directions_car_filled_rounded, color: Colors.red, size: 14),
-                    )
-                  : null,
-              dotColor: stop['isFirst'] == true ? Colors.red : const Color(0xFFCBD5E1),
             ),
 
         const SizedBox(height: 12),
@@ -1598,76 +1505,6 @@ class _RideConfirmedDetailScreen112State extends State<RideConfirmedDetailScreen
           ),
         ),
       ],
-    );
-  }
-
-  Widget _buildTimelineStop({
-    required String time,
-    required String title,
-    bool isFirst = false,
-    bool isLast = false,
-    Widget? badgeWidget,
-    Color dotColor = const Color(0xFF94A3B8),
-  }) {
-    return IntrinsicHeight(
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: [
-          SizedBox(
-            width: 70,
-            child: Text(
-              time,
-              textAlign: TextAlign.right,
-              style: const TextStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.bold,
-                color: AppColors.textPrimary,
-              ),
-            ),
-          ),
-
-          const SizedBox(width: 20),
-
-          Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (badgeWidget != null)
-                badgeWidget
-              else
-                Container(
-                  width: 12,
-                  height: 12,
-                  decoration: BoxDecoration(
-                    color: dotColor,
-                    shape: BoxShape.circle,
-                  ),
-                ),
-              if (!isLast)
-                Container(
-                  width: 2,
-                  height: 28,
-                  color: const Color(0xFFE2E8F0),
-                ),
-            ],
-          ),
-
-          const SizedBox(width: 20),
-
-          Expanded(
-            child: Padding(
-              padding: EdgeInsets.only(bottom: isLast ? 0 : 20.0),
-              child: Text(
-                title,
-                style: const TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.bold,
-                  color: AppColors.textPrimary,
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
     );
   }
 
@@ -1905,15 +1742,18 @@ class _RideConfirmedDetailScreen112State extends State<RideConfirmedDetailScreen
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            const Text(
-              'Stays & Stopovers Along Route',
-              style: TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.bold,
-                color: AppColors.textPrimary,
+            const Expanded(
+              child: Text(
+                'Stays & Stopovers Along Route',
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.bold,
+                  color: AppColors.textPrimary,
+                ),
               ),
             ),
-            if (_routeProperties.isNotEmpty)
+            if (_routeProperties.isNotEmpty) ...[
+              const SizedBox(width: 8),
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                 decoration: BoxDecoration(
@@ -1925,6 +1765,7 @@ class _RideConfirmedDetailScreen112State extends State<RideConfirmedDetailScreen
                   style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: AppColors.primary),
                 ),
               ),
+            ],
           ],
         ),
         const SizedBox(height: 6),
@@ -2125,20 +1966,27 @@ class _RideConfirmedDetailScreen112State extends State<RideConfirmedDetailScreen
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          prop.priceFormatted.isNotEmpty ? prop.priceFormatted : '₹${prop.price.toInt()}/night',
-                          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: AppColors.primary),
-                        ),
-                        if (prop.pricePerHourFormatted.isNotEmpty)
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
                           Text(
-                            prop.pricePerHourFormatted,
-                            style: const TextStyle(fontSize: 10, color: Color(0xFF2E7D32), fontWeight: FontWeight.w600),
+                            prop.priceFormatted.isNotEmpty ? prop.priceFormatted : '₹${prop.price.toInt()}/night',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: AppColors.primary),
                           ),
-                      ],
+                          if (prop.pricePerHourFormatted.isNotEmpty)
+                            Text(
+                              prop.pricePerHourFormatted,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(fontSize: 10, color: Color(0xFF2E7D32), fontWeight: FontWeight.w600),
+                            ),
+                        ],
+                      ),
                     ),
+                    const SizedBox(width: 6),
                     InkWell(
                       onTap: () => _navigateToSelectRoom(prop),
                       borderRadius: BorderRadius.circular(8),
@@ -2312,198 +2160,6 @@ class _RideConfirmedDetailScreen112State extends State<RideConfirmedDetailScreen
       ],
     );
   }
-}
-
-// Custom Painter for top realistic map with roads, parks, water, and car route
-class _TopRouteMapPainter extends CustomPainter {
-  @override
-  void paint(Canvas canvas, Size size) {
-    // 1. Background (Light Map Land Color)
-    final bgPaint = Paint()..color = const Color(0xFFF2EFE9);
-    canvas.drawRect(Rect.fromLTWH(0, 0, size.width, size.height), bgPaint);
-
-    // 2. Water / Lake Areas
-    final waterPaint = Paint()..color = const Color(0xFFC7E4FA);
-    final waterPath = Path()
-      ..moveTo(size.width * 0.4, size.height * 0.35)
-      ..cubicTo(size.width * 0.45, size.height * 0.3, size.width * 0.52, size.height * 0.38, size.width * 0.48, size.height * 0.48)
-      ..cubicTo(size.width * 0.44, size.height * 0.55, size.width * 0.38, size.height * 0.45, size.width * 0.4, size.height * 0.35)
-      ..close();
-    canvas.drawPath(waterPath, waterPaint);
-
-    final waterPath2 = Path()
-      ..moveTo(size.width * 0.78, 0)
-      ..lineTo(size.width, 0)
-      ..lineTo(size.width, size.height * 0.3)
-      ..cubicTo(size.width * 0.88, size.height * 0.25, size.width * 0.82, size.height * 0.1, size.width * 0.78, 0)
-      ..close();
-    canvas.drawPath(waterPath2, waterPaint);
-
-    // 3. Parks / Green Zones
-    final parkPaint = Paint()..color = const Color(0xFFD8F1D8);
-    final parkPath1 = Path()
-      ..addRRect(RRect.fromRectAndRadius(
-        Rect.fromLTWH(size.width * 0.05, size.height * 0.45, size.width * 0.22, size.height * 0.35),
-        const Radius.circular(16),
-      ));
-    canvas.drawPath(parkPath1, parkPaint);
-
-    final parkPath2 = Path()
-      ..addRRect(RRect.fromRectAndRadius(
-        Rect.fromLTWH(size.width * 0.52, size.height * 0.6, size.width * 0.25, size.height * 0.3),
-        const Radius.circular(18),
-      ));
-    canvas.drawPath(parkPath2, parkPaint);
-
-    // 4. Secondary Roads (White with subtle borders)
-    final roadPaint = Paint()
-      ..color = Colors.white
-      ..strokeWidth = 6
-      ..style = PaintingStyle.stroke;
-
-    final roadBorderPaint = Paint()
-      ..color = const Color(0xFFE3DFD7)
-      ..strokeWidth = 8
-      ..style = PaintingStyle.stroke;
-
-    final List<Path> roads = [
-      Path()..moveTo(0, size.height * 0.2)..lineTo(size.width, size.height * 0.25),
-      Path()..moveTo(0, size.height * 0.5)..lineTo(size.width, size.height * 0.45),
-      Path()..moveTo(0, size.height * 0.78)..lineTo(size.width, size.height * 0.82),
-      Path()..moveTo(size.width * 0.25, 0)..lineTo(size.width * 0.28, size.height),
-      Path()..moveTo(size.width * 0.72, 0)..lineTo(size.width * 0.68, size.height),
-    ];
-
-    for (final road in roads) {
-      canvas.drawPath(road, roadBorderPaint);
-      canvas.drawPath(road, roadPaint);
-    }
-
-    // 5. Main Arterial Highway (Yellow / Amber)
-    final highwayBorder = Paint()
-      ..color = const Color(0xFFEAD295)
-      ..strokeWidth = 9
-      ..style = PaintingStyle.stroke;
-    final highwayFill = Paint()
-      ..color = const Color(0xFFFBE6A2)
-      ..strokeWidth = 7
-      ..style = PaintingStyle.stroke;
-
-    final highway = Path()
-      ..moveTo(0, size.height * 0.4)
-      ..cubicTo(size.width * 0.35, size.height * 0.35, size.width * 0.65, size.height * 0.15, size.width, size.height * 0.18);
-    canvas.drawPath(highway, highwayBorder);
-    canvas.drawPath(highway, highwayFill);
-
-    final highway2 = Path()
-      ..moveTo(0, size.height * 0.7)
-      ..cubicTo(size.width * 0.4, size.height * 0.72, size.width * 0.7, size.height * 0.5, size.width, size.height * 0.45);
-    canvas.drawPath(highway2, highwayBorder);
-    canvas.drawPath(highway2, highwayFill);
-
-    // 6. Active Trip Route (Vibrant Blue Polyline)
-    final routeBorder = Paint()
-      ..color = const Color(0xFF1565C0)
-      ..strokeWidth = 6.5
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round
-      ..style = PaintingStyle.stroke;
-
-    final routeFill = Paint()
-      ..color = const Color(0xFF2196F3)
-      ..strokeWidth = 4.5
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round
-      ..style = PaintingStyle.stroke;
-
-    final startPoint = Offset(size.width * 0.46, size.height * 0.14);
-    final endPoint = Offset(size.width * 0.32, size.height * 0.78);
-
-    final routePath = Path()
-      ..moveTo(startPoint.dx, startPoint.dy)
-      ..lineTo(size.width * 0.46, size.height * 0.22)
-      ..cubicTo(size.width * 0.48, size.height * 0.28, size.width * 0.52, size.height * 0.32, size.width * 0.51, size.height * 0.4)
-      ..lineTo(size.width * 0.45, size.height * 0.52)
-      ..cubicTo(size.width * 0.42, size.height * 0.6, size.width * 0.38, size.height * 0.64, size.width * 0.35, size.height * 0.72)
-      ..lineTo(endPoint.dx, endPoint.dy);
-
-    canvas.drawPath(routePath, routeBorder);
-    canvas.drawPath(routePath, routeFill);
-
-    // 7. Start Point Pin
-    _drawLocationPin(canvas, startPoint, isOrigin: true);
-
-    // 8. End Point Pin
-    _drawLocationPin(canvas, endPoint, isOrigin: false);
-
-    // 9. Car Marker on the Blue Polyline
-    _drawCarMarker(canvas, Offset(size.width * 0.51, size.height * 0.42));
-  }
-
-  void _drawLocationPin(Canvas canvas, Offset pos, {required bool isOrigin}) {
-    final outerPaint = Paint()
-      ..color = const Color(0xFF16A34A)
-      ..style = PaintingStyle.fill;
-    canvas.drawCircle(pos, 11, outerPaint);
-
-    final whitePaint = Paint()
-      ..color = Colors.white
-      ..style = PaintingStyle.fill;
-    canvas.drawCircle(pos, 7, whitePaint);
-
-    final corePaint = Paint()
-      ..color = const Color(0xFF16A34A)
-      ..style = PaintingStyle.fill;
-    canvas.drawCircle(pos, 4, corePaint);
-  }
-
-  void _drawCarMarker(Canvas canvas, Offset pos) {
-    canvas.save();
-    canvas.translate(pos.dx, pos.dy);
-
-    final shadowPaint = Paint()
-      ..color = Colors.black.withValues(alpha: 0.25)
-      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4);
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(
-        const Rect.fromLTWH(-12, -22, 24, 44),
-        const Radius.circular(10),
-      ),
-      shadowPaint,
-    );
-
-    final bodyPaint = Paint()..color = Colors.white;
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(
-        const Rect.fromLTWH(-11, -21, 22, 42),
-        const Radius.circular(9),
-      ),
-      bodyPaint,
-    );
-
-    final glassPaint = Paint()..color = const Color(0xFF1E293B);
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(
-        const Rect.fromLTWH(-8, -14, 16, 8),
-        const Radius.circular(3),
-      ),
-      glassPaint,
-    );
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(
-        const Rect.fromLTWH(-7, 4, 14, 6),
-        const Radius.circular(2),
-      ),
-      glassPaint,
-    );
-    canvas.drawRect(const Rect.fromLTWH(-13, -12, 2, 4), glassPaint);
-    canvas.drawRect(const Rect.fromLTWH(11, -12, 2, 4), glassPaint);
-
-    canvas.restore();
-  }
-
-  @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
 
 // Dashed Line Painter for Card Divider

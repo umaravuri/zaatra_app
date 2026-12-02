@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../../models/host_updated_property_draft_model.dart';
+import '../../../services/host_api_service.dart';
 import 'widgets/host_components.dart';
 import 'host_screen_7_listing_confirmation.dart';
 
@@ -20,6 +21,7 @@ class HostScreen6PropertyCount extends StatefulWidget {
 class _HostScreen6PropertyCountState extends State<HostScreen6PropertyCount> {
   late HostUpdatedPropertyDraft _draft;
   late String _countMode;
+  bool _isSaving = false;
 
   @override
   void initState() {
@@ -29,7 +31,33 @@ class _HostScreen6PropertyCountState extends State<HostScreen6PropertyCount> {
   }
 
   void _onContinue() async {
+    if (_isSaving) return;
+    setState(() => _isSaving = true);
+
     final updated = _draft.copyWith(listingCountMode: _countMode);
+    final res = await HostApiService.saveWizardStep(
+      step: 2,
+      propertyId: updated.propertyId,
+      hostPhone: updated.hostPhone,
+      payload: {
+        'category': updated.propertyType,
+        'listingScope': updated.listingScope,
+      },
+    );
+
+    if (!mounted) return;
+    setState(() => _isSaving = false);
+
+    if (res['success'] != true) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(res['message']?.toString() ?? 'Could not save listing scope. Please try again.'),
+          backgroundColor: Colors.redAccent,
+        ),
+      );
+      return;
+    }
+
     final result = await Navigator.push(
       context,
       MaterialPageRoute(

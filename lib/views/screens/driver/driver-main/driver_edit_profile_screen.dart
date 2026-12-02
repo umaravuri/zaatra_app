@@ -125,8 +125,9 @@ class _DriverEditProfileScreenState extends State<DriverEditProfileScreen> {
               if (v['vehicleName'] != null && v['vehicleName'].toString().isNotEmpty) {
                 _vehicleController.text = v['vehicleName'].toString();
               }
-              if (v['vehicleNumberPlate'] != null && v['vehicleNumberPlate'].toString().isNotEmpty) {
-                _plateController.text = v['vehicleNumberPlate'].toString();
+              final plateVal = v['numberPlate'] ?? v['vehicleNumberPlate'];
+              if (plateVal != null && plateVal.toString().isNotEmpty) {
+                _plateController.text = plateVal.toString();
               }
             });
           }

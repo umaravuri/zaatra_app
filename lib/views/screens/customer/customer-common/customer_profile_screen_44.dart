@@ -496,9 +496,13 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
 
   // 1. Profile Header Widget matching 88246826.png
   Widget _buildProfileHeader() {
+    final topPad = MediaQuery.of(context).padding.top > 0
+        ? MediaQuery.of(context).padding.top + 8
+        : 20.0;
+
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.fromLTRB(20, 52, 20, 20),
+      padding: EdgeInsets.fromLTRB(20, topPad, 20, 20),
       decoration: const BoxDecoration(
         color: Color(0xFF5B3AA8),
         borderRadius: BorderRadius.vertical(bottom: Radius.circular(24)),
@@ -506,6 +510,36 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          Row(
+            children: [
+              InkWell(
+                onTap: () => Navigator.maybePop(context),
+                borderRadius: BorderRadius.circular(20),
+                child: Container(
+                  padding: const EdgeInsets.all(8),
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.16),
+                    shape: BoxShape.circle,
+                  ),
+                  child: const Icon(
+                    Icons.arrow_back_ios_new_rounded,
+                    color: Colors.white,
+                    size: 18,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 12),
+              const Text(
+                'Profile',
+                style: TextStyle(
+                  fontSize: 17,
+                  fontWeight: FontWeight.w600,
+                  color: Colors.white,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [

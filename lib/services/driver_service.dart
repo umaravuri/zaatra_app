@@ -587,6 +587,111 @@ class DriverService {
     }
   }
 
+  static String _phoneQuery(String? phone) {
+    if (phone == null || phone.isEmpty) return '';
+    final clean = phone.replaceAll(RegExp(r'[^0-9]'), '');
+    final ten = clean.length >= 10 ? clean.substring(clean.length - 10) : clean;
+    return ten.isNotEmpty ? '?phone=$ten' : '';
+  }
+
+  // 9a. GET Full Driver Profile
+  // Endpoint: GET /drivers/profile
+  static Future<Map<String, dynamic>> getDriverProfile({String? phone}) async {
+    try {
+      final query = _phoneQuery(phone);
+      return await ApiService.get('/drivers/profile$query');
+    } catch (e) {
+      return {
+        'success': false,
+        'message': 'Failed to fetch driver profile: $e',
+      };
+    }
+  }
+
+  // 9b. PUT Update Full Driver Profile
+  // Endpoint: PUT /drivers/profile
+  static Future<Map<String, dynamic>> updateDriverProfile({
+    String? fullName,
+    String? phoneNumber,
+    String? email,
+    String? city,
+    String? vehicleName,
+    String? makeBrand,
+    String? model,
+    String? type,
+    String? numberPlate,
+    String? fuelType,
+    String? capacity,
+    String? licenseNumber,
+    dynamic photoFile,
+    dynamic drivingLicenseFrontFile,
+    dynamic drivingLicenseBackFile,
+    dynamic rcDocumentFile,
+    dynamic insuranceDocumentFile,
+    dynamic pollutionDocumentFile,
+  }) async {
+    try {
+      final hasFiles = photoFile != null ||
+          drivingLicenseFrontFile != null ||
+          drivingLicenseBackFile != null ||
+          rcDocumentFile != null ||
+          insuranceDocumentFile != null ||
+          pollutionDocumentFile != null;
+
+      if (hasFiles) {
+        final fields = <String, String>{
+          if (fullName != null) 'fullName': fullName,
+          if (phoneNumber != null) 'phoneNumber': phoneNumber,
+          if (email != null) 'email': email,
+          if (city != null) 'city': city,
+          if (vehicleName != null) 'vehicleName': vehicleName,
+          if (makeBrand != null) 'makeBrand': makeBrand,
+          if (model != null) 'model': model,
+          if (type != null) 'type': type,
+          if (numberPlate != null) 'numberPlate': numberPlate,
+          if (fuelType != null) 'fuelType': fuelType,
+          if (capacity != null) 'capacity': capacity,
+          if (licenseNumber != null) 'licenseNumber': licenseNumber,
+        };
+        final files = <String, dynamic>{
+          if (photoFile != null) 'photo': photoFile,
+          if (drivingLicenseFrontFile != null) 'drivingLicenseFront': drivingLicenseFrontFile,
+          if (drivingLicenseBackFile != null) 'drivingLicenseBack': drivingLicenseBackFile,
+          if (rcDocumentFile != null) 'rcDocument': rcDocumentFile,
+          if (insuranceDocumentFile != null) 'insuranceDocument': insuranceDocumentFile,
+          if (pollutionDocumentFile != null) 'pollutionDocument': pollutionDocumentFile,
+        };
+        return await ApiService.uploadMultiFieldMultipart(
+          '/drivers/profile',
+          method: 'PUT',
+          fields: fields,
+          files: files,
+        );
+      }
+
+      final body = <String, dynamic>{
+        if (fullName != null) 'fullName': fullName,
+        if (phoneNumber != null) 'phoneNumber': phoneNumber,
+        if (email != null) 'email': email,
+        if (city != null) 'city': city,
+        if (vehicleName != null) 'vehicleName': vehicleName,
+        if (makeBrand != null) 'makeBrand': makeBrand,
+        if (model != null) 'model': model,
+        if (type != null) 'type': type,
+        if (numberPlate != null) 'numberPlate': numberPlate,
+        if (fuelType != null) 'fuelType': fuelType,
+        if (capacity != null) 'capacity': capacity,
+        if (licenseNumber != null) 'licenseNumber': licenseNumber,
+      };
+      return await ApiService.put('/drivers/profile', body);
+    } catch (e) {
+      return {
+        'success': false,
+        'message': 'Failed to update driver profile: $e',
+      };
+    }
+  }
+
   // 10. GET Driver Personal Information (View Profile)
   // Endpoint: GET /drivers/profile/personal
   static Future<Map<String, dynamic>> getPersonalInfo({String? phone}) async {
@@ -988,14 +1093,19 @@ class DriverService {
     String? vehicleYear,
     dynamic rcDocumentFile,
     dynamic insuranceDocumentFile,
+    dynamic pollutionDocumentFile,
   }) async {
     try {
-      if (rcDocumentFile != null || insuranceDocumentFile != null) {
+      if (rcDocumentFile != null || insuranceDocumentFile != null || pollutionDocumentFile != null) {
         final fields = <String, String>{
           if (vehicleName != null) 'vehicleName': vehicleName,
+          if (vehicleMake != null) 'makeBrand': vehicleMake,
           if (vehicleMake != null) 'vehicleMake': vehicleMake,
+          if (vehicleModel != null) 'model': vehicleModel,
           if (vehicleModel != null) 'vehicleModel': vehicleModel,
+          if (vehicleType != null) 'type': vehicleType,
           if (vehicleType != null) 'vehicleType': vehicleType,
+          if (vehicleNumberPlate != null) 'numberPlate': vehicleNumberPlate,
           if (vehicleNumberPlate != null) 'vehicleNumberPlate': vehicleNumberPlate,
           if (fuelType != null) 'fuelType': fuelType,
           if (capacity != null) 'capacity': capacity,
@@ -1004,6 +1114,7 @@ class DriverService {
         final files = <String, dynamic>{
           if (rcDocumentFile != null) 'rcDocument': rcDocumentFile,
           if (insuranceDocumentFile != null) 'insuranceDocument': insuranceDocumentFile,
+          if (pollutionDocumentFile != null) 'pollutionDocument': pollutionDocumentFile,
         };
         return await ApiService.uploadMultiFieldMultipart(
           '/drivers/profile/vehicle',
@@ -1014,9 +1125,13 @@ class DriverService {
       }
       final body = {
         if (vehicleName != null) 'vehicleName': vehicleName,
+        if (vehicleMake != null) 'makeBrand': vehicleMake,
         if (vehicleMake != null) 'vehicleMake': vehicleMake,
+        if (vehicleModel != null) 'model': vehicleModel,
         if (vehicleModel != null) 'vehicleModel': vehicleModel,
+        if (vehicleType != null) 'type': vehicleType,
         if (vehicleType != null) 'vehicleType': vehicleType,
+        if (vehicleNumberPlate != null) 'numberPlate': vehicleNumberPlate,
         if (vehicleNumberPlate != null) 'vehicleNumberPlate': vehicleNumberPlate,
         if (fuelType != null) 'fuelType': fuelType,
         if (capacity != null) 'capacity': capacity,

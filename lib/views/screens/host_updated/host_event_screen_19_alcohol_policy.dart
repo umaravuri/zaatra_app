@@ -22,16 +22,7 @@ class HostEventScreen19AlcoholPolicy extends StatefulWidget {
 class _HostEventScreen19AlcoholPolicyState extends State<HostEventScreen19AlcoholPolicy> {
   static const _permitOptions = ['Not Permitted', 'Permitted only with prior approval'];
   static const _arrangeOptions = ['Venue only', 'Licensed vendor only', 'Customer can arrange'];
-  static const _locations = [
-    'Designated bar area',
-    'Dining Area',
-    'Indoor event area',
-    'Outdoor event area',
-    'Lawn',
-    'Pool side',
-    'Private rooms',
-    'Other designated area',
-  ];
+  List<String> get _locations => (widget.eventData['eventOptions']?['alcoholAreas'] as List?)?.cast<String>() ?? const [];
   static const _cancellationOptions = [
     'No cancellation by guests',
     'Guests who cancel within 24 hours will have their cancellation fee waived.',

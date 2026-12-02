@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../../../services/driver_service.dart';
+import '../../shared/ride_messages_screen.dart';
 import 'driver_booking_requests_screen_99.dart';
 
 class DriverMessagesScreen88246846 extends StatefulWidget {
@@ -96,11 +97,23 @@ class _DriverMessagesScreen88246846State extends State<DriverMessagesScreen88246
     if (convId.isNotEmpty) {
       DriverService.markConversationAsRead(convId);
     }
-    await showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (ctx) => _ChatDetailBottomSheet(thread: thread),
+    final name = (thread['participantName'] ?? thread['name'] ?? thread['customerName'] ?? 'Passenger').toString();
+    final initials = (thread['initials'] ??
+            (name.isNotEmpty ? name.trim().split(' ').map((e) => e[0]).take(2).join().toUpperCase() : 'PS'))
+        .toString();
+
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => RideMessagesScreen(
+          conversationId: convId,
+          contactName: name,
+          contactInitials: initials,
+          messagesCount: _messages.length,
+          requestsCount: _requests.length,
+          isDriver: true,
+        ),
+      ),
     );
     if (mounted) {
       _loadData();

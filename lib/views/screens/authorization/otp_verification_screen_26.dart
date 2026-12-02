@@ -180,6 +180,7 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
     try {
       // 1. Call Backend Mobile Login Step 2: POST /api/auth/mobile/verify-otp
       bool isBackendVerified = false;
+      String? serverVerifiedPhone;
       Map<String, dynamic>? verifiedRoles;
       try {
         final res = await AuthService.verifyOtpMobile(
@@ -188,6 +189,7 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
         );
         if (res['success'] == true || res['verified'] == true) {
           isBackendVerified = true;
+          if (res['verified'] == true && res['phone'] is String) serverVerifiedPhone = res['phone'];
           if (res['roles'] is Map) {
             verifiedRoles = Map<String, dynamic>.from(res['roles']);
           }
@@ -244,6 +246,7 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
             phoneNumber: widget.phoneNumber,
             userName: widget.userName,
             roles: verifiedRoles,
+            serverVerifiedPhone: serverVerifiedPhone,
           ),
         ),
         (route) => false,

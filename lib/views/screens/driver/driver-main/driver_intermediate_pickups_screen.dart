@@ -68,6 +68,11 @@ class _SelectablePickupPoint {
   LocationPoint? locationPoint;
   bool isSelected;
   double? price;
+  double? priceFromOrigin;
+  double? priceToDestination;
+  double? distanceFromOriginKm;
+  double? distanceToDestinationKm;
+  String? amountText;
   String? etaTime;
   bool isOffCorridor;
 
@@ -78,6 +83,11 @@ class _SelectablePickupPoint {
     this.locationPoint,
     this.isSelected = true,
     this.price,
+    this.priceFromOrigin,
+    this.priceToDestination,
+    this.distanceFromOriginKm,
+    this.distanceToDestinationKm,
+    this.amountText,
     this.etaTime,
     this.isOffCorridor = false,
   });
@@ -240,6 +250,7 @@ class _DriverIntermediatePickupsScreenState
         'latitude': p.locationPoint?.latitude ?? 0.0,
         'longitude': p.locationPoint?.longitude ?? 0.0,
         'time': p.etaTime ?? '',
+        if (p.price != null && p.price! > 0) 'price': p.price,
       };
     }).toList();
 
@@ -273,15 +284,34 @@ class _DriverIntermediatePickupsScreenState
               }
 
               if (match != null) {
-                final rawP = match['price'] ??
-                    match['suggestedPrice'] ??
-                    match['priceToDestination'] ??
-                    match['fare'];
-                if (rawP != null) {
-                  final parsed = double.tryParse(rawP.toString().replaceAll(RegExp(r'[^0-9.]'), ''));
-                  if (parsed != null && parsed > 0) {
-                    pt.price = parsed;
-                  }
+                double? parseNum(dynamic val) {
+                  if (val == null) return null;
+                  return double.tryParse(val.toString().replaceAll(RegExp(r'[^0-9.]'), ''));
+                }
+
+                final parsedToDest = parseNum(
+                  match['priceToDestination'] ??
+                      match['suggestedPriceToDestination'] ??
+                      match['price'] ??
+                      match['suggestedPrice'] ??
+                      match['fare'],
+                );
+                if (parsedToDest != null && parsedToDest > 0) {
+                  pt.price = parsedToDest;
+                  pt.priceToDestination = parsedToDest;
+                }
+                final parsedFromOrigin = parseNum(
+                  match['priceFromOrigin'] ?? match['suggestedPriceFromOrigin'],
+                );
+                if (parsedFromOrigin != null && parsedFromOrigin > 0) {
+                  pt.priceFromOrigin = parsedFromOrigin;
+                }
+                final distFrom = parseNum(match['distanceFromOriginKm']);
+                if (distFrom != null) pt.distanceFromOriginKm = distFrom;
+                final distTo = parseNum(match['distanceToDestinationKm']);
+                if (distTo != null) pt.distanceToDestinationKm = distTo;
+                if (match['amountText'] != null && match['amountText'].toString().isNotEmpty) {
+                  pt.amountText = match['amountText'].toString();
                 }
 
                 // Bind time/ETA, landmark, and pincode returned by backend
@@ -987,6 +1017,17 @@ class _DriverIntermediatePickupsScreenState
                     color: AppColors.textSecondary,
                   ),
                 ),
+                if (point.distanceToDestinationKm != null ||
+                    point.distanceFromOriginKm != null) ...[
+                  const SizedBox(height: 2),
+                  Text(
+                    'To destination: ${point.distanceToDestinationKm?.toStringAsFixed(0) ?? "--"} km • From origin: ${point.distanceFromOriginKm?.toStringAsFixed(0) ?? "--"} km',
+                    style: const TextStyle(
+                      fontSize: 11,
+                      color: AppColors.textSecondary,
+                    ),
+                  ),
+                ],
               ],
             ),
           ),

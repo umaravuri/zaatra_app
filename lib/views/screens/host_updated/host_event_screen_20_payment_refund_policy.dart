@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
+import '../../../services/host_api_service.dart';
+import '../../../models/host_event_unit.dart';
 import '../../../models/host_updated_property_draft_model.dart';
 import 'widgets/host_form_widgets.dart';
 
@@ -43,16 +46,40 @@ class _HostEventScreen20PaymentRefundPolicyState
     super.dispose();
   }
 
-  void _onSaveUnit() {
+  final _photos = <String>[];
+  bool _uploading = false;
+
+  Future<void> _addPhotos() async {
+    if (_uploading || _saving || _uncertain) return;
+    setState(() => _uploading = true);
+    try {
+      final images = await ImagePicker().pickMultiImage();
+      if (images.isEmpty || !mounted) return;
+      final paths = await HostApiService.uploadUnitPhotos(images);
+      if (mounted) setState(() => _photos.addAll(paths));
+    } catch (_) {
+      if (mounted) showHostError(context, 'Venue photos could not be uploaded.');
+    } finally {
+      if (mounted) setState(() => _uploading = false);
+    }
+  }
+
+  bool _saving = false;
+  bool _uncertain = false;
+
+  Future<void> _onSaveUnit() async {
+    if (_saving) return;
+    if (_uncertain) { Navigator.pop(context, widget.draft); return; }
+    if (_uploading) return;
     if (_refund.isEmpty) {
       return showHostError(context, 'Select a refund option for the non-refundable rate plan');
     }
 
     // Everything collected across the event steps becomes one unit.
     final eventUnit = <String, dynamic>{
-      'unitId': 'unit_${DateTime.now().millisecondsSinceEpoch}',
       'purpose': 'Events Booking',
       ...widget.eventData,
+      'photos': [...?((widget.eventData['photos'] as List?)?.whereType<String>()), ..._photos],
       'nonRefundablePlan': {
         'option': _refund,
         'conditions': _nonRefundableConditions.text.trim(),
@@ -62,25 +89,35 @@ class _HostEventScreen20PaymentRefundPolicyState
       'safetySecurity': _safetySecurity.text.trim(),
     };
 
-    final updatedUnits = List<Map<String, dynamic>>.from(widget.draft.units)..add(eventUnit);
-    final updatedDraft = widget.draft.copyWith(units: updatedUnits);
-
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Event unit added successfully!'),
-        backgroundColor: Color(0xFF2E7D32),
-      ),
-    );
-    Navigator.pop(context, updatedDraft);
+    setState(() => _saving = true);
+    try {
+      final payload = HostEventUnitDraft(widget.draft.propertyId, eventUnit).toRequest();
+      final id = await HostApiService.createEventUnit(payload);
+      if (!mounted) return;
+      final updated = [...widget.draft.units, {...eventUnit, 'unitId':id}];
+      Navigator.pop(context, widget.draft.copyWith(units:updated));
+    } on UnconfirmedEventCreation {
+      if (!mounted) return;
+      setState(() => _uncertain = true);
+      showHostError(context,'Save could not be confirmed. Check the unit inventory before adding this venue again.');
+    } catch (_) {
+      if (mounted) showHostError(context,'Could not save the venue. Check your property, session and event details.');
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    return HostFormPage(
+    return PopScope(canPop: !_saving && !_uncertain, child: AbsorbPointer(absorbing:_saving, child: HostFormPage(
+      onBack: () { if (!_saving) Navigator.pop(context,_uncertain ? widget.draft : null); },
       title: 'Policies',
-      buttonText: 'Save Event Unit',
+      buttonText: _uncertain ? 'Check saved units' : _saving ? 'Saving venue…' : 'Save Event Unit',
       onContinue: _onSaveUnit,
       children: [
+        TextButton.icon(onPressed: _uploading ? null : _addPhotos, icon: const Icon(Icons.add_a_photo),
+          label:Text(_uploading ? 'Uploading venue photos…' : 'Add venue photos')),
+        if (_photos.isNotEmpty) Text('${_photos.length} venue photos uploaded'),
         HostSingleChoice(
           question: 'Non - refundable rate plan',
           options: _refundOptions,
@@ -108,7 +145,7 @@ class _HostEventScreen20PaymentRefundPolicyState
           maxLines: 3,
         ),
       ],
-    );
+    )));
   }
 }
 

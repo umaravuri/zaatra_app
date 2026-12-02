@@ -25,6 +25,7 @@ class HostUpdatedPropertyDraft {
   final List<Map<String, dynamic>> units;
   final Map<String, dynamic> payoutDetails;
   final String invoiceName;
+  final Map<String,String> billingAddress;
   final bool invoiceAddressSame;
   final String entityType; // 'individual' or 'business'
   final List<Map<String, String>> owners; // [{'firstName': '', 'lastName': '', 'dob': ''}]
@@ -39,11 +40,12 @@ class HostUpdatedPropertyDraft {
   final String hostPhone;
   final String hostName;
   final String hostEmail;
+  final List<String> propertyPhotos;
 
   const HostUpdatedPropertyDraft({
     this.propertyId = '',
     this.propertyType = '',
-    this.listingCountMode = 'multiple',
+    this.listingCountMode = '',
     this.locationInput = '',
     this.hNo = '',
     this.street = '',
@@ -67,6 +69,7 @@ class HostUpdatedPropertyDraft {
     this.units = const [],
     this.payoutDetails = const {},
     this.invoiceName = '',
+    this.billingAddress = const {},
     this.invoiceAddressSame = true,
     this.entityType = 'individual',
     this.owners = const [],
@@ -81,10 +84,13 @@ class HostUpdatedPropertyDraft {
     this.hostPhone = '',
     this.hostName = '',
     this.hostEmail = '',
+    this.propertyPhotos = const [],
   });
 
-  String get listingScope =>
-      listingCountMode.toLowerCase().contains('single') ? 'SINGLE_UNIT' : 'MULTIPLE_UNITS';
+  String get listingScope {
+    if (listingCountMode.trim().isEmpty) return '';
+    return listingCountMode.toLowerCase().contains('single') ? 'SINGLE_UNIT' : 'MULTIPLE_UNITS';
+  }
 
   HostUpdatedPropertyDraft copyWith({
     String? propertyId,
@@ -113,6 +119,7 @@ class HostUpdatedPropertyDraft {
     List<Map<String, dynamic>>? units,
     Map<String, dynamic>? payoutDetails,
     String? invoiceName,
+    Map<String,String>? billingAddress,
     bool? invoiceAddressSame,
     String? entityType,
     List<Map<String, String>>? owners,
@@ -127,6 +134,7 @@ class HostUpdatedPropertyDraft {
     String? hostPhone,
     String? hostName,
     String? hostEmail,
+    List<String>? propertyPhotos,
   }) {
     return HostUpdatedPropertyDraft(
       propertyId: propertyId ?? this.propertyId,
@@ -155,6 +163,7 @@ class HostUpdatedPropertyDraft {
       units: units ?? this.units,
       payoutDetails: payoutDetails ?? this.payoutDetails,
       invoiceName: invoiceName ?? this.invoiceName,
+      billingAddress: billingAddress ?? this.billingAddress,
       invoiceAddressSame: invoiceAddressSame ?? this.invoiceAddressSame,
       entityType: entityType ?? this.entityType,
       owners: owners ?? this.owners,
@@ -169,6 +178,7 @@ class HostUpdatedPropertyDraft {
       hostPhone: hostPhone ?? this.hostPhone,
       hostName: hostName ?? this.hostName,
       hostEmail: hostEmail ?? this.hostEmail,
+      propertyPhotos: propertyPhotos ?? this.propertyPhotos,
     );
   }
 
@@ -200,6 +210,7 @@ class HostUpdatedPropertyDraft {
       'units': units,
       'payoutDetails': payoutDetails,
       'invoiceName': invoiceName,
+      'billingAddress': billingAddress,
       'invoiceAddressSame': invoiceAddressSame,
       'entityType': entityType,
       'owners': owners,
@@ -214,14 +225,18 @@ class HostUpdatedPropertyDraft {
       'hostPhone': hostPhone,
       'hostName': hostName,
       'hostEmail': hostEmail,
+      'propertyPhotos': propertyPhotos,
     };
   }
 
   factory HostUpdatedPropertyDraft.fromMap(Map<String, dynamic> map) {
     return HostUpdatedPropertyDraft(
       propertyId: map['propertyId'] ?? '',
-      propertyType: map['propertyType'] ?? '',
-      listingCountMode: map['listingCountMode'] ?? 'multiple',
+      propertyType: map['propertyType'] ?? map['type'] ?? '',
+      listingCountMode: map['listingCountMode'] ??
+          (map['listingScope']?.toString().toUpperCase() == 'SINGLE_UNIT'
+              ? 'single'
+              : (map['listingScope']?.toString().toUpperCase() == 'MULTIPLE_UNITS' ? 'multiple' : '')),
       locationInput: map['locationInput'] ?? '',
       hNo: map['hNo'] ?? '',
       street: map['street'] ?? '',
@@ -245,6 +260,7 @@ class HostUpdatedPropertyDraft {
       units: List<Map<String, dynamic>>.from(map['units'] ?? const []),
       payoutDetails: Map<String, dynamic>.from(map['payoutDetails'] ?? const {}),
       invoiceName: map['invoiceName'] ?? '',
+      billingAddress: Map<String,String>.from(map['billingAddress'] ?? {}),
       invoiceAddressSame: map['invoiceAddressSame'] ?? true,
       entityType: map['entityType'] ?? 'individual',
       owners: (map['owners'] as List?)
@@ -262,6 +278,7 @@ class HostUpdatedPropertyDraft {
       hostPhone: map['hostPhone'] ?? '',
       hostName: map['hostName'] ?? '',
       hostEmail: map['hostEmail'] ?? '',
+      propertyPhotos: List<String>.from(map['propertyPhotos'] ?? map['images'] ?? const []),
     );
   }
 }

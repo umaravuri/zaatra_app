@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../../models/host_updated_property_draft_model.dart';
 import 'widgets/host_components.dart';
+import '../../../services/host_api_service.dart';
 import 'host_event_screen_12_selected_options.dart';
 import 'host_screen_16_unit_type.dart';
 
@@ -9,11 +10,13 @@ import 'host_screen_16_unit_type.dart';
 class HostEventScreen11EventTypes extends StatefulWidget {
   final HostUpdatedPropertyDraft draft;
   final Map<String, dynamic>? initialEventData;
+  final bool managingListing;
 
   const HostEventScreen11EventTypes({
     super.key,
     required this.draft,
     this.initialEventData,
+    this.managingListing = false,
   });
 
   @override
@@ -28,100 +31,12 @@ class _HostEventScreen11EventTypesState extends State<HostEventScreen11EventType
   String _bookingAcceptance = 'Review every request';
   late TextEditingController _hallCountController;
 
-  final List<String> _venueTypes = const [
-    'Banquet Hall',
-    'Convention Center',
-    'Lawn / Open Ground',
-    'Poolside Venue',
-    'Terrace / Rooftop',
-    'Conference Hall',
-    'Auditorium',
-    'Resort Grounds',
-  ];
-
-  // 10 Event Categories Definition
-  final Map<String, List<String>> _eventCategoriesData = {
-    '1. Wedding and marriage': [
-      'Wedding',
-      'Reception',
-      'Engagement',
-      'Sangeet',
-      'Mehandi Night',
-      'Haldi Cermony',
-      'Pelli choopulu',
-      'Pelli koduku',
-    ],
-    '2. Pre - Wedding Events': [
-      'Bride and groom Introduction',
-      'Ring Ceremony',
-      'Roka Ceremony',
-      'Pelli koduku Fest',
-      'Bacheolor and Bachelorette Party',
-    ],
-    '3. Life stage Ceremonies': [
-      'Upanayanam /Thread Ceremony',
-      'Ear piercing Ceremony /Karnavedha',
-      'Seemantham / Baby Shower',
-      'Pelli koduku Fest',
-      'Naming Ceremony / Craddle Ceremony',
-      'Housing Ceremony / House Warming',
-      'Puberty Ceremony',
-    ],
-    '4. Birthday and Anniversary': [
-      'Birthday',
-      'Silver Jubilee Function',
-      'Golden Jubilee Function',
-      'Wedding Anniversary',
-    ],
-    '5. Family and Social Events': [
-      'Family get - together',
-      'Reunion - School, college, Family',
-      'Retirement Function',
-      'Felicitation Ceremony',
-      'Farewell Party',
-      'Community Feast',
-    ],
-    '6. Funeral and memorial': [
-      'Condolence Meeting',
-      'Prayer Meeting',
-      '11th Day Ceremony',
-      'Annual Death Anniversary',
-    ],
-    '7. Religious Gathering': [
-      'satyanarayana pooja Gathering',
-      'Upanayanam Fest',
-      'Community Religious Celebration',
-      'Eid milan Party',
-      'christmas celebration',
-      'sankranthi celebrations',
-      'Ugadi celebrations',
-    ],
-    '8. Corporate and Professionals': [
-      'Conference and Seminar',
-      'Workshop and Training',
-      'Product Launch',
-      'Award Function',
-      'Annual Day',
-      'Company Opening Ceremony',
-      'Corporate party and Team outing',
-      'Corporate Meeting',
-      'Job fair and Exhibition',
-    ],
-    '9. Entertainment and Culture': [
-      'Cultural programme',
-      'Music and live performance',
-      'Dance Programme',
-      'DJ Night and Private Party',
-      'Standup Comedy Show',
-      'Fashion Show',
-      'Film and photoshoot',
-    ],
-    '10. Other': [
-      'Political and Social Party',
-      'Association and Community Meeting',
-      'Other',
-    ],
-  };
+  List<String> _venueTypes = [];
+  Map<String,List<String>> _eventCategoriesData = {};
+  Map<String,String> _categoryKeys = {};
+  Map<String,List<String>> _choices = {};
+  bool _ready = false;
+  bool _failed = false;
 
   // State of selected events
   late Map<String, Set<String>> _selectedEvents;
@@ -139,50 +54,43 @@ class _HostEventScreen11EventTypesState extends State<HostEventScreen11EventType
       text: initial['hallCount']?.toString() ?? '2',
     );
 
-    // Initialize selections matching 11.png defaults
     _selectedEvents = {};
-    if (initial['eventCategories'] != null && initial['eventCategories'] is Map) {
-      final map = initial['eventCategories'] as Map;
-      for (final entry in _eventCategoriesData.entries) {
-        final savedList = map[entry.key] as List?;
-        _selectedEvents[entry.key] = savedList != null
-            ? Set<String>.from(savedList.map((e) => e.toString()))
-            : <String>{};
+    _loadMetadata();
+  }
+
+  Future<void> _loadMetadata() async {
+    setState(() => _failed = false);
+    try {
+      final meta = (await HostApiService.getReferenceMetadata(forceRefresh: true)).eventMetadata;
+      final types = meta?.hallTypes;
+      final categories = meta?.categories;
+      if (types == null || types.isEmpty || categories == null || categories.isEmpty) {
+        throw const FormatException('Event choices unavailable');
       }
-    } else {
-      // Default selections matching wireframe 11.png
-      for (final entry in _eventCategoriesData.entries) {
-        final cat = entry.key;
-        if (cat.startsWith('1.') || cat.startsWith('2.') || cat.startsWith('3.') ||
-            cat.startsWith('4.') || cat.startsWith('5.') || cat.startsWith('6.')) {
-          _selectedEvents[cat] = Set<String>.from(entry.value);
-        } else if (cat.startsWith('8.')) {
-          _selectedEvents[cat] = {
-            'Conference and Seminar',
-            'Workshop and Training',
-            'Product Launch',
-            'Award Function',
-            'Annual Day',
-            'Company Opening Ceremony',
-            'Corporate party and Team outing',
-            'Corporate Meeting',
-          };
-        } else if (cat.startsWith('9.')) {
-          _selectedEvents[cat] = {
-            'Cultural programme',
-            'Music and live performance',
-            'Dance Programme',
-            'DJ Night and Private Party',
-            'Standup Comedy Show',
-            'Fashion Show',
-            'Film and photoshoot',
-          };
-        } else if (cat.startsWith('10.')) {
-          _selectedEvents[cat] = {'Political and Social Party'};
-        } else {
-          _selectedEvents[cat] = <String>{};
-        }
-      }
+      if (!mounted) return;
+      final previous = widget.initialEventData?['eventsOffered'] as Map? ?? {};
+      setState(() {
+        _choices = {
+          'venueViews':meta!.venueViews ?? [],
+          'eventSpaces':meta.eventSpaces ?? [],
+          'seatingArrangements':meta.seatingArrangements ?? [],
+          'photographyAreas':meta.photographyAreas ?? [],
+          'cuisines':meta.cuisines ?? [],
+          'equipmentAmenities':meta.equipmentAmenities ?? [],
+          'cookingFacilities':meta.cookingFacilities ?? [],
+          'alcoholAreas':meta.alcoholAreas ?? [],
+          'functionRoomAmenities':meta.functionRoomAmenities ?? [],
+        };
+        _venueTypes = types;
+        if (!types.contains(_selectedVenueType)) _selectedVenueType = types.first;
+        _categoryKeys = {for (final c in categories) c.label:c.key};
+        _eventCategoriesData = {for (final c in categories) c.label:c.events};
+        _selectedEvents = {for (final c in categories) c.label:
+          c.events.where((item) => (previous[c.key] as List? ?? []).contains(item)).toSet()};
+        _ready = true;
+      });
+    } catch (_) {
+      if (mounted) setState(() => _failed = true);
     }
   }
 
@@ -239,7 +147,9 @@ class _HostEventScreen11EventTypesState extends State<HostEventScreen11EventType
       'venueType': _selectedVenueType,
       'bookingMode': _bookingAcceptance,
       'hallCount': hallCount,
+      'eventOptions':_choices,
       'eventCategories': eventCategoriesMap,
+      'eventsOffered': {for (final e in eventCategoriesMap.entries) _categoryKeys[e.key]!: e.value},
       // Real number of events offered per category (used by the summary screen).
       'eventCategoryTotals': {
         for (final e in _eventCategoriesData.entries) e.key: e.value.length,
@@ -263,6 +173,11 @@ class _HostEventScreen11EventTypesState extends State<HostEventScreen11EventType
 
   @override
   Widget build(BuildContext context) {
+    if (!_ready) {
+      return Scaffold(appBar: AppBar(title: const Text('Event types')), body: Center(
+      child: _failed ? TextButton(onPressed: _loadMetadata, child: const Text('Retry loading event types')) : const CircularProgressIndicator()));
+    }
+
     return Scaffold(
       backgroundColor: Colors.white,
       body: SafeArea(
@@ -297,6 +212,10 @@ class _HostEventScreen11EventTypesState extends State<HostEventScreen11EventType
                           title: 'Accommodations',
                           isSelected: _listingPurpose == 'Accommodations',
                           onTap: () {
+                            if (widget.managingListing) {
+                              Navigator.pop(context);
+                              return;
+                            }
                             Navigator.of(context).pushReplacement(
                               MaterialPageRoute(
                                 builder: (_) => HostScreen16UnitType(draft: _draft),

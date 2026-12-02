@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../../models/host_updated_property_draft_model.dart';
 import 'widgets/host_components.dart';
+import '../../../services/host_registration_service.dart';
 import 'host_screen_24_registration.dart';
 
 /// Figma: frame 1228744497 (node 1:755)
@@ -32,16 +33,34 @@ class _HostScreen23GuestPayState extends State<HostScreen23GuestPay> {
     super.initState();
     _draft = widget.draft;
     _selectedPaymentMethod = _draft.guestPaymentMethod.isNotEmpty
-        ? (_draft.guestPaymentMethod == 'direct_cards' ? _directOption : _onlineOption)
+        ? (_draft.guestPaymentMethod == 'direct_cards'
+            ? _directOption
+            : _onlineOption)
         : _directOption; // Wireframe 8.png defaults to second option selected
   }
 
+  bool _saving = false;
   void _onContinue() async {
+    if (_saving) return;
     final updated = _draft.copyWith(
-      guestPaymentMethod:
-          _selectedPaymentMethod == _directOption ? 'direct_cards' : 'zaatra_online',
+      guestPaymentMethod: _selectedPaymentMethod == _directOption
+          ? 'direct_cards'
+          : 'online_zaatra',
     );
 
+    setState(() => _saving = true);
+    try {
+      await HostRegistrationService.saveDetails(updated);
+    } catch (_) {
+      if (mounted)
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+            content: Text(
+                'Could not save the details. Check your property and Host session, then retry.')));
+      return;
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+    if (!mounted) return;
     final result = await Navigator.push(
       context,
       MaterialPageRoute(
@@ -58,92 +77,101 @@ class _HostScreen23GuestPayState extends State<HostScreen23GuestPay> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: Colors.white,
-      body: SafeArea(
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            const HostBackgroundGraphic(),
-            Column(
-          children: [
-            HostTopBar(
-              title: 'Guest Pay',
-              onBack: () => Navigator.pop(context, _draft),
-            ),
-            Expanded(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 8.0),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+    return PopScope(
+        canPop: !_saving,
+        child: AbsorbPointer(
+            absorbing: _saving,
+            child: Scaffold(
+              backgroundColor: Colors.white,
+              body: SafeArea(
+                child: Stack(
+                  fit: StackFit.expand,
                   children: [
-                    Text(
-                      'Select payment',
-                      style: GoogleFonts.poppins(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w600,
-                        color: const Color(0xFF1E1E24),
-                      ),
-                    ),
-                    const SizedBox(height: 16),
+                    const HostBackgroundGraphic(),
+                    Column(
+                      children: [
+                        HostTopBar(
+                          title: 'Guest Pay',
+                          onBack: () => Navigator.pop(context, _draft),
+                        ),
+                        Expanded(
+                          child: SingleChildScrollView(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 24.0, vertical: 8.0),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'Select payment',
+                                  style: GoogleFonts.poppins(
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.w600,
+                                    color: const Color(0xFF1E1E24),
+                                  ),
+                                ),
+                                const SizedBox(height: 16),
 
-                    // Option 1
-                    _buildPaymentRadio(
-                      text: _onlineOption,
-                      isSelected: _selectedPaymentMethod == _onlineOption,
-                      onTap: () => setState(() => _selectedPaymentMethod = _onlineOption),
-                    ),
-                    const SizedBox(height: 18),
+                                // Option 1
+                                _buildPaymentRadio(
+                                  text: _onlineOption,
+                                  isSelected:
+                                      _selectedPaymentMethod == _onlineOption,
+                                  onTap: () => setState(() =>
+                                      _selectedPaymentMethod = _onlineOption),
+                                ),
+                                const SizedBox(height: 18),
 
-                    // Option 2
-                    _buildPaymentRadio(
-                      text: _directOption,
-                      isSelected: _selectedPaymentMethod == _directOption,
-                      onTap: () => setState(() => _selectedPaymentMethod = _directOption),
-                    ),
-                    const SizedBox(height: 32),
+                                // Option 2
+                                _buildPaymentRadio(
+                                  text: _directOption,
+                                  isSelected:
+                                      _selectedPaymentMethod == _directOption,
+                                  onTap: () => setState(() =>
+                                      _selectedPaymentMethod = _directOption),
+                                ),
+                                const SizedBox(height: 32),
 
-                    // Educational section matching 8.png
-                    Text(
-                      'How payment by zaatra.com works?',
-                      style: GoogleFonts.poppins(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w600,
-                        color: const Color(0xFF1E1E24),
-                      ),
-                    ),
-                    const SizedBox(height: 16),
+                                // Educational section matching 8.png
+                                Text(
+                                  'How payment by zaatra.com works?',
+                                  style: GoogleFonts.poppins(
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.w600,
+                                    color: const Color(0xFF1E1E24),
+                                  ),
+                                ),
+                                const SizedBox(height: 16),
 
-                    _buildBulletPoint(
-                      'your guests pays through zaatara.com with more options thoughts razor pay',
-                    ),
-                    const SizedBox(height: 14),
-                    _buildBulletPoint(
-                      'We facility your guests payments you don\'t have to deal with Froud invalid.cards',
-                    ),
-                    const SizedBox(height: 14),
-                    _buildBulletPoint(
-                      'Zatara.com sends Payouts to you received a bank transfer by the 10th of each month that covers all booking with check outs in the previous months.',
-                    ),
+                                _buildBulletPoint(
+                                  'your guests pays through zaatara.com with more options thoughts razor pay',
+                                ),
+                                const SizedBox(height: 14),
+                                _buildBulletPoint(
+                                  'We facility your guests payments you don\'t have to deal with Froud invalid.cards',
+                                ),
+                                const SizedBox(height: 14),
+                                _buildBulletPoint(
+                                  'Zatara.com sends Payouts to you received a bank transfer by the 10th of each month that covers all booking with check outs in the previous months.',
+                                ),
 
-                    const SizedBox(height: 40),
+                                const SizedBox(height: 40),
+                              ],
+                            ),
+                          ),
+                        ),
+                        Padding(
+                          padding: const EdgeInsets.all(20.0),
+                          child: HostBottomButton(
+                            text: 'Continue',
+                            onPressed: _saving ? null : _onContinue,
+                          ),
+                        ),
+                      ],
+                    ),
                   ],
                 ),
               ),
-            ),
-            Padding(
-              padding: const EdgeInsets.all(20.0),
-              child: HostBottomButton(
-                text: 'Continue',
-                onPressed: _onContinue,
-              ),
-            ),
-          ],
-        ),
-          ],
-        ),
-      ),
-    );
+            )));
   }
 
   Widget _buildPaymentRadio({
@@ -165,7 +193,9 @@ class _HostScreen23GuestPayState extends State<HostScreen23GuestPay> {
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
                 border: Border.all(
-                  color: isSelected ? const Color(0xFF1E1E24) : const Color(0xFFA0A0B2),
+                  color: isSelected
+                      ? const Color(0xFF1E1E24)
+                      : const Color(0xFFA0A0B2),
                   width: isSelected ? 7.0 : 1.5,
                 ),
               ),
@@ -218,4 +248,3 @@ class _HostScreen23GuestPayState extends State<HostScreen23GuestPay> {
     );
   }
 }
-

@@ -52,16 +52,7 @@ class _HostEventScreen15VenueFacilitiesState extends State<HostEventScreen15Venu
     'Any outside caterings',
     'Customer can use it',
   ];
-  static const _cookingOptions = [
-    'Gas',
-    'Induction',
-    'Refrigerator',
-    'Freezer',
-    'Sinks',
-    'Exhaust / ventilation',
-    'Cooking vessels',
-    'None',
-  ];
+  List<String> get _cookingOptions => (widget.eventData['eventOptions']?['cookingFacilities'] as List?)?.cast<String>() ?? const [];
   static const _parkingOptions = ['Yes, free', 'Yes, paid', 'No'];
   static const _generatorOptions = ['AC', 'Lights', 'Music'];
 
@@ -84,7 +75,15 @@ class _HostEventScreen15VenueFacilitiesState extends State<HostEventScreen15Venu
       return;
     }
 
+    final length = double.tryParse(_gardenLength.text.trim());
+    final width = double.tryParse(_gardenWidth.text.trim());
+    if ((_gardenLength.text.isNotEmpty || _gardenWidth.text.isNotEmpty) &&
+        (length == null || width == null || length <= 0 || width <= 0)) {
+      showHostError(context,'Enter both garden dimensions in feet.');
+      return;
+    }
     final eventData = {
+      if(length != null && width != null) 'lawnSize':{'size':(length*width/43560).toString(),'unit':'Acres'},
       ...widget.eventData,
       'gardenSize': {
         'length': _gardenLength.text.trim(),
@@ -139,9 +138,9 @@ class _HostEventScreen15VenueFacilitiesState extends State<HostEventScreen15Venu
         const HostQuestion('Size of garden / lawn Area?', topSpace: 6),
         Row(
           children: [
-            Expanded(child: HostTextField(controller: _gardenLength, hint: 'Length', numeric: true)),
+            Expanded(child: HostTextField(controller: _gardenLength, hint: 'Length (ft)', numeric: true)),
             const SizedBox(width: 12),
-            Expanded(child: HostTextField(controller: _gardenWidth, hint: 'Width', numeric: true)),
+            Expanded(child: HostTextField(controller: _gardenWidth, hint: 'Width (ft)', numeric: true)),
           ],
         ),
 

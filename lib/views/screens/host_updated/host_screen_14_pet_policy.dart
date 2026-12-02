@@ -22,6 +22,7 @@ class _HostScreen14PetPolicyState extends State<HostScreen14PetPolicy> {
   late HostUpdatedPropertyDraft _draft;
   late String _allowsPets;
   late String _petFeeMode;
+  bool _isSaving = false;
 
   @override
   void initState() {
@@ -32,20 +33,36 @@ class _HostScreen14PetPolicyState extends State<HostScreen14PetPolicy> {
   }
 
   void _onContinue() async {
+    if (_isSaving) return;
+    setState(() => _isSaving = true);
+
     final updated = _draft.copyWith(
       allowsPets: _allowsPets,
       petFeeMode: _petFeeMode,
     );
 
-    // Save Step 11 asynchronously
-    HostApiService.saveWizardStep(
+    final res = await HostApiService.saveWizardStep(
       step: 11,
       propertyId: updated.propertyId,
+      hostPhone: updated.hostPhone,
       payload: {
         'allowPets': _allowsPets,
         'petCharges': _petFeeMode,
       },
     );
+
+    if (!mounted) return;
+    setState(() => _isSaving = false);
+
+    if (res['success'] != true) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(res['message']?.toString() ?? 'Could not save pet policy. Please try again.'),
+          backgroundColor: Colors.redAccent,
+        ),
+      );
+      return;
+    }
 
     final result = await Navigator.push(
       context,

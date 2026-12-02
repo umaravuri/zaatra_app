@@ -33,7 +33,7 @@ BookingState classifyBookingStatus(String raw) {
   if (has(['pending', 'requested', 'awaiting', 'waiting', 'accepted', 'new'])) {
     return BookingState.pending;
   }
-  if (has(['confirmed', 'conformed', 'confirm', 'scheduled', 'schedule', 'booked', 'upcoming'])) {
+  if (has(['confirmed', 'conformed', 'confirm', 'approved', 'scheduled', 'schedule', 'booked', 'upcoming'])) {
     return BookingState.upcoming;
   }
   return BookingState.unknown;
@@ -353,5 +353,172 @@ class CustomerBookingItem {
       }
     } catch (_) {}
     return str;
+  }
+}
+
+/// Typed item returned by `GET /api/bookings/my-bookings`.
+class MyBookingCardItem {
+  final String id;
+  final String bookingId;
+  final String kind; // 'stay' | 'ride'
+  final String title;
+  final String status;
+  final Map<String, dynamic> rawJson;
+
+  // Stay fields
+  final String location;
+  final String stayDatesText;
+  final String roomsSpecsText;
+  final String conformedResortText;
+  final String paidText;
+  final String bookingIdText;
+  final String balanceText;
+
+  // Ride fields
+  final String driverName;
+  final String driverAvatar;
+  final double driverRating;
+  final String vehicleSubtitle;
+  final String costPerSeatText;
+  final String pickupLocation;
+  final String destinationLocation;
+  final String pickupDateFormatted;
+  final String destinationDateFormatted;
+  final String departureTimeFormatted;
+  final String arrivalTimeFormatted;
+  final String availableSeatsText;
+  final String pinText;
+  final String statusRideConformText;
+
+  const MyBookingCardItem({
+    required this.id,
+    required this.bookingId,
+    required this.kind,
+    required this.title,
+    required this.status,
+    required this.rawJson,
+    this.location = '',
+    this.stayDatesText = '',
+    this.roomsSpecsText = '',
+    this.conformedResortText = '',
+    this.paidText = '',
+    this.bookingIdText = '',
+    this.balanceText = '',
+    this.driverName = '',
+    this.driverAvatar = '',
+    this.driverRating = 0.0,
+    this.vehicleSubtitle = '',
+    this.costPerSeatText = '',
+    this.pickupLocation = '',
+    this.destinationLocation = '',
+    this.pickupDateFormatted = '',
+    this.destinationDateFormatted = '',
+    this.departureTimeFormatted = '',
+    this.arrivalTimeFormatted = '',
+    this.availableSeatsText = '',
+    this.pinText = '',
+    this.statusRideConformText = '',
+  });
+
+  bool get isRide => kind.toLowerCase() == 'ride';
+
+  factory MyBookingCardItem.fromJson(Map<String, dynamic> json) {
+    final driverMap = json['driver'] is Map
+        ? Map<String, dynamic>.from(json['driver'] as Map)
+        : const <String, dynamic>{};
+    final rawRating = driverMap['rating'] ?? json['rating'] ?? 0;
+    final parsedRating = (rawRating is num)
+        ? rawRating.toDouble()
+        : (double.tryParse(rawRating.toString()) ?? 0.0);
+
+    final rawStatusText = (json['statusRideConformText'] ?? '').toString();
+    final normalizedStatusText = rawStatusText.replaceAll(
+      RegExp(r'Ride Conform', caseSensitive: false),
+      'Ride Confirm',
+    );
+
+    final idStr = (json['id'] ?? json['bookingId'] ?? '').toString();
+    final bookingIdStr = (json['bookingId'] ?? json['id'] ?? '').toString();
+
+    return MyBookingCardItem(
+      id: idStr,
+      bookingId: bookingIdStr,
+      kind: (json['kind'] ?? 'stay').toString().toLowerCase(),
+      title: (json['title'] ?? '').toString(),
+      status: (json['status'] ?? '').toString().toLowerCase(),
+      rawJson: json,
+      location: (json['location'] ?? '').toString(),
+      stayDatesText: (json['stayDatesText'] ?? '').toString(),
+      roomsSpecsText: (json['roomsSpecsText'] ?? '').toString(),
+      conformedResortText: (json['conformedResortText'] ?? '').toString(),
+      paidText: (json['paidText'] ?? '').toString(),
+      bookingIdText: (json['bookingIdText'] ?? (bookingIdStr.isNotEmpty ? 'Booking ID : $bookingIdStr' : '')).toString(),
+      balanceText: (json['balanceText'] ?? '').toString(),
+      driverName: (driverMap['name'] ?? '').toString(),
+      driverAvatar: (driverMap['avatar'] ?? '').toString(),
+      driverRating: parsedRating,
+      vehicleSubtitle: (driverMap['vehicleSubtitle'] ?? '').toString(),
+      costPerSeatText: (json['costPerSeatText'] ?? '').toString(),
+      pickupLocation: (json['pickupLocation'] ?? '').toString(),
+      destinationLocation: (json['destinationLocation'] ?? '').toString(),
+      pickupDateFormatted: (json['pickupDateFormatted'] ?? '').toString(),
+      destinationDateFormatted: (json['destinationDateFormatted'] ?? '').toString(),
+      departureTimeFormatted: (json['departureTimeFormatted'] ?? '').toString(),
+      arrivalTimeFormatted: (json['arrivalTimeFormatted'] ?? '').toString(),
+      availableSeatsText: (json['availableSeatsText'] ?? '').toString(),
+      pinText: (json['pinText'] ?? '').toString(),
+      statusRideConformText: normalizedStatusText,
+    );
+  }
+}
+
+class MyBookingsResponse {
+  final bool success;
+  final String activeTab;
+  final String tab;
+  final int totalCount;
+  final Map<String, int> counts;
+  final List<MyBookingCardItem> bookings;
+
+  const MyBookingsResponse({
+    this.success = false,
+    this.activeTab = '',
+    this.tab = 'upcoming',
+    this.totalCount = 0,
+    this.counts = const {},
+    this.bookings = const [],
+  });
+
+  factory MyBookingsResponse.fromJson(Map<String, dynamic> json) {
+    final countsMap = <String, int>{};
+    final rawCounts = json['counts'];
+    if (rawCounts is Map) {
+      rawCounts.forEach((k, v) {
+        final parsed = v is num ? v.toInt() : int.tryParse(v.toString()) ?? 0;
+        countsMap[k.toString().toLowerCase()] = parsed;
+      });
+    }
+
+    final rawBookings = json['bookings'];
+    final items = <MyBookingCardItem>[];
+    if (rawBookings is List) {
+      for (final b in rawBookings) {
+        if (b is Map) {
+          items.add(MyBookingCardItem.fromJson(Map<String, dynamic>.from(b)));
+        }
+      }
+    }
+
+    final rawTotal = json['totalCount'] ?? items.length;
+    final total = rawTotal is num ? rawTotal.toInt() : int.tryParse(rawTotal.toString()) ?? items.length;
+
+    return MyBookingsResponse(
+      success: json['success'] == true,
+      activeTab: (json['activeTab'] ?? '').toString(),
+      tab: (json['tab'] ?? 'upcoming').toString().toLowerCase(),
+      totalCount: total,
+      counts: countsMap,
+      bookings: items,
+    );
   }
 }

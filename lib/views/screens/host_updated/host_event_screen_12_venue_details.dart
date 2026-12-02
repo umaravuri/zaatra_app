@@ -25,15 +25,7 @@ class _HostEventScreen12VenueDetailsState extends State<HostEventScreen12VenueDe
 
 
   // View Types Checkboxes
-  final List<String> _viewOptions = const [
-    'Lake View',
-    'Mountain / Hill View',
-    'Beach View',
-    'City View',
-    'Pool View',
-    'No Special View',
-    'Garden View',
-  ];
+  List<String> get _viewOptions => (widget.eventData['eventOptions']?['venueViews'] as List?)?.cast<String>() ?? const [];
   final Set<String> _selectedViews = {};
 
   // Indoor / Outdoor
@@ -221,7 +213,7 @@ class _HostEventScreen12VenueDetailsState extends State<HostEventScreen12VenueDe
                         Wrap(
                           spacing: 16,
                           runSpacing: 8,
-                          children: ['Hall', 'Gardens', 'Farm stay', 'Resorts'].map((item) {
+                          children: ((widget.eventData['eventOptions']?['eventSpaces'] as List?)?.cast<String>() ?? <String>[]).map((item) {
                             final isChecked = _expectedSpaces.contains(item);
                             return SizedBox(
                               width: (MediaQuery.of(context).size.width - 70) / 2,
@@ -290,47 +282,12 @@ class _HostEventScreen12VenueDetailsState extends State<HostEventScreen12VenueDe
                         const SizedBox(height: 10),
                         Column(
                           children: [
-                            _buildCheckboxTile(
-                              title: 'Indoor Seating',
-                              isChecked: _seatingOptions.contains('Indoor Seating'),
-                              onChanged: (_) {
-                                setState(() {
-                                  if (_seatingOptions.contains('Indoor Seating')) {
-                                    _seatingOptions.remove('Indoor Seating');
-                                  } else {
-                                    _seatingOptions.add('Indoor Seating');
-                                  }
-                                });
-                              },
-                            ),
-                            const SizedBox(height: 8),
-                            _buildCheckboxTile(
-                              title: 'Outdoor seating',
-                              isChecked: _seatingOptions.contains('Outdoor seating'),
-                              onChanged: (_) {
-                                setState(() {
-                                  if (_seatingOptions.contains('Outdoor seating')) {
-                                    _seatingOptions.remove('Outdoor seating');
-                                  } else {
-                                    _seatingOptions.add('Outdoor seating');
-                                  }
-                                });
-                              },
-                            ),
-                            const SizedBox(height: 8),
-                            _buildCheckboxTile(
-                              title: 'Indoor + Outdoor Seating',
-                              isChecked: _seatingOptions.contains('Indoor + Outdoor Seating'),
-                              onChanged: (_) {
-                                setState(() {
-                                  if (_seatingOptions.contains('Indoor + Outdoor Seating')) {
-                                    _seatingOptions.remove('Indoor + Outdoor Seating');
-                                  } else {
-                                    _seatingOptions.add('Indoor + Outdoor Seating');
-                                  }
-                                });
-                              },
-                            ),
+                            for (final item in (widget.eventData['eventOptions']?['seatingArrangements'] as List? ?? []).cast<String>())
+                              _buildCheckboxTile(title:item, isChecked:_seatingOptions.contains(item),
+                                onChanged:(_) => setState(() {
+                                  if (!_seatingOptions.remove(item)) _seatingOptions.add(item);
+                                })),
+
                           ],
                         ),
 

@@ -145,26 +145,11 @@ class _HostEventScreen12SelectedOptionsState
   Widget _buildSummaryRows() {
     final categoriesMap = widget.eventData['eventCategories'] as Map? ?? {};
 
-    final displayRows = [
-      {'name': 'Wedding day marriage', 'total': 9, 'key': '1. Wedding and marriage'},
-      {'name': 'Pre wedding events', 'total': 5, 'key': '2. Pre - Wedding Events'},
-      {'name': 'Life time Ceremony', 'total': 7, 'key': '3. Life stage Ceremonies'},
-      {'name': 'Birthday & Anniversary', 'total': 6, 'key': '4. Birthday and Anniversary'},
-      {'name': 'Family and Social Events', 'total': 6, 'key': '5. Family and Social Events'},
-      {'name': 'Funeral and memorial', 'total': 4, 'key': '6. Funeral and memorial'},
-      {'name': 'Religious gathering', 'total': 7, 'key': '7. Religious Gathering'},
-      {'name': 'Corporate and professionals', 'total': 9, 'key': '8. Corporate and Professionals'},
-      {'name': 'Entertainment and Culture', 'total': 7, 'key': '9. Entertainment and Culture'},
-      {'name': 'Other', 'total': 3, 'key': '10. Other'},
-    ];
-
+    final totals = widget.eventData['eventCategoryTotals'] as Map? ?? {};
     return Column(
-      children: displayRows.map((row) {
-        final key = row['key'] as String;
-        final name = row['name'] as String;
-        final totals = widget.eventData['eventCategoryTotals'] as Map? ?? {};
-        final total = (totals[key] as int?) ?? (row['total'] as int);
-
+      children: categoriesMap.keys.cast<String>().map((key) {
+        final name = key;
+        final total = totals[key] as int? ?? 0;
         final selectedList = categoriesMap[key] as List? ?? [];
         final count = selectedList.length;
 

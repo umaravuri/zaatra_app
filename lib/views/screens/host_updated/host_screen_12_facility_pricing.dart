@@ -21,6 +21,7 @@ class HostScreen12FacilityPricing extends StatefulWidget {
 class _HostScreen12FacilityPricingState extends State<HostScreen12FacilityPricing> {
   late HostUpdatedPropertyDraft _draft;
   late Map<String, String> _facilityPricing;
+  bool _isSaving = false;
 
   @override
   void initState() {
@@ -35,9 +36,11 @@ class _HostScreen12FacilityPricingState extends State<HostScreen12FacilityPricin
   }
 
   void _onContinue() async {
+    if (_isSaving) return;
+    setState(() => _isSaving = true);
+
     final updated = _draft.copyWith(facilityPricing: _facilityPricing);
 
-    // Save Step 9 asynchronously
     final provisioningList = updated.facilities.map((fac) {
       final type = _facilityPricing[fac] ?? 'Included';
       return {
@@ -47,14 +50,28 @@ class _HostScreen12FacilityPricingState extends State<HostScreen12FacilityPricin
       };
     }).toList();
 
-    HostApiService.saveWizardStep(
+    final res = await HostApiService.saveWizardStep(
       step: 9,
       propertyId: updated.propertyId,
+      hostPhone: updated.hostPhone,
       payload: {
         'facilities': updated.facilities,
         'facilityProvisioning': provisioningList,
       },
     );
+
+    if (!mounted) return;
+    setState(() => _isSaving = false);
+
+    if (res['success'] != true) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(res['message']?.toString() ?? 'Could not save facility pricing. Please try again.'),
+          backgroundColor: Colors.redAccent,
+        ),
+      );
+      return;
+    }
 
     final result = await Navigator.push(
       context,

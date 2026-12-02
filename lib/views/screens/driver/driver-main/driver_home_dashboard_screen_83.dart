@@ -10,7 +10,6 @@ import '../../../../services/driver_service.dart';
 import 'driver_booking_requests_screen_99.dart';
 import 'driver_messages_screen_88246846.dart';
 import 'driver_notifications_screen_13.dart';
-import 'driver_ratings_reviews_screen_113.dart';
 import 'driver_earnings_history_screen_82.dart';
 import 'driver_my_ride_screen_30.dart';
 import 'driver_profile_settings_screen_87.dart';
@@ -287,10 +286,8 @@ class _DriverHomeDashboardScreen83State
         } catch (_) {}
       }
       final savedPhoto = prefs.getString('driver_photo_url_$cleanDigits') ??
-          prefs.getString('driver_photo_url') ??
           prefs.getString('driver_photo_$cleanDigits') ??
-          prefs.getString('profile_image_$cleanDigits') ??
-          prefs.getString('current_user_avatar');
+          prefs.getString('profile_image_$cleanDigits');
       if (savedPhoto != null &&
           savedPhoto.isNotEmpty &&
           _profileImageBytes == null) {
@@ -347,8 +344,13 @@ class _DriverHomeDashboardScreen83State
                 summaryProfile['profilePhoto'] ??
                 summaryProfile['image'] ??
                 summaryProfile['profileImage'];
-            if (photo != null) {
+            if (photo != null && photo.toString().trim().isNotEmpty) {
               _parseAndSetAvatar(photo);
+            } else {
+              _profileImageBytes = null;
+              _profileImageUrl = null;
+              await prefs.remove('driver_avatar_base64_$cleanDigits');
+              await prefs.remove('driver_photo_url_$cleanDigits');
             }
           }
 
@@ -1088,13 +1090,6 @@ class _DriverHomeDashboardScreen83State
             fallbackIcon: Icons.star_rounded,
             value: _rating,
             label: 'Ratings',
-            onTap: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                    builder: (context) => const DriverRatingsReviewsScreen()),
-              );
-            },
           ),
         ],
       ),

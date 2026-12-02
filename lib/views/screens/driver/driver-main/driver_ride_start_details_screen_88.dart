@@ -616,7 +616,20 @@ class _DriverRideStartDetailsScreenState extends State<DriverRideStartDetailsScr
     } catch (_) {}
   }
 
+  String _normalizeLockText(String text) {
+    return text
+        .replaceAll('5 hours', '1 hour')
+        .replaceAll('5 hour', '1 hour')
+        .replaceAll('5-hour', '1-hour')
+        .replaceAll('5-Hour', '1-Hour')
+        .replaceAll('5h', '1h');
+  }
+
   void _showStartLockDialog() {
+    final displayReason = _startRideStatus.lockReason.isNotEmpty
+        ? _normalizeLockText(_startRideStatus.lockReason)
+        : 'Ride cannot be started in advance. Starting will be enabled 1 hour before scheduled departure.';
+
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -633,9 +646,7 @@ class _DriverRideStartDetailsScreenState extends State<DriverRideStartDetailsScr
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              _startRideStatus.lockReason.isNotEmpty
-                  ? _startRideStatus.lockReason
-                  : 'Ride cannot be started in advance. Starting will be enabled 1 hour before scheduled departure.',
+              displayReason,
               style: const TextStyle(fontSize: 13, color: AppColors.textPrimary, height: 1.4),
             ),
             const SizedBox(height: 16),

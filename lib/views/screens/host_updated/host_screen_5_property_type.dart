@@ -21,6 +21,7 @@ class HostScreen5PropertyType extends StatefulWidget {
 class _HostScreen5PropertyTypeState extends State<HostScreen5PropertyType> {
   late HostUpdatedPropertyDraft _draft;
   String _selectedType = '';
+  bool _isSaving = false;
 
   List<Map<String, dynamic>> _propertyCategories = [
     {'title': 'Hotel', 'icon': Icons.apartment_rounded},
@@ -83,24 +84,50 @@ class _HostScreen5PropertyTypeState extends State<HostScreen5PropertyType> {
   }
 
   void _onContinue() async {
+    if (_isSaving) return;
+    setState(() => _isSaving = true);
+
     var updated = _draft.copyWith(propertyType: _selectedType);
 
-    // Save Step 2 asynchronously
-    HostApiService.saveWizardStep(
-      step: 2,
+    final res = await HostApiService.saveWizardStep(
+      step: 1,
       propertyId: updated.propertyId,
+      hostPhone: updated.hostPhone,
       payload: {
         'category': _selectedType,
-        'listingScope': updated.listingScope.isNotEmpty ? updated.listingScope : 'MULTIPLE_UNITS',
       },
-    ).then((res) {
-      if (res['property'] != null && res['property']['propertyId'] != null) {
-        final newPropId = res['property']['propertyId'].toString();
-        if (mounted) {
-          _draft = _draft.copyWith(propertyId: newPropId);
-        }
-      }
-    });
+    );
+
+    if (!mounted) return;
+    setState(() => _isSaving = false);
+
+    if (res['success'] != true) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(res['message']?.toString() ?? 'Could not save property category. Please try again.'),
+          backgroundColor: Colors.redAccent,
+        ),
+      );
+      return;
+    }
+
+    final newPropId = (res['propertyId'] ??
+            (res['property'] is Map ? res['property']['propertyId'] : null))
+        ?.toString()
+        .trim() ??
+        '';
+    if (newPropId.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Server did not return a valid property ID. Please try again.'),
+          backgroundColor: Colors.redAccent,
+        ),
+      );
+      return;
+    }
+
+    updated = updated.copyWith(propertyId: newPropId);
+    _draft = updated;
 
     final result = await Navigator.push(
       context,

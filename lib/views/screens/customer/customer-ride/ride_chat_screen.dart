@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../services/ride_service.dart';
+import '../../../widgets/chat_window_widgets.dart';
 
 /// In-app chat between the passenger and the driver of a booking.
 ///
@@ -141,49 +142,13 @@ class _RideChatScreenState extends State<RideChatScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: Colors.white,
-      appBar: AppBar(
-        backgroundColor: Colors.white,
-        elevation: 0,
-        leading: IconButton(
-          tooltip: 'Back',
-          icon: const Icon(Icons.arrow_back_ios_new_rounded, color: AppColors.textPrimary, size: 20),
-          onPressed: () => Navigator.pop(context),
-        ),
-        titleSpacing: 0,
-        title: Row(
-          children: [
-            const CircleAvatar(
-              radius: 18,
-              backgroundColor: AppColors.primaryBackground,
-              child: Icon(Icons.person_rounded, color: AppColors.primary),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    widget.driverName,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: AppColors.textPrimary),
-                  ),
-                  if (widget.vehicleInfo.trim().isNotEmpty)
-                    Text(
-                      widget.vehicleInfo,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
-                    ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
       body: SafeArea(
         child: Column(
           children: [
+            ChatWindowHeader(
+              contactName: widget.driverName,
+              messagesCount: _messages.length,
+            ),
             if (!_chatAvailable)
               Container(
                 width: double.infinity,
@@ -211,96 +176,44 @@ class _RideChatScreenState extends State<RideChatScreen> {
                       : ListView.builder(
                           controller: _scrollController,
                           padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-                          itemCount: _messages.length,
-                          itemBuilder: (context, index) => _buildBubble(_messages[index]),
+                          itemCount: _messages.length + 1,
+                          itemBuilder: (context, index) {
+                            if (index == 0) {
+                              return const ChatDatePill(label: 'Today');
+                            }
+                            final m = _messages[index - 1];
+                            return ChatMessageBubble(
+                              isMe: m['isMe'] == true,
+                              text: (m['text'] ?? '').toString(),
+                              time: (m['time'] ?? '').toString(),
+                              senderInitials: widget.driverName.trim().isNotEmpty
+                                  ? widget.driverName.trim()[0].toUpperCase()
+                                  : 'D',
+                              attachmentPath: m['attachmentPath']?.toString(),
+                              attachmentName: m['attachmentName']?.toString(),
+                            );
+                          },
                         ),
             ),
-            _buildInputBar(),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildBubble(Map<String, dynamic> m) {
-    final isMe = m['isMe'] == true;
-    return Align(
-      alignment: isMe ? Alignment.centerRight : Alignment.centerLeft,
-      child: Container(
-        constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * 0.75),
-        margin: const EdgeInsets.symmetric(vertical: 4),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-        decoration: BoxDecoration(
-          color: isMe ? AppColors.primary : AppColors.inputBackground,
-          borderRadius: BorderRadius.only(
-            topLeft: const Radius.circular(16),
-            topRight: const Radius.circular(16),
-            bottomLeft: Radius.circular(isMe ? 16 : 4),
-            bottomRight: Radius.circular(isMe ? 4 : 16),
-          ),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.end,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              (m['text'] ?? '').toString(),
-              style: TextStyle(fontSize: 14.5, color: isMe ? Colors.white : AppColors.textPrimary),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              (m['time'] ?? '').toString(),
-              style: TextStyle(fontSize: 10.5, color: isMe ? Colors.white70 : AppColors.textMuted),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildInputBar() {
-    return Container(
-      padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
-      decoration: const BoxDecoration(
-        color: Colors.white,
-        border: Border(top: BorderSide(color: AppColors.border)),
-      ),
-      child: Row(
-        children: [
-          Expanded(
-            child: TextField(
+            ChatInputBar(
               controller: _textController,
-              minLines: 1,
-              maxLines: 4,
-              textCapitalization: TextCapitalization.sentences,
-              textInputAction: TextInputAction.send,
-              onSubmitted: (_) => _send(),
-              decoration: InputDecoration(
-                hintText: 'Type a message',
-                filled: true,
-                fillColor: AppColors.inputBackground,
-                contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(24),
-                  borderSide: BorderSide.none,
-                ),
-              ),
+              isSending: _isSending,
+              onSend: _send,
+              onAttachmentPicked: (path, name) {
+                setState(() {
+                  _messages.add({
+                    'isMe': true,
+                    'text': '',
+                    'time': _timeNow(),
+                    'attachmentPath': path,
+                    'attachmentName': name,
+                  });
+                });
+                _scrollToBottom();
+              },
             ),
-          ),
-          const SizedBox(width: 8),
-          IconButton.filled(
-            tooltip: 'Send',
-            onPressed: _isSending ? null : _send,
-            style: IconButton.styleFrom(backgroundColor: AppColors.primary),
-            icon: _isSending
-                ? const SizedBox(
-                    width: 18,
-                    height: 18,
-                    child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
-                  )
-                : const Icon(Icons.send_rounded, color: Colors.white),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

@@ -137,6 +137,7 @@ class _HostScreen15AccommodationRoomsState extends State<HostScreen15Accommodati
   double get _zaatraEarnings => _enteredPrice * 0.73; // ~INR 3,285 on 4,500 after 20% commission + taxes
 
   Future<void> _pickImages() async {
+    if (_uploadingRooms) return;
     try {
       final List<XFile> images = await _picker.pickMultiImage();
       if (images.isNotEmpty) {
@@ -152,7 +153,11 @@ class _HostScreen15AccommodationRoomsState extends State<HostScreen15Accommodati
     }
   }
 
+  bool _uploadingRooms = false;
+  final _uploadedRoomPhotos = <XFile, String>{};
+
   void _onContinue() async {
+    if (_uploadingRooms) return;
     if (!_hasAccommodationRooms) {
       if (widget.eventData != null) {
         final updatedEventData = {
@@ -177,7 +182,7 @@ class _HostScreen15AccommodationRoomsState extends State<HostScreen15Accommodati
       return;
     }
 
-    final error = HostValidators.required(_roomsCountController.text, 'Number of rooms') ??
+    final error = ((int.tryParse(_roomsCountController.text.trim()) ?? 0) < 1 ? 'Enter a positive room count' : null) ??
         HostValidators.amount(_priceController.text, 'Price');
     if (error != null) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -189,6 +194,25 @@ class _HostScreen15AccommodationRoomsState extends State<HostScreen15Accommodati
     final photoPaths = _pickedPhotos.isNotEmpty
         ? _pickedPhotos.map((f) => f.path).toList()
         : _samplePhotos;
+
+    var roomPhotos = photoPaths;
+    if (widget.eventData != null) {
+      setState(() => _uploadingRooms = true);
+      try {
+        final pending = _pickedPhotos.where((f) => !_uploadedRoomPhotos.containsKey(f)).toList();
+        if (pending.isNotEmpty) {
+          final paths = await HostApiService.uploadUnitPhotos(pending);
+          for (var i = 0; i < pending.length; i++) { _uploadedRoomPhotos[pending[i]] = paths[i]; }
+        }
+        roomPhotos = _pickedPhotos.map((f) => _uploadedRoomPhotos[f]!).toList();
+      } catch (_) {
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Room photo upload failed. Please retry.')));
+        return;
+      } finally {
+        if (mounted) setState(() => _uploadingRooms = false);
+      }
+      if (!mounted) return;
+    }
 
     final accommodationUnit = {
       'unitId': 'unit_${DateTime.now().millisecondsSinceEpoch}',
@@ -208,7 +232,7 @@ class _HostScreen15AccommodationRoomsState extends State<HostScreen15Accommodati
       'pricePerNight': _priceController.text.trim(),
       'basePrice': _priceController.text.trim(),
       'currency': _selectedCurrency,
-      'photos': photoPaths,
+      'photos': roomPhotos,
       'ratePlan': {
         'occupancy': 'Rx3',
         'price': _priceController.text.trim(),
@@ -219,13 +243,42 @@ class _HostScreen15AccommodationRoomsState extends State<HostScreen15Accommodati
       },
     };
 
+    if (widget.eventData != null) {
+      final updatedEventData = {
+        ...widget.eventData!,
+        'guestAccommodation': {
+          'hasAccommodation': true,
+          'roomsCount':int.parse(_roomsCountController.text.trim()),
+          'beds':{'singleBedCount':_singleBeds,'doubleBedCount':_doubleBeds,'kingBedCount':_largeBeds,'extraLargeDoubleBedCount':_extraLargeBeds,'guestsPerRoom':_guestCount},
+          'bathroom':{'isPrivate':_isBathroomPrivate,'items':_selectedBathroomItems.toList()},
+          'roomName':_selectedRoomName,'outdoorViews':_selectedOutdoorViews.toList(),'foodDrink':_selectedFoodDrink.toList(),
+          'checkInTime':_checkInFrom,'checkOutTime':_checkOutUntil,'pricePerNight':_enteredPrice,
+          'cancellationPolicy':{'cancelWithin24hFeeWaived':_cancel24hWaived,'cancelFreeBefore18hArrival':_cancelFreeBefore18},
+          'photos':roomPhotos,
+        },
+      };
+      final result = await Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => HostEventScreen15VenueFacilities(
+            draft: _draft,
+            eventData: updatedEventData,
+          ),
+        ),
+      );
+      if (result != null && result is HostUpdatedPropertyDraft && mounted) {
+        Navigator.pop(context, result);
+      }
+      return;
+    }
+
     final updatedUnits = List<Map<String, dynamic>>.from(_draft.units)..add(accommodationUnit);
     final updatedDraft = _draft.copyWith(units: updatedUnits);
 
-    // Save Step 15 asynchronously
-    HostApiService.saveWizardStep(
+    final res = await HostApiService.saveWizardStep(
       step: 15,
       propertyId: updatedDraft.propertyId,
+      hostPhone: updatedDraft.hostPhone,
       payload: {
         'roomsCount': int.tryParse(_roomsCountController.text.trim()) ?? 1,
         'beds': {
@@ -237,35 +290,23 @@ class _HostScreen15AccommodationRoomsState extends State<HostScreen15Accommodati
       },
     );
 
+    if (!mounted) return;
+    if (res['success'] != true) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(res['message']?.toString() ?? 'Could not save room configuration. Please try again.'),
+          backgroundColor: Colors.redAccent,
+        ),
+      );
+      return;
+    }
+
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(
         content: Text('Accommodation unit added successfully!'),
         backgroundColor: Color(0xFF2E7D32),
       ),
     );
-
-    if (widget.eventData != null) {
-      final updatedEventData = {
-        ...widget.eventData!,
-        'guestAccommodation': {
-          'hasAccommodation': true,
-          ...accommodationUnit,
-        },
-      };
-      final result = await Navigator.push(
-        context,
-        MaterialPageRoute(
-          builder: (_) => HostEventScreen15VenueFacilities(
-            draft: updatedDraft,
-            eventData: updatedEventData,
-          ),
-        ),
-      );
-      if (result != null && result is HostUpdatedPropertyDraft && mounted) {
-        Navigator.pop(context, result);
-      }
-      return;
-    }
 
     Navigator.pop(context, updatedDraft);
   }

@@ -1,5 +1,6 @@
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import '../../../../core/constants/app_colors.dart';
@@ -35,13 +36,11 @@ class _DriverDocumentUploadScreenState extends State<DriverDocumentUploadScreen>
   String _rcFileSize = '';
   dynamic _rcFile;
 
-  // Document 3: Driver's License (Back) / Insurance
+  // Document 3: pollution certificate 
   bool _licenseBackUploaded = false;
   String _licenseBackFileName = '';
   String _licenseBackFileSize = '';
   dynamic _licenseBackFile;
-
-  static const int maxFileSizeBytes = 3 * 1024 * 1024; // 3 MB strict limit
 
   void _pickDocument(String docType) {
     _showDocumentPickerSheet(docType);
@@ -156,10 +155,6 @@ class _DriverDocumentUploadScreenState extends State<DriverDocumentUploadScreen>
       if (img == null) return;
 
       final length = await img.length();
-      if (length > maxFileSizeBytes) {
-        _showFileSizeExceededError();
-        return;
-      }
 
       _processSelectedDocument(
         docType: docType,
@@ -183,10 +178,6 @@ class _DriverDocumentUploadScreenState extends State<DriverDocumentUploadScreen>
 
       if (result != null && result.files.isNotEmpty) {
         final file = result.files.first;
-        if (file.size > maxFileSizeBytes) {
-          _showFileSizeExceededError();
-          return;
-        }
 
         _processSelectedDocument(
           docType: docType,
@@ -200,29 +191,7 @@ class _DriverDocumentUploadScreenState extends State<DriverDocumentUploadScreen>
     }
   }
 
-  void _showFileSizeExceededError() {
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: const Row(
-          children: [
-            Icon(Icons.error_outline_rounded, color: Colors.white, size: 20),
-            SizedBox(width: 8),
-            Expanded(
-              child: Text(
-                'Selected file exceeds 3 MB limit. Please select a smaller file.',
-                style: TextStyle(fontWeight: FontWeight.w600),
-              ),
-            ),
-          ],
-        ),
-        backgroundColor: Colors.redAccent.shade700,
-        duration: const Duration(seconds: 4),
-        behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-      ),
-    );
-  }
+
 
   void _showError(String message) {
     if (!mounted) return;
@@ -475,6 +444,9 @@ class _DriverDocumentUploadScreenState extends State<DriverDocumentUploadScreen>
                     isUploaded: _licenseFrontUploaded,
                     icon: Icons.airline_seat_recline_normal_rounded,
                     onTapUpload: () => _pickDocument('license_front'),
+                    onTapView: _licenseFrontUploaded
+                        ? () => _showDocumentPreviewDialog("Driver's license", _licenseFrontFile, _licenseFrontFileName)
+                        : null,
                   ),
 
                   const SizedBox(height: 16),
@@ -488,19 +460,25 @@ class _DriverDocumentUploadScreenState extends State<DriverDocumentUploadScreen>
                     isUploaded: _rcUploaded,
                     icon: Icons.assignment_outlined,
                     onTapUpload: () => _pickDocument('rc'),
+                    onTapView: _rcUploaded
+                        ? () => _showDocumentPreviewDialog('Vehicle Registration', _rcFile, _rcFileName)
+                        : null,
                   ),
 
                   const SizedBox(height: 16),
 
-                  // Document Card 3: Driver's license (Back side) / Insurance
+                  // Document Card 3: pollution certificate
                   _buildDocumentCard(
-                    title: "Driver's license (Back) / Insurance",
+                    title: "Pollution certificate",
                     subtitle: _licenseBackUploaded
                         ? '$_licenseBackFileName ($_licenseBackFileSize)'
                         : 'Upload Document',
                     isUploaded: _licenseBackUploaded,
                     icon: Icons.security_rounded,
                     onTapUpload: () => _pickDocument('license_back'),
+                    onTapView: _licenseBackUploaded
+                        ? () => _showDocumentPreviewDialog('Pollution certificate', _licenseBackFile, _licenseBackFileName)
+                        : null,
                   ),
 
                   const SizedBox(height: 36),
@@ -557,6 +535,7 @@ class _DriverDocumentUploadScreenState extends State<DriverDocumentUploadScreen>
     required bool isUploaded,
     required IconData icon,
     required VoidCallback onTapUpload,
+    VoidCallback? onTapView,
   }) {
     return Container(
       padding: const EdgeInsets.all(16),
@@ -626,6 +605,31 @@ class _DriverDocumentUploadScreenState extends State<DriverDocumentUploadScreen>
 
           const SizedBox(width: 10),
 
+          if (isUploaded && onTapView != null) ...[
+            GestureDetector(
+              onTap: onTapView,
+              child: Container(
+                width: 44,
+                height: 44,
+                decoration: BoxDecoration(
+                  color: AppColors.primary.withValues(alpha: 0.08),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                    color: AppColors.primary.withValues(alpha: 0.2),
+                  ),
+                ),
+                child: const Center(
+                  child: Icon(
+                    Icons.visibility_outlined,
+                    color: AppColors.primary,
+                    size: 22,
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+          ],
+
           // Upload action button on right
           GestureDetector(
             onTap: onTapUpload,
@@ -653,6 +657,109 @@ class _DriverDocumentUploadScreenState extends State<DriverDocumentUploadScreen>
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  void _showDocumentPreviewDialog(String title, dynamic file, String fileName) {
+    final lowerName = fileName.toLowerCase();
+    final isImage = lowerName.endsWith('.jpg') ||
+        lowerName.endsWith('.jpeg') ||
+        lowerName.endsWith('.png') ||
+        lowerName.endsWith('.webp');
+
+    showDialog(
+      context: context,
+      builder: (ctx) => Dialog(
+        backgroundColor: Colors.white,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        insetPadding: const EdgeInsets.all(16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(18, 14, 10, 10),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      title,
+                      style: const TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.bold,
+                        color: Color(0xFF1E1E2D),
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.close_rounded, color: Color(0xFF7A7A8C)),
+                    onPressed: () => Navigator.pop(ctx),
+                  ),
+                ],
+              ),
+            ),
+            const Divider(height: 1),
+            if (isImage && file != null)
+              Container(
+                constraints: BoxConstraints(
+                  maxHeight: MediaQuery.of(context).size.height * 0.6,
+                ),
+                padding: const EdgeInsets.all(12),
+                child: InteractiveViewer(
+                  minScale: 0.8,
+                  maxScale: 4.0,
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(12),
+                    child: Image.file(
+                      File(file.path),
+                      fit: BoxFit.contain,
+                      errorBuilder: (_, __, ___) => const Padding(
+                        padding: EdgeInsets.all(24),
+                        child: Text('Unable to preview image'),
+                      ),
+                    ),
+                  ),
+                ),
+              )
+            else
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(16),
+                      decoration: BoxDecoration(
+                        color: AppColors.primary.withValues(alpha: 0.1),
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(
+                        Icons.description_rounded,
+                        color: AppColors.primary,
+                        size: 40,
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    Text(
+                      fileName.isNotEmpty ? fileName : 'Uploaded Document',
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                        color: Color(0xFF1E1E2D),
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    const Text(
+                      'Document is attached and ready for upload.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(fontSize: 12, color: Color(0xFF7A7A8C)),
+                    ),
+                  ],
+                ),
+              ),
+          ],
+        ),
       ),
     );
   }

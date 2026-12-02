@@ -3,6 +3,7 @@ import 'package:google_fonts/google_fonts.dart';
 import '../../../models/host_updated_property_draft_model.dart';
 import '../../../core/utils/host_validators.dart';
 import 'widgets/host_components.dart';
+import '../../../services/host_api_service.dart';
 import 'host_screen_22_gst_purpose.dart';
 
 /// Figma: frame 1228744493 (node 1:573)
@@ -16,7 +17,8 @@ class HostScreen21Verification extends StatefulWidget {
   });
 
   @override
-  State<HostScreen21Verification> createState() => _HostScreen21VerificationState();
+  State<HostScreen21Verification> createState() =>
+      _HostScreen21VerificationState();
 }
 
 class _HostScreen21VerificationState extends State<HostScreen21Verification> {
@@ -38,32 +40,17 @@ class _HostScreen21VerificationState extends State<HostScreen21Verification> {
   late TextEditingController _businessLegalNameController;
   String _selectedBusinessType = 'Select';
 
-  final List<String> _businessTypes = const [
-    'Select',
-    'Sole Proprietorship',
-    'Partnership',
-    'Private Limited Company',
-    'Limited Liability Partnership (LLP)',
-    'Public Limited Company',
-  ];
-
-  final List<String> _designations = const [
-    'Enter Location',
-    'Owner / Proprietor',
-    'Director',
-    'Managing Partner',
-    'General Manager',
-    'Authorized Signatory',
-  ];
+  List<String> _businessTypes = ['Select'];
+  List<String> _designations = ['Enter Location'];
+  bool _metadataFailed = false;
   String _selectedDesignation = 'Enter Location';
 
   @override
   void initState() {
     super.initState();
     _draft = widget.draft;
-    _selectedEntityMode = _draft.entityType == 'business'
-        ? _businessOption
-        : _individualOption;
+    _selectedEntityMode =
+        _draft.entityType == 'business' ? _businessOption : _individualOption;
 
     // Initialize individual owner controllers
     if (_draft.owners.isNotEmpty) {
@@ -84,17 +71,44 @@ class _HostScreen21VerificationState extends State<HostScreen21Verification> {
 
     // Initialize business controllers
     final rep = _draft.businessRep;
-    _businessFirstNameController = TextEditingController(text: rep['firstName'] ?? '');
+    _businessFirstNameController =
+        TextEditingController(text: rep['firstName'] ?? '');
     _businessDobController = TextEditingController(text: rep['dob'] ?? '');
-    _businessDesignationController = TextEditingController(text: rep['designation'] ?? '');
-    _businessMobileController = TextEditingController(text: rep['mobile'] ?? '');
+    _businessDesignationController =
+        TextEditingController(text: rep['designation'] ?? '');
+    _businessMobileController =
+        TextEditingController(text: rep['mobile'] ?? '');
     _businessEmailController = TextEditingController(text: rep['email'] ?? '');
-    _businessLegalNameController = TextEditingController(text: rep['legalName'] ?? '');
-    if (rep['businessType'] != null && _businessTypes.contains(rep['businessType'])) {
-      _selectedBusinessType = rep['businessType']!;
-    }
-    if (rep['designation'] != null && _designations.contains(rep['designation'])) {
-      _selectedDesignation = rep['designation']!;
+    _businessLegalNameController =
+        TextEditingController(text: rep['legalName'] ?? '');
+    _loadChoices();
+  }
+
+  Future<void> _loadChoices() async {
+    setState(() => _metadataFailed = false);
+    try {
+      final metadata =
+          (await HostApiService.getReferenceMetadata(forceRefresh: true))
+              .step3Metadata;
+      final types = metadata?.businessTypes;
+      final roles = metadata?.representativeDesignations;
+      if (types == null || types.isEmpty || roles == null || roles.isEmpty) {
+        throw const FormatException();
+      }
+      if (!mounted) return;
+      final rep = _draft.businessRep;
+      setState(() {
+        _businessTypes = ['Select', ...types.toSet()];
+        _designations = ['Enter Location', ...roles.toSet()];
+        if (types.contains(rep['businessType'])) {
+          _selectedBusinessType = rep['businessType']!;
+        }
+        if (roles.contains(rep['designation'])) {
+          _selectedDesignation = rep['designation']!;
+        }
+      });
+    } catch (_) {
+      if (mounted) setState(() => _metadataFailed = true);
     }
   }
 
@@ -135,25 +149,36 @@ class _HostScreen21VerificationState extends State<HostScreen21Verification> {
     }
   }
 
+  String? _validateDob(String? text) {
+    final parsed = DateTime.tryParse(text ?? '');
+    if (parsed == null || parsed.toIso8601String().split('T').first != text) {
+      return 'Select the full date of birth.';
+    }
+    return null;
+  }
+
   String? _validate(bool isBusiness) {
     if (!isBusiness) {
       for (var i = 0; i < _ownerControllers.length; i++) {
         final c = _ownerControllers[i];
         final label = _ownerControllers.length > 1 ? ' (owner ${i + 1})' : '';
-        final e = HostValidators.required(c['firstName']?.text, 'First name$label') ??
+        final e = HostValidators.required(
+                c['firstName']?.text, 'First name$label') ??
             HostValidators.required(c['lastName']?.text, 'Last name$label') ??
-            HostValidators.required(c['dob']?.text, 'Date of birth$label');
+            _validateDob(c['dob']?.text);
         if (e != null) return e;
       }
       return null;
     }
     if (_selectedDesignation == 'Enter Location') return 'Select a designation';
     if (_selectedBusinessType == 'Select') return 'Select a business type';
-    return HostValidators.required(_businessFirstNameController.text, 'First name') ??
-        HostValidators.required(_businessDobController.text, 'Date of birth') ??
+    return HostValidators.required(
+            _businessFirstNameController.text, 'First name') ??
+        _validateDob(_businessDobController.text) ??
         HostValidators.mobile(_businessMobileController.text) ??
         HostValidators.email(_businessEmailController.text) ??
-        HostValidators.required(_businessLegalNameController.text, 'Legal business name');
+        HostValidators.required(
+            _businessLegalNameController.text, 'Legal business name');
   }
 
   void _onContinue() async {
@@ -183,7 +208,8 @@ class _HostScreen21VerificationState extends State<HostScreen21Verification> {
       'mobile': _businessMobileController.text.trim(),
       'email': _businessEmailController.text.trim(),
       'legalName': _businessLegalNameController.text.trim(),
-      'businessType': _selectedBusinessType != 'Select' ? _selectedBusinessType : '',
+      'businessType':
+          _selectedBusinessType != 'Select' ? _selectedBusinessType : '',
     };
 
     final updated = _draft.copyWith(
@@ -218,191 +244,201 @@ class _HostScreen21VerificationState extends State<HostScreen21Verification> {
           children: [
             const HostBackgroundGraphic(),
             Column(
-          children: [
-            HostTopBar(
-              title: 'Verification',
-              onBack: () => Navigator.pop(context, _draft),
-            ),
-            Expanded(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 8.0),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Is the property owned by an individual or a business entity ?',
-                      style: GoogleFonts.poppins(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w600,
-                        color: const Color(0xFF1E1E24),
-                        height: 1.35,
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-
-                    // Entity Mode Dropdown
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: const Color(0xFFE2E2EC)),
-                      ),
-                      child: DropdownButtonHideUnderline(
-                        child: DropdownButton<String>(
-                          value: _selectedEntityMode,
-                          isExpanded: true,
-                          icon: const Icon(
-                            Icons.keyboard_arrow_down_rounded,
-                            color: Color(0xFF1E1E24),
-                            size: 26,
-                          ),
+              children: [
+                HostTopBar(
+                  title: 'Verification',
+                  onBack: () => Navigator.pop(context, _draft),
+                ),
+                Expanded(
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 24.0, vertical: 8.0),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Is the property owned by an individual or a business entity ?',
                           style: GoogleFonts.poppins(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w400,
+                            fontSize: 15,
+                            fontWeight: FontWeight.w600,
                             color: const Color(0xFF1E1E24),
+                            height: 1.35,
                           ),
-                          items: [
-                            DropdownMenuItem(
-                              value: _individualOption,
-                              child: Text(_individualOption),
-                            ),
-                            DropdownMenuItem(
-                              value: _businessOption,
-                              child: Text(_businessOption),
-                            ),
-                          ],
-                          onChanged: (val) {
-                            if (val != null) {
-                              setState(() => _selectedEntityMode = val);
-                            }
-                          },
                         ),
-                      ),
-                    ),
-                    const SizedBox(height: 24),
+                        const SizedBox(height: 12),
 
-                    // Form Fields based on selection
-                    if (isIndividual) ...[
-                      Text(
-                        'Please provide details of all individual who own 25% or more of property',
-                        style: GoogleFonts.poppins(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w500,
-                          color: const Color(0xFF555566),
-                          height: 1.35,
-                        ),
-                      ),
-                      const SizedBox(height: 20),
-
-                      ..._ownerControllers.asMap().entries.map((entry) {
-                        final idx = entry.key;
-                        final ctrls = entry.value;
-                        return _buildOwnerCard(index: idx, ctrls: ctrls);
-                      }),
-
-                      const SizedBox(height: 8),
-
-                      // + Add another Button
-                      SizedBox(
-                        width: double.infinity,
-                        height: 48,
-                        child: ElevatedButton(
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: const Color(0xFFEAEAEA),
-                            elevation: 0,
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12),
+                        // Entity Mode Dropdown
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 16, vertical: 4),
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(color: const Color(0xFFE2E2EC)),
+                          ),
+                          child: DropdownButtonHideUnderline(
+                            child: DropdownButton<String>(
+                              value: _selectedEntityMode,
+                              isExpanded: true,
+                              icon: const Icon(
+                                Icons.keyboard_arrow_down_rounded,
+                                color: Color(0xFF1E1E24),
+                                size: 26,
+                              ),
+                              style: GoogleFonts.poppins(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w400,
+                                color: const Color(0xFF1E1E24),
+                              ),
+                              items: [
+                                DropdownMenuItem(
+                                  value: _individualOption,
+                                  child: Text(_individualOption),
+                                ),
+                                DropdownMenuItem(
+                                  value: _businessOption,
+                                  child: Text(_businessOption),
+                                ),
+                              ],
+                              onChanged: (val) {
+                                if (val != null) {
+                                  setState(() => _selectedEntityMode = val);
+                                }
+                              },
                             ),
                           ),
-                          onPressed: _addOwner,
-                          child: Text(
-                            '+ Add another',
+                        ),
+                        const SizedBox(height: 24),
+
+                        // Form Fields based on selection
+                        if (isIndividual) ...[
+                          Text(
+                            'Please provide details of all individual who own 25% or more of property',
                             style: GoogleFonts.poppins(
                               fontSize: 14,
-                              fontWeight: FontWeight.w600,
-                              color: const Color(0xFF1E1E24),
+                              fontWeight: FontWeight.w500,
+                              color: const Color(0xFF555566),
+                              height: 1.35,
                             ),
                           ),
-                        ),
-                      ),
-                    ] else ...[
-                      // Business entity form (matching 5.png)
-                      _buildTextField(
-                        label: 'First Name',
-                        hint: 'Enter Here',
-                        controller: _businessFirstNameController,
-                      ),
-                      const SizedBox(height: 16),
+                          const SizedBox(height: 20),
 
-                      _buildTextField(
-                        label: 'Date of birth',
-                        hint: 'Enter Location',
-                        controller: _businessDobController,
-                        onTap: () => _selectDate(context, _businessDobController),
-                        readOnly: true,
-                      ),
-                      const SizedBox(height: 16),
+                          ..._ownerControllers.asMap().entries.map((entry) {
+                            final idx = entry.key;
+                            final ctrls = entry.value;
+                            return _buildOwnerCard(index: idx, ctrls: ctrls);
+                          }),
 
-                      // Designation Dropdown
-                      _buildDropdownField(
-                        label: 'Designation',
-                        value: _selectedDesignation,
-                        items: _designations,
-                        onChanged: (val) {
-                          if (val != null) setState(() => _selectedDesignation = val);
-                        },
-                      ),
-                      const SizedBox(height: 16),
+                          const SizedBox(height: 8),
 
-                      _buildTextField(
-                        label: 'Mobile number',
-                        hint: 'Enter',
-                        controller: _businessMobileController,
-                        keyboardType: TextInputType.phone,
-                      ),
-                      const SizedBox(height: 16),
+                          // + Add another Button
+                          SizedBox(
+                            width: double.infinity,
+                            height: 48,
+                            child: ElevatedButton(
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: const Color(0xFFEAEAEA),
+                                elevation: 0,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                              ),
+                              onPressed: _addOwner,
+                              child: Text(
+                                '+ Add another',
+                                style: GoogleFonts.poppins(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w600,
+                                  color: const Color(0xFF1E1E24),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ] else ...[
+                          // Business entity form (matching 5.png)
+                          _buildTextField(
+                            label: 'First Name',
+                            hint: 'Enter Here',
+                            controller: _businessFirstNameController,
+                          ),
+                          const SizedBox(height: 16),
 
-                      _buildTextField(
-                        label: 'Email',
-                        hint: 'Enter',
-                        controller: _businessEmailController,
-                        keyboardType: TextInputType.emailAddress,
-                      ),
-                      const SizedBox(height: 16),
+                          _buildTextField(
+                            label: 'Date of birth',
+                            hint: 'Enter Location',
+                            controller: _businessDobController,
+                            onTap: () =>
+                                _selectDate(context, _businessDobController),
+                            readOnly: true,
+                          ),
+                          const SizedBox(height: 16),
 
-                      _buildTextField(
-                        label: 'Legal name bussiness',
-                        hint: 'Enter',
-                        controller: _businessLegalNameController,
-                      ),
-                      const SizedBox(height: 16),
+                          if (_metadataFailed)
+                            TextButton(
+                                onPressed: _loadChoices,
+                                child: const Text(
+                                    'Retry business verification choices')),
+                          // Designation Dropdown
+                          _buildDropdownField(
+                            label: 'Designation',
+                            value: _selectedDesignation,
+                            items: _designations,
+                            onChanged: (val) {
+                              if (val != null)
+                                setState(() => _selectedDesignation = val);
+                            },
+                          ),
+                          const SizedBox(height: 16),
 
-                      // Business Type Dropdown
-                      _buildDropdownField(
-                        label: 'Business Type',
-                        value: _selectedBusinessType,
-                        items: _businessTypes,
-                        onChanged: (val) {
-                          if (val != null) setState(() => _selectedBusinessType = val);
-                        },
-                      ),
-                    ],
+                          _buildTextField(
+                            label: 'Mobile number',
+                            hint: 'Enter',
+                            controller: _businessMobileController,
+                            keyboardType: TextInputType.phone,
+                          ),
+                          const SizedBox(height: 16),
 
-                    const SizedBox(height: 36),
-                  ],
+                          _buildTextField(
+                            label: 'Email',
+                            hint: 'Enter',
+                            controller: _businessEmailController,
+                            keyboardType: TextInputType.emailAddress,
+                          ),
+                          const SizedBox(height: 16),
+
+                          _buildTextField(
+                            label: 'Legal name bussiness',
+                            hint: 'Enter',
+                            controller: _businessLegalNameController,
+                          ),
+                          const SizedBox(height: 16),
+
+                          // Business Type Dropdown
+                          _buildDropdownField(
+                            label: 'Business Type',
+                            value: _selectedBusinessType,
+                            items: _businessTypes,
+                            onChanged: (val) {
+                              if (val != null)
+                                setState(() => _selectedBusinessType = val);
+                            },
+                          ),
+                        ],
+
+                        const SizedBox(height: 36),
+                      ],
+                    ),
+                  ),
                 ),
-              ),
+                Padding(
+                  padding: const EdgeInsets.all(20.0),
+                  child: HostBottomButton(
+                    text: 'Continue',
+                    onPressed: _onContinue,
+                  ),
+                ),
+              ],
             ),
-            Padding(
-              padding: const EdgeInsets.all(20.0),
-              child: HostBottomButton(
-                text: 'Continue',
-                onPressed: _onContinue,
-              ),
-            ),
-          ],
-        ),
           ],
         ),
       ),
@@ -431,7 +467,8 @@ class _HostScreen21VerificationState extends State<HostScreen21Verification> {
                   ),
                 ),
                 IconButton(
-                  icon: const Icon(Icons.close_rounded, color: Colors.redAccent, size: 20),
+                  icon: const Icon(Icons.close_rounded,
+                      color: Colors.redAccent, size: 20),
                   onPressed: () => _removeOwner(index),
                 ),
               ],
@@ -497,7 +534,8 @@ class _HostScreen21VerificationState extends State<HostScreen21Verification> {
               fontSize: 14,
               color: const Color(0xFFA0A0B0),
             ),
-            contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+            contentPadding:
+                const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
             border: OutlineInputBorder(
               borderRadius: BorderRadius.circular(12),
               borderSide: const BorderSide(color: Color(0xFFE2E2EC)),
@@ -508,7 +546,8 @@ class _HostScreen21VerificationState extends State<HostScreen21Verification> {
             ),
             focusedBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(12),
-              borderSide: const BorderSide(color: Color(0xFF5E42C2), width: 1.5),
+              borderSide:
+                  const BorderSide(color: Color(0xFF5E42C2), width: 1.5),
             ),
           ),
         ),
@@ -569,7 +608,8 @@ class _HostScreen21VerificationState extends State<HostScreen21Verification> {
     );
   }
 
-  Future<void> _selectDate(BuildContext context, TextEditingController controller) async {
+  Future<void> _selectDate(
+      BuildContext context, TextEditingController controller) async {
     final picked = await showDatePicker(
       context: context,
       initialDate: DateTime(1990, 1, 1),
@@ -589,11 +629,10 @@ class _HostScreen21VerificationState extends State<HostScreen21Verification> {
       },
     );
     if (picked != null) {
-      final formatted = "{picked.month.toString().padLeft(2, '0')}/${picked.year}";
+      final formatted = picked.toIso8601String().split('T').first;
       setState(() {
         controller.text = formatted;
       });
     }
   }
 }
-

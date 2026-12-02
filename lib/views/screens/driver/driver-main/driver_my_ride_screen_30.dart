@@ -28,16 +28,19 @@ class _DriverMyRideScreenState extends State<DriverMyRideScreen> {
   bool _isLoadingRoute = false;
   int _selectedRouteIndex = 0;
 
+  final GlobalKey _dateFieldKey = GlobalKey();
   DateTime? _selectedDateTime;
   String? _date;
   String? _time;
   String? _seats;
   
   // Pricing State
-  final TextEditingController _basePriceController = TextEditingController(text: '10');
+  static const double _defaultRatePerKm = 10.0;
+  final TextEditingController _pricePerSeatController = TextEditingController();
   double _calculatedPricePerSeat = 0;
   double _tripDistanceKm = 0;
   bool _isCalculatingPrice = false;
+  bool _hasManuallyEditedPrice = false;
   Timer? _debounceTimer;
 
   String _luggage = '1 Medium Bag';
@@ -79,13 +82,12 @@ class _DriverMyRideScreenState extends State<DriverMyRideScreen> {
   @override
   void dispose() {
     _debounceTimer?.cancel();
-    _basePriceController.dispose();
+    _pricePerSeatController.dispose();
     super.dispose();
   }
 
   Future<void> _recalculateBackendPrice() async {
-    final basePrice = double.tryParse(_basePriceController.text.trim()) ?? 0.0;
-    if (_tripDistanceKm <= 0 || basePrice <= 0) {
+    if (_tripDistanceKm <= 0) {
       if (mounted) {
         setState(() {
           _calculatedPricePerSeat = 0;
@@ -100,7 +102,7 @@ class _DriverMyRideScreenState extends State<DriverMyRideScreen> {
 
     final res = await RideService.calculatePricePerSeat(
       distanceKm: _tripDistanceKm,
-      basePricePerKm: basePrice,
+      basePricePerKm: _defaultRatePerKm,
       from: _pickupLocation?.name,
       to: _destLocation?.name,
     );
@@ -111,15 +113,11 @@ class _DriverMyRideScreenState extends State<DriverMyRideScreen> {
       if (res['success'] == true && res['pricePerSeat'] != null) {
         _calculatedPricePerSeat = (res['pricePerSeat'] as num).toDouble();
       } else {
-        _calculatedPricePerSeat = (_tripDistanceKm * basePrice).roundToDouble();
+        _calculatedPricePerSeat = (_tripDistanceKm * _defaultRatePerKm).roundToDouble();
       }
-    });
-  }
-
-  void _onBasePriceChanged(String val) {
-    _debounceTimer?.cancel();
-    _debounceTimer = Timer(const Duration(milliseconds: 300), () {
-      _recalculateBackendPrice();
+      if (!_hasManuallyEditedPrice && _calculatedPricePerSeat > 0) {
+        _pricePerSeatController.text = _calculatedPricePerSeat.toStringAsFixed(0);
+      }
     });
   }
 
@@ -717,6 +715,7 @@ class _DriverMyRideScreenState extends State<DriverMyRideScreen> {
                     children: [
                       Expanded(
                         child: GestureDetector(
+                          key: _dateFieldKey,
                           onTap: () => _selectDate(context),
                           child: _buildInfoCard('Select Date', _date, placeholder: 'Date', icon: Icons.calendar_month_rounded),
                         ),
@@ -754,10 +753,9 @@ class _DriverMyRideScreenState extends State<DriverMyRideScreen> {
 
                   const SizedBox(height: 14),
 
-                  // 💰 Pricing Row: Base Price / km / seat & Calculated Price per Seat
+                  // 💰 Pricing Row: Editable Price per Seat Card (same dimensions as Date/Time cards)
                   Row(
                     children: [
-                      // Base Price per km per seat Input Card
                       Expanded(
                         child: Container(
                           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
@@ -769,11 +767,23 @@ class _DriverMyRideScreenState extends State<DriverMyRideScreen> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              const Text(
-                                'Base Price / km / seat',
-                                style: TextStyle(fontSize: 11, fontWeight: FontWeight.w500, color: AppColors.textSecondary),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
+                              Row(
+                                children: [
+                                  const Expanded(
+                                    child: Text(
+                                      'Price per Seat',
+                                      style: TextStyle(fontSize: 11, fontWeight: FontWeight.w500, color: AppColors.textSecondary),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ),
+                                  if (_isCalculatingPrice)
+                                    const SizedBox(
+                                      height: 12,
+                                      width: 12,
+                                      child: CircularProgressIndicator(strokeWidth: 1.5, color: AppColors.primary),
+                                    ),
+                                ],
                               ),
                               const SizedBox(height: 4),
                               Row(
@@ -781,70 +791,32 @@ class _DriverMyRideScreenState extends State<DriverMyRideScreen> {
                                   const Text('₹ ', style: TextStyle(fontSize: 12, fontWeight: FontWeight.normal, color: AppColors.textPrimary)),
                                   Expanded(
                                     child: TextField(
-                                      controller: _basePriceController,
+                                      controller: _pricePerSeatController,
                                       keyboardType: const TextInputType.numberWithOptions(decimal: true),
                                       inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d*'))],
-                                      onChanged: _onBasePriceChanged,
+                                      onChanged: (_) => _hasManuallyEditedPrice = true,
                                       style: const TextStyle(fontSize: 12, fontWeight: FontWeight.normal, color: AppColors.textPrimary),
                                       decoration: const InputDecoration(
+                                        filled: false,
                                         border: InputBorder.none,
+                                        enabledBorder: InputBorder.none,
+                                        focusedBorder: InputBorder.none,
+                                        disabledBorder: InputBorder.none,
                                         isDense: true,
                                         contentPadding: EdgeInsets.symmetric(vertical: 2),
-                                        hintText: '10',
+                                        hintText: '0',
                                         hintStyle: TextStyle(fontSize: 12, fontWeight: FontWeight.normal, color: AppColors.textSecondary),
                                       ),
                                     ),
                                   ),
-                                  const Text('/ km', style: TextStyle(fontSize: 11, color: AppColors.textSecondary, fontWeight: FontWeight.normal)),
                                 ],
                               ),
                             ],
                           ),
                         ),
                       ),
-
                       const SizedBox(width: 12),
-
-                      // Price per Seat Display Card (Backend Calculated with subtext)
-                      Expanded(
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFF9F7FC),
-                            borderRadius: BorderRadius.circular(14),
-                            border: Border.all(color: AppColors.primary.withValues(alpha: 0.25)),
-                          ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              const Text(
-                                'Price per Seat',
-                                style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: AppColors.primary),
-                              ),
-                              const SizedBox(height: 3),
-                              _isCalculatingPrice
-                                  ? const SizedBox(
-                                      height: 18,
-                                      width: 18,
-                                      child: CircularProgressIndicator(strokeWidth: 2, color: AppColors.primary),
-                                    )
-                                  : Text(
-                                      '₹ ${_calculatedPricePerSeat > 0 ? _calculatedPricePerSeat.toStringAsFixed(0) : '0'}',
-                                      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.normal, color: AppColors.primary),
-                                    ),
-                              const SizedBox(height: 2),
-                              Text(
-                                _tripDistanceKm > 0 && (double.tryParse(_basePriceController.text.trim()) ?? 0) > 0
-                                    ? '${_tripDistanceKm.toStringAsFixed(_tripDistanceKm.truncateToDouble() == _tripDistanceKm ? 0 : 1)} kms x ${_basePriceController.text.trim()}rs'
-                                    : '-- kms x -- rs',
-                                style: const TextStyle(fontSize: 11, color: AppColors.textSecondary, fontWeight: FontWeight.normal),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
+                      const Expanded(child: SizedBox()),
                     ],
                   ),
 
@@ -949,11 +921,11 @@ class _DriverMyRideScreenState extends State<DriverMyRideScreen> {
       return;
     }
 
-    final basePrice = double.tryParse(_basePriceController.text.trim()) ?? 0;
-    if (_basePriceController.text.trim().isEmpty || basePrice <= 0) {
+    final pricePerSeat = double.tryParse(_pricePerSeatController.text.trim()) ?? 0;
+    if (_pricePerSeatController.text.trim().isEmpty || pricePerSeat <= 0) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Please enter a valid base price per km.'),
+          content: Text('Please enter a valid price per seat.'),
           backgroundColor: Colors.redAccent,
           duration: Duration(seconds: 2),
         ),
@@ -1081,7 +1053,21 @@ class _DriverMyRideScreenState extends State<DriverMyRideScreen> {
             children: [
               Expanded(
                 child: OutlinedButton(
-                  onPressed: () => Navigator.pop(ctx),
+                  onPressed: () {
+                    Navigator.pop(ctx);
+                    WidgetsBinding.instance.addPostFrameCallback((_) {
+                      if (!mounted) return;
+                      final targetCtx = _dateFieldKey.currentContext;
+                      if (targetCtx != null) {
+                        Scrollable.ensureVisible(
+                          targetCtx,
+                          duration: const Duration(milliseconds: 250),
+                          alignment: 0.3,
+                        );
+                      }
+                      _selectDate(context);
+                    });
+                  },
                   style: OutlinedButton.styleFrom(
                     padding: const EdgeInsets.symmetric(vertical: 12),
                     side: const BorderSide(color: AppColors.border),
@@ -1113,10 +1099,15 @@ class _DriverMyRideScreenState extends State<DriverMyRideScreen> {
   }
 
   void _navigateToIntermediatePickups() {
-    final basePrice = double.tryParse(_basePriceController.text.trim()) ?? 10.0;
-    final finalPricePerSeat = _calculatedPricePerSeat > 0
-        ? _calculatedPricePerSeat
-        : ((_tripDistanceKm > 0 ? _tripDistanceKm : 10.0) * basePrice).roundToDouble();
+    final enteredPrice = double.tryParse(_pricePerSeatController.text.trim()) ?? 0;
+    final finalPricePerSeat = enteredPrice > 0
+        ? enteredPrice
+        : (_calculatedPricePerSeat > 0
+            ? _calculatedPricePerSeat
+            : ((_tripDistanceKm > 0 ? _tripDistanceKm : 10.0) * _defaultRatePerKm).roundToDouble());
+    final derivedBasePrice = _tripDistanceKm > 0
+        ? (finalPricePerSeat / _tripDistanceKm)
+        : _defaultRatePerKm;
 
     Navigator.push(
       context,
@@ -1131,7 +1122,7 @@ class _DriverMyRideScreenState extends State<DriverMyRideScreen> {
           seats: _seats,
           fare: '₹ ${finalPricePerSeat.toStringAsFixed(0)}',
           luggage: _luggage,
-          basePricePerKm: basePrice,
+          basePricePerKm: derivedBasePrice,
           pricePerSeat: finalPricePerSeat,
         ),
       ),

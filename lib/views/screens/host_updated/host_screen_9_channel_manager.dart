@@ -21,6 +21,7 @@ class HostScreen9ChannelManager extends StatefulWidget {
 class _HostScreen9ChannelManagerState extends State<HostScreen9ChannelManager> {
   late HostUpdatedPropertyDraft _draft;
   late bool _useChannelManager;
+  bool _isSaving = false;
 
   @override
   void initState() {
@@ -30,16 +31,32 @@ class _HostScreen9ChannelManagerState extends State<HostScreen9ChannelManager> {
   }
 
   void _onContinue() async {
+    if (_isSaving) return;
+    setState(() => _isSaving = true);
+
     final updated = _draft.copyWith(useChannelManager: _useChannelManager);
 
-    // Save Step 6 asynchronously
-    HostApiService.saveWizardStep(
+    final res = await HostApiService.saveWizardStep(
       step: 6,
       propertyId: updated.propertyId,
+      hostPhone: updated.hostPhone,
       payload: {
         'hasChannelManager': _useChannelManager,
       },
     );
+
+    if (!mounted) return;
+    setState(() => _isSaving = false);
+
+    if (res['success'] != true) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(res['message']?.toString() ?? 'Could not save channel manager choice. Please try again.'),
+          backgroundColor: Colors.redAccent,
+        ),
+      );
+      return;
+    }
 
     final result = await Navigator.push(
       context,

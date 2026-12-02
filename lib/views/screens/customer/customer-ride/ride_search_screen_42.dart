@@ -311,10 +311,10 @@ class _RideSearchScreenState extends State<RideSearchScreen> {
                                     const SizedBox(height: 4),
                                     TextField(
                                       controller: _pickupController,
-                                      style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: AppColors.textPrimary),
+                                      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.normal, color: AppColors.textPrimary),
                                       decoration: InputDecoration(
                                         hintText: _pickupPlaceholder,
-                                        hintStyle: const TextStyle(fontSize: 14, color: AppColors.textSecondary, fontWeight: FontWeight.normal),
+                                        hintStyle: const TextStyle(fontSize: 12, color: AppColors.textSecondary, fontWeight: FontWeight.normal),
                                         isDense: true,
                                         contentPadding: EdgeInsets.zero,
                                         border: InputBorder.none,
@@ -349,10 +349,10 @@ class _RideSearchScreenState extends State<RideSearchScreen> {
                                     const SizedBox(height: 4),
                                     TextField(
                                       controller: _destinationController,
-                                      style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: AppColors.textPrimary),
+                                      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.normal, color: AppColors.textPrimary),
                                       decoration: InputDecoration(
                                         hintText: _destPlaceholder,
-                                        hintStyle: const TextStyle(fontSize: 14, color: AppColors.textSecondary, fontWeight: FontWeight.normal),
+                                        hintStyle: const TextStyle(fontSize: 12, color: AppColors.textSecondary, fontWeight: FontWeight.normal),
                                         isDense: true,
                                         contentPadding: EdgeInsets.zero,
                                         border: InputBorder.none,
@@ -499,7 +499,7 @@ class _RideSearchScreenState extends State<RideSearchScreen> {
           const SizedBox(height: 6),
           Text(
             value,
-            style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: AppColors.textPrimary),
+            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.normal, color: AppColors.textPrimary),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
           ),
@@ -528,7 +528,7 @@ class _RideSearchScreenState extends State<RideSearchScreen> {
                 children: [
                   Text(title, style: const TextStyle(fontSize: 12, color: AppColors.textSecondary)),
                   const SizedBox(height: 4),
-                  Text(value, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: AppColors.textPrimary)),
+                  Text(value, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.normal, color: AppColors.textPrimary)),
                 ],
               ),
             ],

@@ -1,7 +1,11 @@
+import 'dart:async';
 import 'package:flutter/foundation.dart';
+import 'package:http/http.dart' as http;
 import '../data/host_static_data.dart';
+import '../models/host_property_inventory.dart';
 import 'api_service.dart';
 import 'auth_service.dart';
+import 'host_registration_service.dart';
 
 /// Centralized service handling the host-side backend APIs.
 ///
@@ -19,6 +23,9 @@ class HostApiService {
 
   // Cached in-memory metadata
   static Map<String, dynamic>? _cachedMetadata;
+
+  /// Clears cached reference metadata (call on logout or account switch).
+  static void clearMetadataCache() => _cachedMetadata = null;
 
   /// Small delay so loading states are visible while running on static data.
   static Future<void> _staticDelay() =>
@@ -100,6 +107,139 @@ class HostApiService {
     }
   }
 
+  static Future<HostReferenceMetadata> getReferenceMetadata({bool forceRefresh = false}) async {
+    final response = await getPropertiesMetadata(forceRefresh: forceRefresh);
+    if (response['success'] != true) throw StateError('Could not load listing choices.');
+    return HostReferenceMetadata.fromJson(response['metadata']);
+  }
+
+  static Future<({String? token, String? hostPhone})> _resolveOnboardingAuth({String? hostPhone}) async {
+    if (useStaticData) {
+      throw StateError('Operation requires live data.');
+    }
+    final verified = HostRegistrationService.verifiedNewHostPhone?.trim();
+    if (verified != null && verified.isNotEmpty) {
+      if (hostPhone != null && hostPhone.trim().isNotEmpty && hostPhone.trim() != verified) {
+        throw StateError('Verify your mobile number and select Host again.');
+      }
+      return (token: null, hostPhone: verified);
+    }
+    final token = await AuthService.getToken();
+    if (token != null && token.isNotEmpty) {
+      return (token: token, hostPhone: null);
+    }
+    throw StateError('Verify your mobile number and select Host again.');
+  }
+
+  static Future<Json> calculateStayPricing(Json inputs) async {
+    final auth = await _resolveOnboardingAuth();
+    final body = <String, dynamic>{
+      ...inputs,
+      if (auth.hostPhone != null) 'hostPhone': auth.hostPhone,
+    };
+    final result = await ApiService.post('/hosts/properties/units/calculate-pricing',
+        body, token: auth.token, omitAuth: auth.token == null).timeout(const Duration(seconds: 20));
+    final quote = result['calculation'];
+    if (result['success'] != true || quote is! Json ||
+        quote['commissionPercent'] is! num || quote['netEarnings'] is! num ||
+        quote['nonRefundablePrice'] is! num || quote['ratePlanByOccupancy'] is! List ||
+        !(quote['ratePlanByOccupancy'] as List).every((row) => row is Json && row['guests'] is num && row['price'] is num)) {
+      throw StateError('Could not calculate stay pricing.');
+    }
+    return quote;
+  }
+
+  static Future<Json> calculateEventPricing(Json inputs) async {
+    final auth = await _resolveOnboardingAuth();
+    final body = <String, dynamic>{
+      ...inputs,
+      if (auth.hostPhone != null) 'hostPhone': auth.hostPhone,
+    };
+    final response = await ApiService.post(
+      '/hosts/properties/units/calculate-event-pricing',
+      body,
+      token: auth.token,
+      omitAuth: auth.token == null,
+    ).timeout(const Duration(seconds: 20));
+    final quote = response['calculation'];
+    if (response['success'] != true || quote is! Json ||
+        quote['commissionPercent'] is! num || quote['netEarnings'] is! num ||
+        quote['standardRatePlans'] is! List ||
+        !(quote['standardRatePlans'] as List).every((row) =>
+            row is Json && row['eventCombo'] is String && row['guestPay'] is num)) {
+      throw StateError('Could not calculate event pricing.');
+    }
+    return quote;
+  }
+
+  static Future<List<String>> uploadStayPhotos(List<dynamic> files) =>
+      uploadUnitPhotos(files);
+
+  static Future<List<String>> uploadUnitPhotos(List<dynamic> files) async {
+    if (files.length > 15) throw StateError('Select at most 15 photos.');
+    for (final file in files) {
+      final size = file is http.MultipartFile ? file.length : await (file as dynamic).length() as int;
+      if (size > 10 * 1024 * 1024) throw StateError('Each photo must be at most 10 MB.');
+    }
+    final auth = await _resolveOnboardingAuth();
+    final result = await ApiService.uploadMultipart(
+      '/hosts/properties/units/upload-photos',
+      fieldName: 'photos',
+      files: files,
+      token: auth.token,
+      omitAuth: auth.token == null,
+      fields: auth.hostPhone != null ? {'hostPhone': auth.hostPhone!} : null,
+    ).timeout(const Duration(seconds: 60));
+    final paths = result['photos'];
+    if (result['success'] != true || paths is! List || paths.length != files.length ||
+        !paths.every((path) => path is String && path.isNotEmpty)) {
+      throw StateError('Room photos could not be uploaded.');
+    }
+    return paths.cast<String>();
+  }
+
+  static Future<String> createStayUnit(Json payload) => _createUnit('/hosts/properties/units', payload);
+  static Future<String> createEventUnit(Json payload) => _createUnit('/hosts/properties/units/event', payload);
+
+  static Future<String> _createUnit(String route, Json payload) async {
+    if (payload['propertyId'] is! String || (payload['propertyId'] as String).trim().isEmpty) {
+      throw StateError('Save the property draft before adding rooms.');
+    }
+    final auth = await _resolveOnboardingAuth();
+    final body = <String, dynamic>{
+      ...payload,
+      if (auth.hostPhone != null) 'hostPhone': auth.hostPhone,
+    };
+    final response = await ApiService.post(route, body, token: auth.token, omitAuth: auth.token == null)
+        .timeout(const Duration(seconds: 30), onTimeout: () => <String, dynamic>{});
+    final unit = response['unit'];
+    if (response['success'] == true && unit is Json &&
+        unit['unitId'] is String && (unit['unitId'] as String).isNotEmpty) {
+      return unit['unitId'];
+    }
+    final status = response['statusCode'];
+    if (status is int && status >= 400 && status < 500 && status != 408 && status != 409) {
+      throw StateError('Unit was rejected. Review your details and Host session.');
+    }
+    if (payload['listingPurpose'] == 'event') throw const UnconfirmedEventCreation();
+    throw const UnconfirmedStayCreation();
+  }
+
+  static Future<HostPropertyInventory> getPropertyInventory(String propertyId) async {
+    if (propertyId.trim().isEmpty) throw ArgumentError('Property ID required.');
+    final auth = await _resolveOnboardingAuth();
+    final query = auth.hostPhone != null
+        ? '?hostPhone=${Uri.encodeComponent(auth.hostPhone!)}'
+        : '';
+    final response = await ApiService.get(
+      '/hosts/properties/${Uri.encodeComponent(propertyId)}/units$query',
+      token: auth.token,
+      omitAuth: auth.token == null,
+    );
+    if (response['success'] != true) throw StateError('Could not load property inventory.');
+    return HostPropertyInventory.fromJson(response, propertyId);
+  }
+
   // ---------------------------------------------------------------------------
   // 3. Wizard Step Save API
   // POST /api/hosts/properties/wizard/step
@@ -109,42 +249,112 @@ class HostApiService {
     Map<String, dynamic>? stepData,
     Map<String, dynamic>? payload,
     String? propertyId,
+    String? hostPhone,
   }) async {
     if (useStaticData) {
       await _staticDelay();
       return HostStaticData.wizardStep(step: step, propertyId: propertyId); // STATIC
     }
 
-    // For brand-new hosts before Screen 24 creates their JWT session,
-    // keep the wizard draft locally in HostUpdatedPropertyDraft.
-    final token = await AuthService.getToken();
-    if (token == null || token.isEmpty) {
-      return {
-        'success': true,
-        'offlineDraft': true,
-        'currentStep': step,
-        'nextStep': step + 1,
-        'property': {
-          if (propertyId != null && propertyId.isNotEmpty) 'propertyId': propertyId,
-          'isDraft': true,
-        },
-      };
+    late final ({String? token, String? hostPhone}) auth;
+    try {
+      auth = await _resolveOnboardingAuth(hostPhone: hostPhone);
+    } on StateError catch (e) {
+      return _failure('saveWizardStep', e.message);
     }
 
     final effectiveData = stepData ?? payload ?? <String, dynamic>{};
+    final cleanPropId = propertyId?.trim() ?? '';
+    final isInitialCreate = cleanPropId.isEmpty;
     final body = <String, dynamic>{
       'step': step,
-      if (propertyId != null && propertyId.isNotEmpty) 'propertyId': propertyId,
+      if (!isInitialCreate) 'propertyId': cleanPropId,
+      if (auth.hostPhone != null) 'hostPhone': auth.hostPhone,
       ...effectiveData,
     };
 
     try {
-      final res = await ApiService.post('/hosts/properties/wizard/step', body);
-      if (res['success'] == true) return res;
+      final res = await ApiService.post(
+        '/hosts/properties/wizard/step',
+        body,
+        token: auth.token,
+        omitAuth: auth.token == null,
+      ).timeout(const Duration(seconds: 25));
+
+      if (res['success'] == true) {
+        final returnedPropId = (res['propertyId'] ??
+                (res['property'] is Map ? res['property']['propertyId'] : null))
+            ?.toString()
+            .trim() ??
+            '';
+        if (isInitialCreate && returnedPropId.isEmpty) {
+          return _failure('saveWizardStep', 'Server did not return a valid propertyId.');
+        }
+        return {
+          ...res,
+          if (returnedPropId.isNotEmpty) 'propertyId': returnedPropId,
+        };
+      }
+
+      // If network error/timeout without an HTTP status during initial creation, reconcile draft
+      if (isInitialCreate && res['statusCode'] == null) {
+        final reconciled = await _reconcileCreatedDraft(
+          hostPhone: auth.hostPhone,
+          category: effectiveData['category']?.toString(),
+        );
+        if (reconciled != null) return reconciled;
+        return {
+          ..._failure('saveWizardStep', res['message'] ?? 'Property creation could not be confirmed.'),
+          'ambiguousCreation': true,
+        };
+      }
+
       return _failure('saveWizardStep', res['message']);
+    } on TimeoutException {
+      if (isInitialCreate) {
+        final reconciled = await _reconcileCreatedDraft(
+          hostPhone: auth.hostPhone,
+          category: effectiveData['category']?.toString(),
+        );
+        if (reconciled != null) return reconciled;
+        return {
+          ..._failure('saveWizardStep', 'Request timed out. Please check your drafts before retrying.'),
+          'ambiguousCreation': true,
+        };
+      }
+      return _failure('saveWizardStep', 'Request timed out.');
     } catch (e) {
       return _failure('saveWizardStep', e);
     }
+  }
+
+  static Future<Map<String, dynamic>?> _reconcileCreatedDraft({
+    String? hostPhone,
+    String? category,
+  }) async {
+    try {
+      final draftRes = await getActiveDraft(hostPhone: hostPhone);
+      if (draftRes['success'] == true &&
+          draftRes['hasDraft'] == true &&
+          draftRes['draft'] is Map) {
+        final d = Map<String, dynamic>.from(draftRes['draft'] as Map);
+        final id = (d['propertyId'] ?? '').toString().trim();
+        final draftCat = (d['type'] ?? d['propertyType'] ?? d['category'] ?? '').toString().trim();
+        if (id.isNotEmpty &&
+            (category == null ||
+                category.isEmpty ||
+                draftCat.isEmpty ||
+                draftCat.toLowerCase() == category.toLowerCase())) {
+          return {
+            'success': true,
+            'reconciled': true,
+            'propertyId': id,
+            'property': d,
+          };
+        }
+      }
+    } catch (_) {}
+    return null;
   }
 
   // ---------------------------------------------------------------------------
@@ -166,15 +376,23 @@ class HostApiService {
       );
     }
 
+    late final ({String? token, String? hostPhone}) auth;
+    try {
+      auth = await _resolveOnboardingAuth();
+    } on StateError catch (e) {
+      return _failure('createCustomFacility', e.message);
+    }
+
     final body = {
       'name': name,
       'provisionType': provisionType,
       'extraCharge': extraCharge,
       if (propertyId != null && propertyId.isNotEmpty) 'propertyId': propertyId,
+      if (auth.hostPhone != null) 'hostPhone': auth.hostPhone,
     };
 
     try {
-      final res = await ApiService.post('/hosts/properties/metadata/facilities', body);
+      final res = await ApiService.post('/hosts/properties/metadata/facilities', body, token: auth.token, omitAuth: auth.token == null);
       if (res['success'] == true) return res;
       return _failure('createCustomFacility', res['message']);
     } catch (e) {
@@ -195,13 +413,21 @@ class HostApiService {
       return HostStaticData.customLanguage(language); // STATIC
     }
 
+    late final ({String? token, String? hostPhone}) auth;
+    try {
+      auth = await _resolveOnboardingAuth();
+    } on StateError catch (e) {
+      return _failure('addCustomLanguage', e.message);
+    }
+
     final body = {
       'language': language,
       if (propertyId != null && propertyId.isNotEmpty) 'propertyId': propertyId,
+      if (auth.hostPhone != null) 'hostPhone': auth.hostPhone,
     };
 
     try {
-      final res = await ApiService.post('/hosts/properties/metadata/languages', body);
+      final res = await ApiService.post('/hosts/properties/metadata/languages', body, token: auth.token, omitAuth: auth.token == null);
       if (res['success'] == true) return res;
       return _failure('addCustomLanguage', res['message']);
     } catch (e) {
@@ -216,10 +442,14 @@ class HostApiService {
   static Future<Map<String, dynamic>> uploadPropertyPhotos({
     List<dynamic>? files,
     String? propertyId,
+    String? hostPhone,
   }) async {
     final effectiveFiles = files ?? <dynamic>[];
     if (effectiveFiles.isEmpty) {
-      return {'success': true, 'count': 0, 'photos': <String>[]};
+      return _failure('uploadPropertyPhotos', 'Please select at least one photo.');
+    }
+    if (effectiveFiles.length > 15) {
+      return _failure('uploadPropertyPhotos', 'Select at most 15 photos.');
     }
 
     if (useStaticData) {
@@ -227,31 +457,47 @@ class HostApiService {
       return HostStaticData.uploadedPhotos(effectiveFiles.length); // STATIC
     }
 
-    final token = await AuthService.getToken();
-    if (token == null || token.isEmpty) {
-      return {
-        'success': true,
-        'offlineDraft': true,
-        'count': effectiveFiles.length,
-        'photos': <String>[],
-      };
+    late final ({String? token, String? hostPhone}) auth;
+    try {
+      auth = await _resolveOnboardingAuth(hostPhone: hostPhone);
+    } on StateError catch (e) {
+      return _failure('uploadPropertyPhotos', e.message);
     }
 
     try {
+      for (final file in effectiveFiles) {
+        final size = file is http.MultipartFile ? file.length : await (file as dynamic).length() as int;
+        if (size > 10 * 1024 * 1024) {
+          return _failure('uploadPropertyPhotos', 'Each photo must be at most 10 MB.');
+        }
+      }
+
+      final fields = <String, String>{
+        if (propertyId != null && propertyId.isNotEmpty) 'propertyId': propertyId,
+        if (auth.hostPhone != null) 'hostPhone': auth.hostPhone!,
+      };
+
       final res = await ApiService.uploadMultipart(
         '/hosts/properties/upload-photos',
         fieldName: 'photos',
         files: effectiveFiles,
-      );
+        fields: fields.isNotEmpty ? fields : null,
+        token: auth.token,
+        omitAuth: auth.token == null,
+      ).timeout(const Duration(seconds: 60));
 
-      if (res['success'] == true && res['photos'] != null) {
+      final photos = res['photos'];
+      if (res['success'] == true &&
+          photos is List &&
+          photos.length == effectiveFiles.length &&
+          photos.every((p) => p is String && p.isNotEmpty)) {
         return {
           'success': true,
-          'count': (res['photos'] as List).length,
-          'photos': List<String>.from(res['photos']),
+          'count': photos.length,
+          'photos': List<String>.from(photos),
         };
       }
-      return _failure('uploadPropertyPhotos', res['message']);
+      return _failure('uploadPropertyPhotos', res['message'] ?? 'Property photos could not be uploaded.');
     } catch (e) {
       return _failure('uploadPropertyPhotos', e);
     }
@@ -261,15 +507,53 @@ class HostApiService {
   // 7. Resume / Fetch Active Property Draft
   // GET /api/hosts/properties/wizard/draft
   // ---------------------------------------------------------------------------
-  static Future<Map<String, dynamic>> getActiveDraft() async {
+  static Future<Map<String, dynamic>> getActiveDraft({
+    String? propertyId,
+    String? hostPhone,
+  }) async {
     if (useStaticData) {
       await _staticDelay();
       return HostStaticData.activeDraft(); // STATIC
     }
 
+    late final ({String? token, String? hostPhone}) auth;
     try {
-      final res = await ApiService.get('/hosts/properties/wizard/draft');
-      if (res['success'] == true) return res;
+      auth = await _resolveOnboardingAuth(hostPhone: hostPhone);
+    } on StateError catch (e) {
+      return _failure('getActiveDraft', e.message);
+    }
+
+    try {
+      final queryParams = <String, String>{
+        if (propertyId != null && propertyId.trim().isNotEmpty) 'propertyId': propertyId.trim(),
+        if (auth.hostPhone != null) 'phone': auth.hostPhone!,
+        if (auth.hostPhone != null) 'hostPhone': auth.hostPhone!,
+      };
+      final query = queryParams.isEmpty ? '' : '?${Uri(queryParameters: queryParams).query}';
+      final res = await ApiService.get(
+        '/hosts/properties/wizard/draft$query',
+        token: auth.token,
+        omitAuth: auth.token == null,
+      );
+      if (res['success'] == true) {
+        bool hasDraft = res['hasDraft'] == true ||
+            (res['hasDraft'] == null && res['hasActiveDraft'] == true);
+        // Guard against backend returning another user's draft during pre-JWT onboarding
+        if (hasDraft && auth.hostPhone != null && res['draft'] is Map) {
+          final d = res['draft'] as Map;
+          final draftPhone = (d['hostPhone'] ?? d['phone'] ?? '').toString().replaceAll(RegExp(r'[^0-9]'), '');
+          final reqPhone = auth.hostPhone!.replaceAll(RegExp(r'[^0-9]'), '');
+          final draftTen = draftPhone.length >= 10 ? draftPhone.substring(draftPhone.length - 10) : draftPhone;
+          final reqTen = reqPhone.length >= 10 ? reqPhone.substring(reqPhone.length - 10) : reqPhone;
+          if (draftTen.isNotEmpty && reqTen.isNotEmpty && draftTen != reqTen) {
+            hasDraft = false;
+          }
+        }
+        return {
+          ...res,
+          'hasDraft': hasDraft,
+        };
+      }
       return _failure('getActiveDraft', res['message']);
     } catch (e) {
       return _failure('getActiveDraft', e);
@@ -777,4 +1061,11 @@ class HostApiService {
       return _failure('setNotificationPreferences', e);
     }
   }
+}
+class UnconfirmedStayCreation implements Exception {
+  const UnconfirmedStayCreation();
+}
+
+class UnconfirmedEventCreation implements Exception {
+  const UnconfirmedEventCreation();
 }

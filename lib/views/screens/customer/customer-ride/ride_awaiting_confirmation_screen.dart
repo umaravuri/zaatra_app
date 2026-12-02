@@ -35,25 +35,27 @@ class RideAwaitingConfirmationScreen extends StatefulWidget {
 }
 
 class _RideAwaitingConfirmationScreenState extends State<RideAwaitingConfirmationScreen>
-    with SingleTickerProviderStateMixin {
+    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   late final AnimationController _pulseController;
   late final Animation<double> _pulseAnimation;
   Timer? _pollingTimer;
 
   bool _isCancelling = false;
   bool _hasResponded = false;
+  RideBookingSession? _hydratedSession;
 
   /// How long we keep polling before asking the passenger what to do.
   static const Duration _maxWait = Duration(minutes: 15);
   DateTime? _pollStartedAt;
   bool _timeoutDialogOpen = false;
 
-  RideBookingSession get _session => widget.session ?? const RideBookingSession();
-  String get _bookingId => widget.bookingId ?? _session.bookingId;
+  RideBookingSession get _session => _hydratedSession ?? widget.session ?? const RideBookingSession();
+  String get _bookingId => (widget.bookingId?.trim().isNotEmpty == true ? widget.bookingId! : _session.bookingId);
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
 
     _pulseController = AnimationController(
       vsync: this,
@@ -69,7 +71,15 @@ class _RideAwaitingConfirmationScreenState extends State<RideAwaitingConfirmatio
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && mounted && !_hasResponded && !_isCancelling) {
+      _checkBookingStatus();
+    }
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _pollingTimer?.cancel();
     _pulseController.dispose();
     super.dispose();
@@ -101,6 +111,71 @@ class _RideAwaitingConfirmationScreenState extends State<RideAwaitingConfirmatio
     });
   }
 
+  String _extractBookingStatus(Map<String, dynamic> res, Map<String, dynamic> bookingData) {
+    final modal = res['confirmationModal'] is Map<String, dynamic>
+        ? res['confirmationModal'] as Map<String, dynamic>
+        : (res['data'] is Map<String, dynamic> && res['data']['confirmationModal'] is Map<String, dynamic>
+            ? res['data']['confirmationModal'] as Map<String, dynamic>
+            : null);
+    final nestedBooking = bookingData['booking'] is Map<String, dynamic>
+        ? bookingData['booking'] as Map<String, dynamic>
+        : null;
+
+    final raw = bookingData['status'] ??
+        bookingData['bookingStatus'] ??
+        nestedBooking?['status'] ??
+        modal?['status'] ??
+        res['status'] ??
+        res['bookingStatus'] ??
+        '';
+    return raw.toString().toLowerCase().trim();
+  }
+
+  void _hydrateSessionFromResponse(Map<String, dynamic> res, Map<String, dynamic> bookingData) {
+    final current = _session;
+    final modal = res['confirmationModal'] is Map<String, dynamic>
+        ? res['confirmationModal'] as Map<String, dynamic>
+        : null;
+    final driverMap = bookingData['driver'] is Map<String, dynamic>
+        ? bookingData['driver'] as Map<String, dynamic>
+        : <String, dynamic>{};
+
+    final dName = (driverMap['name'] ?? modal?['driverName'] ?? current.driver.name).toString();
+    final dCar = (driverMap['carModel'] ?? driverMap['vehicleModel'] ?? modal?['vehicle'] ?? current.driver.carModel).toString();
+    final dPlate = (driverMap['vehicleNumber'] ?? driverMap['numberPlate'] ?? modal?['vehicleNumberPlate'] ?? current.driver.vehicleNumber).toString();
+    final dAvatar = (driverMap['avatar'] ?? driverMap['photo'] ?? current.driver.avatarImage).toString();
+    final dRating = double.tryParse((driverMap['rating'] ?? current.driver.rating).toString()) ?? current.driver.rating;
+    final dTrips = int.tryParse((driverMap['tripsCount'] ?? current.driver.tripsCount).toString()) ?? current.driver.tripsCount;
+
+    final pickup = (bookingData['pickupLocation'] ?? bookingData['pickup'] ?? bookingData['from'] ?? current.pickup).toString();
+    final destination = (bookingData['destination'] ?? bookingData['dropLocation'] ?? bookingData['to'] ?? current.destination).toString();
+    final boardingPoint = (bookingData['boardingPoint'] ?? current.boardingPoint).toString();
+    final seats = int.tryParse((bookingData['seatsCount'] ?? bookingData['seats'] ?? current.seatsCount).toString()) ?? current.seatsCount;
+    final rawAmt = bookingData['totalAmount'] ?? bookingData['amount'] ?? modal?['amount'] ?? current.totalAmount;
+    final totalAmt = (rawAmt is num) ? rawAmt.toDouble() : (double.tryParse(rawAmt.toString()) ?? current.totalAmount);
+    final pin = (bookingData['boardingPin'] ?? res['boardingPin'] ?? modal?['boardingPin'] ?? current.boardingPin).toString();
+
+    _hydratedSession = current.copyWith(
+      bookingId: _bookingId,
+      pickup: pickup,
+      destination: destination,
+      boardingPoint: boardingPoint,
+      seatsCount: seats > 0 ? seats : 1,
+      totalAmount: totalAmt,
+      boardingPin: pin,
+      driver: RideDriver(
+        id: current.driver.id,
+        name: dName,
+        carModel: dCar,
+        vehicleNumber: dPlate,
+        avatarImage: dAvatar,
+        rating: dRating,
+        tripsCount: dTrips,
+        pricePerSeat: current.driver.pricePerSeat,
+      ),
+    );
+  }
+
   Future<void> _checkBookingStatus() async {
     final bId = _bookingId.trim();
     if (bId.isEmpty) return;
@@ -114,15 +189,33 @@ class _RideAwaitingConfirmationScreenState extends State<RideAwaitingConfirmatio
             ? res['booking'] as Map<String, dynamic>
             : (res['data'] is Map<String, dynamic> ? res['data'] as Map<String, dynamic> : res);
 
-        final rawStatus = (bookingData['status'] ?? res['status'] ?? '').toString().toLowerCase().trim();
+        _hydrateSessionFromResponse(res, bookingData);
+        if (mounted) setState(() {});
 
-        if (rawStatus == 'confirmed' || rawStatus == 'accepted' || rawStatus == 'in_progress') {
+        final rawStatus = _extractBookingStatus(res, bookingData);
+        const approvedStatuses = {
+          'approved',
+          'driver_approved',
+          'confirmed',
+          'accepted',
+          'booked',
+          'in_progress',
+          'active',
+          'started',
+        };
+
+        if (approvedStatuses.contains(rawStatus)) {
           _hasResponded = true;
           _pollingTimer?.cancel();
 
-          final boardingPin = bookingData['boardingPin']?.toString() ??
-              res['boardingPin']?.toString() ??
-              _session.boardingPin;
+          final modalMap = res['confirmationModal'] is Map<String, dynamic>
+              ? res['confirmationModal'] as Map<String, dynamic>
+              : null;
+          final boardingPin = (bookingData['boardingPin'] ??
+                  res['boardingPin'] ??
+                  modalMap?['boardingPin'] ??
+                  _session.boardingPin)
+              .toString();
 
           final updatedSession = _session.copyWith(
             bookingId: bId,
@@ -133,7 +226,10 @@ class _RideAwaitingConfirmationScreenState extends State<RideAwaitingConfirmatio
             Navigator.pushReplacement(
               context,
               MaterialPageRoute(
-                builder: (context) => RideBookingSuccessScreen(session: updatedSession),
+                builder: (context) => RideBookingSuccessScreen(
+                  session: updatedSession,
+                  bookingId: bId,
+                ),
               ),
             );
           }
@@ -319,6 +415,19 @@ class _RideAwaitingConfirmationScreenState extends State<RideAwaitingConfirmatio
     Navigator.pop(context);
   }
 
+  void _navigateBackSafely() {
+    _pollingTimer?.cancel();
+    if (Navigator.canPop(context)) {
+      Navigator.pop(context);
+    } else {
+      Navigator.pushAndRemoveUntil(
+        context,
+        MaterialPageRoute(builder: (context) => const CustomerHomeScreen()),
+        (route) => false,
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final session = _session;
@@ -327,17 +436,11 @@ class _RideAwaitingConfirmationScreenState extends State<RideAwaitingConfirmatio
         ? session.totalAmount
         : (driver.pricePerSeat * (session.seatsCount > 0 ? session.seatsCount : 1) + session.detourCharge);
 
-    // System/gesture back must not silently leave a pending booking behind:
-    // route it through the same cancel flow as the app bar back arrow.
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, result) {
         if (didPop) return;
-        if (_hasResponded) {
-          Navigator.pop(context);
-          return;
-        }
-        _handleCancelRequest();
+        _navigateBackSafely();
       },
       child: Scaffold(
       backgroundColor: Colors.white,
@@ -345,7 +448,7 @@ class _RideAwaitingConfirmationScreenState extends State<RideAwaitingConfirmatio
         leading: IconButton(
           tooltip: 'Back',
           icon: const Icon(Icons.arrow_back_ios_new_rounded, color: AppColors.textPrimary, size: 20),
-          onPressed: () => _handleCancelRequest(),
+          onPressed: _navigateBackSafely,
         ),
         title: const Text(
           'Awaiting Confirmation',
@@ -439,7 +542,7 @@ class _RideAwaitingConfirmationScreenState extends State<RideAwaitingConfirmatio
                         const SizedBox(height: 8),
 
                         Text(
-                          'Your booking request has been dispatched to ${driver.name.isNotEmpty ? driver.name : "the driver"}.\nPlease keep this screen open while we await their confirmation.',
+                          'Your booking request has been dispatched to ${driver.name.isNotEmpty ? driver.name : "the driver"}.',
                           textAlign: TextAlign.center,
                           style: const TextStyle(
                             fontSize: 13,

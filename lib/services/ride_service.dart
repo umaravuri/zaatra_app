@@ -1130,7 +1130,12 @@ class RideService {
           'q=${Uri.encodeComponent(query.trim())}',
       ];
       final getRes = await ApiService.get('/rides/corridor-stops?${qp.join('&')}');
-      return CorridorStopsResult.fromJson(getRes);
+      if (getRes['success'] == true) {
+        return CorridorStopsResult.fromJson(getRes);
+      }
+      final suggestionsRes =
+          await ApiService.get('/rides/corridor-suggestions?${qp.join('&')}');
+      return CorridorStopsResult.fromJson(suggestionsRes);
     } catch (e) {
       return CorridorStopsResult.error(
         code: 'NETWORK_ERROR',

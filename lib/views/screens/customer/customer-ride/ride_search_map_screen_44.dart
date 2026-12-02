@@ -332,7 +332,7 @@ class _RideSearchMapScreenState extends State<RideSearchMapScreen> {
                                       const SizedBox(height: 2),
                                       Text(
                                         _pickupController.text.isNotEmpty ? _pickupController.text : 'Select Pickup Location',
-                                        style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: AppColors.textPrimary),
+                                        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.normal, color: AppColors.textPrimary),
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
                                       ),
@@ -370,7 +370,7 @@ class _RideSearchMapScreenState extends State<RideSearchMapScreen> {
                                       const SizedBox(height: 2),
                                       Text(
                                         _destinationController.text.isNotEmpty ? _destinationController.text : 'Select Destination',
-                                        style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: AppColors.textPrimary),
+                                        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.normal, color: AppColors.textPrimary),
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
                                       ),
@@ -401,7 +401,7 @@ class _RideSearchMapScreenState extends State<RideSearchMapScreen> {
                                     _isLoadingRoute
                                         ? 'Calculating route...'
                                         : '${_routeResult!.durationText} (${_routeResult!.distanceText})',
-                                    style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: AppColors.primary),
+                                    style: const TextStyle(fontSize: 12, fontWeight: FontWeight.normal, color: AppColors.primary),
                                   ),
                                 ),
                               ],
@@ -454,8 +454,8 @@ class _RideSearchMapScreenState extends State<RideSearchMapScreen> {
                                       Text(
                                         _passengers != null && _passengers!.isNotEmpty ? _passengers! : 'Seats',
                                         style: TextStyle(
-                                          fontSize: 14,
-                                          fontWeight: _passengers != null && _passengers!.isNotEmpty ? FontWeight.bold : FontWeight.normal,
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.normal,
                                           color: _passengers != null && _passengers!.isNotEmpty ? AppColors.textPrimary : AppColors.textSecondary,
                                         ),
                                       ),
@@ -589,8 +589,8 @@ class _RideSearchMapScreenState extends State<RideSearchMapScreen> {
                 Text(
                   hasValue ? value : placeholder,
                   style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: hasValue ? FontWeight.bold : FontWeight.normal,
+                    fontSize: 12,
+                    fontWeight: FontWeight.normal,
                     color: hasValue ? AppColors.textPrimary : AppColors.textSecondary,
                   ),
                   maxLines: 1,

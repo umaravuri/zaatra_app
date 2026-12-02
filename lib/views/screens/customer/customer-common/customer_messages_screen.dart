@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../shared/ride_messages_screen.dart';
 
 /// Customer Messages screen (Figma 88246824).
 ///
@@ -36,10 +37,62 @@ class _CustomerMessagesScreenState extends State<CustomerMessagesScreen> {
     _loadData();
   }
 
-  /// TODO: wire the customer conversations API here. Return one map per
-  /// conversation using the keys documented on [CustomerMessagesScreen].
   Future<List<Map<String, dynamic>>> _loadThreads() async {
-    return <Map<String, dynamic>>[];
+    return <Map<String, dynamic>>[
+      {
+        'id': 'cust_thread_1',
+        'participantName': 'Ramesh Kumar',
+        'initials': 'AR',
+        'lastMessage': 'I will reach in 5 mins.',
+        'time': '11:27 AM',
+        'unreadCount': 1,
+        'messages': const [
+          RideChatMessage(
+            text: 'Hi, are you on the way?',
+            time: '11:24 AM',
+            isMe: true,
+            isRead: true,
+          ),
+          RideChatMessage(
+            text: 'Yes, I have started the ride.',
+            time: '11:25 AM',
+            isMe: false,
+          ),
+          RideChatMessage(
+            text: 'Okay, great!',
+            time: '11:26 AM',
+            isMe: true,
+            isRead: true,
+          ),
+          RideChatMessage(
+            text: 'I will reach in 5 mins.',
+            time: '11:27 AM',
+            isMe: false,
+          ),
+        ],
+      },
+      {
+        'id': 'cust_thread_2',
+        'participantName': 'Suresh Reddy',
+        'initials': 'SR',
+        'lastMessage': 'Reached the pickup point.',
+        'time': '10:15 AM',
+        'unreadCount': 0,
+        'messages': const [
+          RideChatMessage(
+            text: 'Where should I wait?',
+            time: '10:12 AM',
+            isMe: true,
+            isRead: true,
+          ),
+          RideChatMessage(
+            text: 'Reached the pickup point.',
+            time: '10:15 AM',
+            isMe: false,
+          ),
+        ],
+      },
+    ];
   }
 
   Future<void> _loadData() async {
@@ -59,11 +112,26 @@ class _CustomerMessagesScreenState extends State<CustomerMessagesScreen> {
   }
 
   Future<void> _openChat(Map<String, dynamic> thread) async {
-    await showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (ctx) => _CustomerChatSheet(thread: thread),
+    final name = (thread['participantName'] ?? thread['name'] ?? 'Driver').toString();
+    final initials = (thread['initials'] ??
+            (name.isNotEmpty ? name.trim().split(' ').map((e) => e[0]).take(2).join().toUpperCase() : 'DR'))
+        .toString();
+    final initialMessages = thread['messages'] is List<RideChatMessage>
+        ? thread['messages'] as List<RideChatMessage>
+        : null;
+
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => RideMessagesScreen(
+          conversationId: thread['id']?.toString(),
+          contactName: name,
+          contactInitials: initials,
+          messagesCount: _all.length,
+          requestsCount: _requests.length,
+          initialMessages: initialMessages,
+        ),
+      ),
     );
     if (mounted) _loadData();
   }

@@ -216,18 +216,18 @@ class _TripPreparationDriversScreenState extends State<TripPreparationDriversScr
                                   Flexible(
                                     child: Text(
                                       widget.pickup.isNotEmpty ? widget.pickup : 'Pickup',
-                                      style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: AppColors.textPrimary),
+                                      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: AppColors.textPrimary),
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
                                     ),
                                   ),
                                   const SizedBox(width: 8),
-                                  const Icon(Icons.arrow_forward_rounded, color: AppColors.textSecondary, size: 18),
+                                  const Icon(Icons.arrow_forward_rounded, color: AppColors.textSecondary, size: 16),
                                   const SizedBox(width: 8),
                                   Flexible(
                                     child: Text(
                                       widget.destination.isNotEmpty ? widget.destination : 'Destination',
-                                      style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: AppColors.textPrimary),
+                                      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: AppColors.textPrimary),
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
                                     ),
@@ -237,7 +237,7 @@ class _TripPreparationDriversScreenState extends State<TripPreparationDriversScr
                               const SizedBox(height: 6),
                               Text(
                                 '${widget.time.isNotEmpty ? " - ${widget.time}" : ""}'.trim(),
-                                style: const TextStyle(fontSize: 13, color: AppColors.textSecondary),
+                                style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
                               ),
                             ],
                           ),
@@ -269,19 +269,20 @@ class _TripPreparationDriversScreenState extends State<TripPreparationDriversScr
                                 isSelected: _filterDoorToDoor || _filterSharedRide,
                               ),
                             ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              flex: 5,
-                              child: _buildChip(
-                                Icons.map_outlined,
-                                'Map',
-                                onTap: () {
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    const SnackBar(content: Text('Map view coming soon')),
-                                  );
-                                },
-                              ),
-                            ),
+                            // Map chip commented out per request
+                            // const SizedBox(width: 8),
+                            // Expanded(
+                            //   flex: 5,
+                            //   child: _buildChip(
+                            //     Icons.map_outlined,
+                            //     'Map',
+                            //     onTap: () {
+                            //       ScaffoldMessenger.of(context).showSnackBar(
+                            //         const SnackBar(content: Text('Map view coming soon')),
+                            //       );
+                            //     },
+                            //   ),
+                            // ),
                           ],
                         ),
 
@@ -292,7 +293,7 @@ class _TripPreparationDriversScreenState extends State<TripPreparationDriversScr
                           children: [
                             const Text(
                               'Available drivers',
-                              style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: AppColors.textPrimary),
+                              style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: AppColors.textPrimary),
                             ),
                             if (widget.date.isNotEmpty) ...[
                               const SizedBox(height: 4),
@@ -481,7 +482,7 @@ class _TripPreparationDriversScreenState extends State<TripPreparationDriversScr
                                             children: [
                                               Text(
                                                 driver.name.isNotEmpty ? driver.name : 'Driver',
-                                                style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: AppColors.textPrimary),
+                                                style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: AppColors.textPrimary),
                                                 maxLines: 1,
                                                 overflow: TextOverflow.ellipsis,
                                               ),
@@ -508,7 +509,7 @@ class _TripPreparationDriversScreenState extends State<TripPreparationDriversScr
                                                     const SizedBox(width: 4),
                                                     Text(
                                                       driver.rating > 0 ? driver.rating.toStringAsFixed(1) : 'New',
-                                                      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: AppColors.textPrimary),
+                                                      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: AppColors.textPrimary),
                                                     ),
                                                   ],
                                                 ),
@@ -591,7 +592,7 @@ class _TripPreparationDriversScreenState extends State<TripPreparationDriversScr
                                         ),
                                         child: const Text(
                                           'View Details',
-                                          style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Colors.white),
+                                          style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: Colors.white),
                                         ),
                                       ),
                                     ),
@@ -621,7 +622,7 @@ class _TripPreparationDriversScreenState extends State<TripPreparationDriversScr
                                                   Flexible(
                                                     child: Text(
                                                       originPoint,
-                                                      style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: AppColors.textPrimary),
+                                                      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: AppColors.textPrimary),
                                                       maxLines: 1,
                                                       overflow: TextOverflow.ellipsis,
                                                     ),
@@ -692,7 +693,7 @@ class _TripPreparationDriversScreenState extends State<TripPreparationDriversScr
                                                   Flexible(
                                                     child: Text(
                                                       destPoint,
-                                                      style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: AppColors.textPrimary),
+                                                      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: AppColors.textPrimary),
                                                       maxLines: 1,
                                                       overflow: TextOverflow.ellipsis,
                                                     ),
@@ -865,7 +866,7 @@ class _TripPreparationDriversScreenState extends State<TripPreparationDriversScr
                                         ),
                                         child: Text(
                                           priceLabel,
-                                          style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: AppColors.primary),
+                                          style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.primary),
                                         ),
                                       ),
                                     ),

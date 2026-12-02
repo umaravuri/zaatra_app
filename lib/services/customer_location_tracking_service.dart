@@ -215,14 +215,18 @@ class CustomerLocationTrackingService with ChangeNotifier {
   }
 
   /// Determines if the orange alert banner should be shown.
-  /// Only returns true if in the 30-min window AND location is not available.
-  Future<bool> shouldShowLocationBanner() async {
-    if (!isWithinPrePickupWindow()) {
+  /// Returns true when in the 30-min pre-pickup window OR when [includeGeneralPrompt]
+  /// is enabled and device location access is unavailable.
+  Future<bool> shouldShowLocationBanner({bool includeGeneralPrompt = false}) async {
+    if (!includeGeneralPrompt && !isWithinPrePickupWindow()) {
       return false;
     }
     final isAvailable = await GoogleMapsService.isLocationAvailable();
     return !isAvailable;
   }
+
+  /// Re-notifies listeners (e.g. after runtime location permission changes on Home).
+  void refreshBanner() => notifyListeners();
 
   /// Tries to request system permissions and starts location sharing if granted.
   /// Returns true if location is successfully enabled and sharing started.

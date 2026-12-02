@@ -1,21 +1,37 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../../models/host_updated_property_draft_model.dart';
 import '../../../services/host_api_service.dart';
-import '../../../core/utils/host_validators.dart';
+
 import 'widgets/host_components.dart';
+import 'widgets/host_form_widgets.dart' show showHostError;
+import 'widgets/host_form_widgets.dart';
 import 'host_screen_18_upload_photos.dart';
+
+Future<bool> _saveRoomDetails(String propertyId, Map<String, dynamic> fields) async {
+  final response = await HostApiService.saveWizardStep(step: 15, propertyId: propertyId, payload: fields);
+  return response['success'] == true && response['offlineDraft'] != true;
+}
 
 /// Figma: frame 1228744490 (node 1:277)
 /// Figma: frame 1228744513 (node 1:1745)
 class HostScreen17UnitDetails extends StatefulWidget {
   final HostUpdatedPropertyDraft draft;
+  final int? editIndex;
+  final bool managingListing;
+  final Future<bool> Function(String, Map<String, dynamic>) saveRoomDetails;
+  final Future<Map<String, dynamic>> Function(Map<String, dynamic>) loadQuote;
   final Map<String, dynamic>? currentUnit;
 
   const HostScreen17UnitDetails({
     super.key,
     required this.draft,
     this.currentUnit,
+    this.editIndex,
+    this.managingListing = false,
+    this.saveRoomDetails = _saveRoomDetails,
+    this.loadQuote = HostApiService.calculateStayPricing,
   });
 
   @override
@@ -109,6 +125,7 @@ class _HostScreen17UnitDetailsState extends State<HostScreen17UnitDetails> {
 
   @override
   void dispose() {
+    _debounce?.cancel();
     _roomsCountController.dispose();
     _roomSizeController.dispose();
     _priceController.dispose();
@@ -118,100 +135,116 @@ class _HostScreen17UnitDetailsState extends State<HostScreen17UnitDetails> {
   }
 
   double get _basePrice => double.tryParse(_priceController.text.replaceAll(',', '')) ?? 0.0;
-  double get _zaatraEarnings => _basePrice * 0.73; // ~INR 3,285 on 4,500 after 20% comm + taxes
+  int get _maxGuests => _singleBeds + 2 * (_doubleBeds + _largeBeds + _extraLargeBeds);
+  int _quoteGeneration = 0;
+  String _coupon = '';
+  Timer? _debounce;
+  (double, int, String)? _requested;
+  Map<String, dynamic>? _quote;
+  bool _quoteFailed = false;
+
+  void _updateQuote() {
+    final inputs = (_basePrice, _maxGuests, _coupon);
+    if (_requested == inputs) return;
+    final generation = ++_quoteGeneration;
+    _requested = inputs;
+    _debounce?.cancel();
+    _quote = null;
+    _quoteFailed = false;
+    if (!_basePrice.isFinite || _basePrice <= 0 || _maxGuests <= 0) return;
+    _debounce = Timer(const Duration(milliseconds: 350), () async {
+      try {
+        final result = await widget.loadQuote({
+          'basePrice': inputs.$1, 'currency': 'INR',
+          'couponCode': inputs.$3, 'maxGuests': inputs.$2,
+        });
+        if (mounted && generation == _quoteGeneration) setState(() => _quote = result);
+      } catch (_) {
+        if (mounted && generation == _quoteGeneration) setState(() => _quoteFailed = true);
+      }
+    });
+  }
+
+  bool _savingStep = false;
 
   void _onNext() async {
-    final roomsError = HostValidators.required(_roomsCountController.text, 'Number of rooms');
-    final priceError = HostValidators.amount(_priceController.text, 'Price');
-    final totalBeds = _singleBeds + _doubleBeds + _largeBeds + _extraLargeBeds;
-    final error = roomsError ??
-        priceError ??
-        (totalBeds == 0 ? 'Select at least one bed' : null);
-    if (error != null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(error), backgroundColor: Colors.redAccent),
-      );
+    if (_savingStep) return;
+    final rooms = int.tryParse(_roomsCountController.text.trim());
+    if (_requested != (_basePrice, _maxGuests, _coupon) || _quote == null || rooms == null || rooms <= 0 || _draft.propertyId.isEmpty) {
+      showHostError(context, 'Save the property draft, enter a positive room count and confirm pricing.');
       return;
     }
-
-    // Capacity is derived from the beds selected: 1 guest per single bed, 2 per other bed.
-    final guests = _singleBeds + 2 * (_doubleBeds + _largeBeds + _extraLargeBeds);
-    final bedParts = <String>[
-      if (_singleBeds > 0) '$_singleBeds single',
-      if (_doubleBeds > 0) '$_doubleBeds double',
-      if (_largeBeds > 0) '$_largeBeds large',
-      if (_extraLargeBeds > 0) '$_extraLargeBeds extra large',
-    ];
-
-    final unitData = {
-      ...?widget.currentUnit,
-      'bookingAcceptMode': _bookingAcceptMode,
-      'roomsCount': _roomsCountController.text.trim(),
-      'bedCounts': {
-        'single': _singleBeds,
-        'double': _doubleBeds,
-        'large': _largeBeds,
-        'extraLarge': _extraLargeBeds,
-      },
-      'beds': totalBeds,
-      'bedSummary': bedParts.join(', '),
-      'guests': guests.toString(),
-      'bathrooms': 1,
-      'basePrice': _priceController.text.replaceAll(',', '').trim(),
-      'roomSize': '${_roomSizeController.text.trim()} $_roomSizeUnit',
-      'smoking': _smokingAllowed,
-      'bathroomPrivate': _bathroomPrivate,
-      'bathroomItems': _selectedBathroomItems.toList(),
+    final unitType = widget.currentUnit?['unitType'];
+    if (unitType is! String || unitType.isEmpty) {
+      showHostError(context, 'Select a room type before continuing.');
+      return;
+    }
+    final unitData = <String, dynamic>{
+      'propertyId': _draft.propertyId, 'listingPurpose': 'stay', 'unitType': unitType,
+      'roomName': _roomName, 'roomsCount': rooms,
+      'bookingAcceptance': _bookingAcceptMode == 'instant' ? 'instant' : 'review_request',
+      'beds': {'singleBedCount': _singleBeds, 'doubleBedCount': _doubleBeds,
+        'kingBedCount': _largeBeds, 'extraLargeDoubleBedCount': _extraLargeBeds, 'moreBedOptions': ''},
+      'roomSize': _roomSizeController.text.trim(), 'roomSizeUnit': _roomSizeUnit,
+      'isSmokingAllowed': _smokingAllowed,
+      'bathroomDetails': {'isPrivate': _bathroomPrivate, 'items': _selectedBathroomItems.toList()},
       'parking': _parkingAvailability,
-      'amenities': _selectedAmenities.toList(),
-      'outdoor': _selectedOutdoor.toList(),
-      'foodDrink': _selectedFoodDrink.toList(),
-      'roomName': _roomName,
-      'checkIn': 'From $_checkInFrom Until $_checkInUntil',
-      'checkOut': 'From $_checkOutFrom Until $_checkOutUntil',
-      'pricePerNight': _priceController.text.trim(),
-      'rules': _propertyRulesController.text.trim(),
-      'safety': _safetySecurityController.text.trim(),
+      'roomAmenities': {'general': _selectedAmenities.toList(), 'outdoorViews': _selectedOutdoor.toList(), 'foodDrink': _selectedFoodDrink.toList()},
+      'timings': {'checkInFrom': _checkInFrom, 'checkInUntil': _checkInUntil, 'checkOutFrom': _checkOutFrom, 'checkOutUntil': _checkOutUntil},
+      'pricing': {'basePrice': _basePrice, 'currency': 'INR', 'couponCode': _coupon},
+      'cancellationPolicy': {'cancelWithin24hFeeWaived': _freeCancellation24h, 'cancelFreeBefore18hArrival': _freeCancellationBefore18},
+      'childRates': {'childrenStayFree': _childrenStayFree},
+      'nonRefundableRatePlan': {'enabled': _nonRefundableGuestsCannotCancel, 'discountPercent': _nonRefundableDiscount10 ? 10 : 0},
+      'propertyRules': _propertyRulesController.text.trim(), 'safetySecurity': _safetySecurityController.text.trim(),
     };
 
-    // Save Step 15 asynchronously
-    HostApiService.saveWizardStep(
-      step: 15,
-      propertyId: _draft.propertyId,
-      payload: {
-        'bookingAcceptance': _bookingAcceptMode,
-        'roomsCount': int.tryParse(_roomsCountController.text.trim()) ?? 2,
-        'roomSize': '${_roomSizeController.text.trim()} $_roomSizeUnit',
-        'beds': {
-          'singleBedCount': _singleBeds,
-          'doubleBedCount': _doubleBeds,
-          'kingBedCount': _largeBeds,
-          'extraLargeDoubleBedCount': _extraLargeBeds,
-          'moreBedOptions': '',
-        },
-      },
-    );
+    if (!widget.managingListing) {
+      setState(() => _savingStep = true);
+      try {
+        final saved = await widget.saveRoomDetails(_draft.propertyId, {
+          'bookingAcceptance': unitData['bookingAcceptance'],
+          'roomsCount': rooms,
+          'roomSize': '${unitData['roomSize']} $_roomSizeUnit',
+          'beds': unitData['beds'],
+        });
+        if (!mounted) return;
+        if (!saved) {
+          showHostError(context, 'Room details could not be saved. Check your Host session and retry.');
+          return;
+        }
+      } catch (_) {
+        if (mounted) showHostError(context, 'Could not save room details. Please retry.');
+        return;
+      } finally {
+        if (mounted) setState(() => _savingStep = false);
+      }
 
+    }
     final result = await Navigator.push(
       context,
       MaterialPageRoute(
         builder: (_) => HostScreen18UploadPhotos(
           draft: _draft,
           unitData: unitData,
+          draftSummary: {
+            'unitType': unitType, 'roomName': _roomName, 'roomsCount': rooms,
+            'basePrice': _basePrice, 'guests': _maxGuests,
+            'beds': _singleBeds + _doubleBeds + _largeBeds + _extraLargeBeds,
+          },
+          editIndex: widget.editIndex,
         ),
       ),
     );
 
     if (result != null && result is HostUpdatedPropertyDraft && mounted) {
-      setState(() {
-        _draft = result;
-      });
+      Navigator.pop(context, result);
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
+    _updateQuote();
+    return AbsorbPointer(absorbing: _savingStep, child: Scaffold(
       backgroundColor: Colors.white,
       body: SafeArea(
         child: Stack(
@@ -222,7 +255,7 @@ class _HostScreen17UnitDetailsState extends State<HostScreen17UnitDetails> {
           children: [
             HostTopBar(
               title: '',
-              onBack: () => Navigator.pop(context, _draft),
+              onBack: () => Navigator.pop(context),
             ),
             Expanded(
               child: SingleChildScrollView(
@@ -568,34 +601,20 @@ class _HostScreen17UnitDetailsState extends State<HostScreen17UnitDetails> {
                     const SizedBox(height: 6),
                     Text('including taxes, commission and charges', style: GoogleFonts.poppins(fontSize: 12, color: const Color(0xFF757585))),
                     const SizedBox(height: 12),
-                    Row(
-                      children: [
-                        Text('Zaatra Commission', style: GoogleFonts.poppins(fontSize: 13, fontWeight: FontWeight.w500)),
-                        const SizedBox(width: 8),
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                          decoration: BoxDecoration(
-                            border: Border.all(color: const Color(0xFFE5E4ED)),
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                          child: const Text('20%', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            '(If any coupon applies then 15%)',
-                            style: GoogleFonts.poppins(fontSize: 11, color: const Color(0xFF757585)),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 12),
+                    TextField(decoration: const InputDecoration(labelText: 'Coupon code (optional)'),
+                      onChanged: (value) => setState(() => _coupon = value.trim())),
+                    if (_quote != null)
+                      Text('Zaatra commission: ${_quote!['commissionPercent']}%'),
+                    if (_quoteFailed)
+                      TextButton(onPressed: () => setState(() => _requested = null), child: const Text('Retry pricing')),
+                    if (_basePrice > 0 && _maxGuests > 0 && _quote == null && !_quoteFailed)
+                      const LinearProgressIndicator(),
                     _buildCheckFeature('24/7 helps in your language', _helpInLanguage),
                     _buildCheckFeature('Save time with automatically confirmed booking', _autoConfirmedBooking),
                     _buildCheckFeature('We promote your place on google and social media platform', _promoteGoogleSocial),
                     const SizedBox(height: 12),
-                    Text(
-                      'Your earnings INR ${_zaatraEarnings.toStringAsFixed(2)} (including Taxes)',
+                    if (_quote != null) Text(
+                      'Your earnings: ${_quote!['formattedNetEarnings'] ?? _quote!['netEarnings']}',
                       style: GoogleFonts.poppins(fontSize: 13, fontWeight: FontWeight.w600, color: const Color(0xFF2E7D32)),
                     ),
                     const SizedBox(height: 20),
@@ -612,9 +631,11 @@ class _HostScreen17UnitDetailsState extends State<HostScreen17UnitDetails> {
                     const SizedBox(height: 4),
                     Text('Price per group', style: GoogleFonts.poppins(fontSize: 13, color: const Color(0xFF757585))),
                     const SizedBox(height: 8),
-                    _buildRatePlanRow('Rx3', 'INR ${_priceController.text.trim()}'),
-                    _buildRatePlanRow('Rx2', 'INR ${_priceController.text.trim()}'),
-                    _buildRatePlanRow('Rx1', 'INR ${_priceController.text.trim()}'),
+                    if (_quote != null) ...[
+                      for (final row in _quote!['ratePlanByOccupancy'])
+                        _buildRatePlanRow('Guests: ${row['guests']}', '${row['formatted'] ?? row['price']}'),
+                      _buildRatePlanRow('Non-refundable', '${_quote!['formattedNonRefundablePrice'] ?? _quote!['nonRefundablePrice']}'),
+                    ],
                     const SizedBox(height: 20),
                     const Divider(color: Color(0xFFEEEEF2)),
 
@@ -692,7 +713,7 @@ class _HostScreen17UnitDetailsState extends State<HostScreen17UnitDetails> {
               padding: const EdgeInsets.all(20.0),
               child: HostBottomButton(
                 text: 'Next',
-                onPressed: _onNext,
+                onPressed: _savingStep ? null : _onNext,
               ),
             ),
           ],
@@ -700,7 +721,7 @@ class _HostScreen17UnitDetailsState extends State<HostScreen17UnitDetails> {
           ],
         ),
       ),
-    );
+    ));
   }
 
   Widget _buildSectionTitle(String title) {

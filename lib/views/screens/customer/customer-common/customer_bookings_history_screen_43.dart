@@ -2,11 +2,13 @@ import 'package:flutter/material.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/navigation/app_navigator.dart';
 import '../../../../models/customer_booking_model.dart';
+import '../../../../models/ride_booking_model.dart';
 import '../../../../services/booking_service.dart';
 import '../customer-stay/booking_details_screen_49.dart';
 import '../customer-stay/customer_home_screen_38.dart';
 import '../customer-stay/heritage_places_screen.dart';
 import '../customer-ride/customer_rate_ride_sheet.dart';
+import '../customer-ride/ride_awaiting_confirmation_screen.dart';
 import '../customer-ride/ride_confirmed_detail_screen_112.dart';
 import 'active_ride_card.dart';
 import 'cancelled_ride_card.dart';
@@ -115,6 +117,42 @@ class _CustomerBookingsHistoryScreenState extends State<CustomerBookingsHistoryS
 
   Future<void> _onBookingTapped(CustomerBookingItem booking) async {
     if (booking.category == 'Ride') {
+      if (booking.state == BookingState.pending) {
+        final raw = booking.rawJson;
+        final driverMap = raw['driver'] is Map ? raw['driver'] as Map : const {};
+        final amtRaw = raw['totalAmount'] ?? raw['amount'] ?? 0;
+        final totalAmt = (amtRaw is num)
+            ? amtRaw.toDouble()
+            : (double.tryParse(amtRaw.toString()) ?? 0.0);
+
+        final session = RideBookingSession(
+          bookingId: booking.refId,
+          pickup: (raw['pickupLocation'] ?? raw['pickup'] ?? raw['from'] ?? '').toString(),
+          destination: (raw['destination'] ?? raw['dropLocation'] ?? raw['to'] ?? '').toString(),
+          seatsCount: booking.seats > 0 ? booking.seats : 1,
+          totalAmount: totalAmt,
+          driver: RideDriver(
+            name: (driverMap['name'] ?? driverMap['fullName'] ?? booking.driverName).toString(),
+            carModel: (driverMap['carModel'] ?? driverMap['vehicleModel'] ?? '').toString(),
+            vehicleNumber: (driverMap['vehicleNumber'] ?? booking.vehicleNumber).toString(),
+            avatarImage: (driverMap['avatar'] ?? driverMap['photo'] ?? '').toString(),
+            rating: booking.rating,
+          ),
+        );
+
+        await Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (context) => RideAwaitingConfirmationScreen(
+              bookingId: booking.refId,
+              session: session,
+            ),
+          ),
+        );
+        if (mounted) _fetchAllBookings();
+        return;
+      }
+
       final changed = await Navigator.push<bool>(
         context,
         MaterialPageRoute(

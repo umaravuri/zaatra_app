@@ -30,6 +30,60 @@ class _SelectBoardingPointScreen105State
   int _selectedIndex = 0;
   List<Map<String, String>> _boardingPoints = [];
 
+  bool get _isDoorToDoor =>
+      widget.driver.rideType == 'door_to_door' || widget.driver.isWholeCarOnly;
+
+  int get _effectiveSeats => _isDoorToDoor
+      ? (widget.driver.totalSeats > 0 ? widget.driver.totalSeats : 4)
+      : (widget.session.seatsCount > 0 ? widget.session.seatsCount : 1);
+
+  double get _effectiveInitialFare {
+    if (_isDoorToDoor) {
+      if (widget.driver.wholeCarPrice > 0) return widget.driver.wholeCarPrice;
+      if (widget.initialFare > 0) return widget.initialFare;
+      return widget.driver.pricePerSeat;
+    }
+    if (widget.driver.pricePerSeat > 0) {
+      return widget.driver.pricePerSeat * _effectiveSeats;
+    }
+    return widget.initialFare;
+  }
+
+  String get _ctaLabel {
+    if (_isDoorToDoor) {
+      final ridePrice = widget.driver.wholeCarPrice > 0
+          ? widget.driver.wholeCarPrice
+          : (widget.driver.pricePerSeat > 0
+              ? widget.driver.pricePerSeat
+              : widget.initialFare);
+      return ridePrice > 0
+          ? 'Cost Per Ride ₹ ${ridePrice.toStringAsFixed(0)}'
+          : 'Cost Per Ride';
+    }
+    final seatPrice = widget.driver.pricePerSeat > 0
+        ? widget.driver.pricePerSeat
+        : widget.initialFare;
+    return seatPrice > 0
+        ? 'Cost Per Seat ₹ ${seatPrice.toStringAsFixed(0)}'
+        : 'Cost Per Seat';
+  }
+
+  bool _isRideDestination(String pointName) {
+    final normalizedPoint = pointName.split(',').first.trim().toLowerCase();
+    if (normalizedPoint.isEmpty) return false;
+    final candidates = [
+      widget.driver.destinationPoint,
+      widget.session.destination,
+    ];
+    for (final c in candidates) {
+      final full = c.trim().toLowerCase();
+      final first = c.split(',').first.trim().toLowerCase();
+      if (full.isNotEmpty && normalizedPoint == full) return true;
+      if (first.isNotEmpty && normalizedPoint == first) return true;
+    }
+    return false;
+  }
+
   @override
   void initState() {
     super.initState();
@@ -67,11 +121,14 @@ class _SelectBoardingPointScreen105State
                       '')
                   .toString()
                   .trim();
-              if (name.isNotEmpty) {
+              if (name.isNotEmpty && !_isRideDestination(name)) {
                 loaded.add({'name': name, 'time': time});
               }
             } else if (item != null && item.toString().trim().isNotEmpty) {
-              loaded.add({'name': item.toString().trim(), 'time': ''});
+              final name = item.toString().trim();
+              if (!_isRideDestination(name)) {
+                loaded.add({'name': name, 'time': ''});
+              }
             }
           }
         }
@@ -86,12 +143,13 @@ class _SelectBoardingPointScreen105State
           .first
           .trim();
       final depTime = driver.departureTime.trim();
-      if (originName.isNotEmpty) {
+      if (originName.isNotEmpty && !_isRideDestination(originName)) {
         loaded.add({'name': originName, 'time': depTime});
       }
       for (final via in driver.viaLocations) {
         final cleanVia = via.split(',').first.trim();
         if (cleanVia.isNotEmpty &&
+            !_isRideDestination(cleanVia) &&
             !loaded.any((e) => e['name']?.toLowerCase() == cleanVia.toLowerCase())) {
           loaded.add({'name': cleanVia, 'time': depTime});
         }
@@ -115,14 +173,10 @@ class _SelectBoardingPointScreen105State
     final effectiveDrop = widget.driver.destinationPoint.isNotEmpty
         ? widget.driver.destinationPoint
         : widget.session.destination;
-    final isDoorToDoor =
-        widget.driver.rideType == 'door_to_door' || widget.driver.isWholeCarOnly;
 
-    double finalAmount = widget.initialFare > 0
-        ? widget.initialFare
-        : (widget.session.totalAmount > 0
-            ? widget.session.totalAmount
-            : widget.driver.pricePerSeat);
+    double finalAmount = _effectiveInitialFare > 0
+        ? _effectiveInitialFare
+        : widget.session.totalAmount;
     FareQuoteResult? activeQuote;
     String? activeQuoteId;
 
@@ -132,9 +186,9 @@ class _SelectBoardingPointScreen105State
           rideId: widget.driver.id,
           pickupName: selectedPoint,
           dropoffName: effectiveDrop,
-          seatsCount: widget.session.seatsCount > 0 ? widget.session.seatsCount : 1,
-          isDoorstepPickup: isDoorToDoor,
-          isDoorstepDrop: isDoorToDoor,
+          seatsCount: _effectiveSeats,
+          isDoorstepPickup: _isDoorToDoor,
+          isDoorstepDrop: _isDoorToDoor,
         );
         if (quoteRes['success'] == true) {
           final q = FareQuoteResult.fromJson(quoteRes);
@@ -152,7 +206,8 @@ class _SelectBoardingPointScreen105State
       boardingPoint: selectedPoint,
       pickup: selectedPoint,
       destination: effectiveDrop,
-      isDoorstepPickup: isDoorToDoor,
+      seatsCount: _effectiveSeats,
+      isDoorstepPickup: _isDoorToDoor,
       totalAmount: finalAmount,
       quoteId: activeQuoteId,
       fareQuote: activeQuote,
@@ -294,7 +349,7 @@ class _SelectBoardingPointScreen105State
                         ),
             ),
 
-            // Bottom Book Whole Car / Book a Seat Button
+            // Bottom Cost Per Ride / Cost Per Seat Button matching Screen 102
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 10, 20, 20),
               child: SizedBox(
@@ -303,8 +358,8 @@ class _SelectBoardingPointScreen105State
                 child: ElevatedButton(
                   onPressed: _isContinuing ? null : _onContinue,
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.primary,
-                    foregroundColor: Colors.white,
+                    backgroundColor: AppColors.primaryBackground,
+                    foregroundColor: AppColors.primary,
                     elevation: 0,
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(14),
@@ -315,19 +370,16 @@ class _SelectBoardingPointScreen105State
                           width: 20,
                           height: 20,
                           child: CircularProgressIndicator(
-                            color: Colors.white,
+                            color: AppColors.primary,
                             strokeWidth: 2,
                           ),
                         )
                       : Text(
-                          (widget.driver.rideType == 'door_to_door' ||
-                                  widget.driver.isWholeCarOnly)
-                              ? 'Book Whole Car'
-                              : 'Book a Seat',
+                          _ctaLabel,
                           style: const TextStyle(
-                            fontSize: 16,
+                            fontSize: 15,
                             fontWeight: FontWeight.bold,
-                            color: Colors.white,
+                            color: AppColors.primary,
                           ),
                         ),
                 ),

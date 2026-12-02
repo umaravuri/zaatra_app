@@ -4,11 +4,10 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../../../services/host_api_service.dart';
-import 'widgets/host_components.dart';
+import '../../widgets/chat_window_widgets.dart';
 import 'widgets/host_form_widgets.dart';
 
 const Color _purple = Color(0xFF5E42C2);
-const Color _border = Color(0xFFE5E4ED);
 
 /// Formats a number with Indian digit grouping, e.g. 1234567 -> 12,34,567.
 String _inr(num value) {
@@ -276,9 +275,9 @@ class _HostConversationScreenState extends State<HostConversationScreen> {
         body: SafeArea(
           child: Column(
             children: [
-              HostTopBar(
-                title: barTitle,
-                onBack: () => Navigator.pop(context, _changed),
+              ChatWindowHeader(
+                contactName: barTitle.isNotEmpty ? barTitle : 'Guest',
+                onBackTap: () => Navigator.pop(context, _changed),
               ),
               Expanded(child: _content()),
             ],
@@ -490,82 +489,35 @@ class _HostConversationScreenState extends State<HostConversationScreen> {
     }
 
     final mine = from == 'host';
-    return Align(
-      alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
-      child: Container(
-        margin: const EdgeInsets.symmetric(vertical: 4),
-        constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * 0.75),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-        decoration: BoxDecoration(
-          color: mine ? _purple : Colors.white,
-          borderRadius: BorderRadius.circular(16),
-          border: mine ? null : Border.all(color: _border),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.end,
-          children: [
-            Text(
-              text,
-              style: GoogleFonts.poppins(
-                  fontSize: 13, color: mine ? Colors.white : Colors.black87),
-            ),
-            const SizedBox(height: 2),
-            Text(
-              time,
-              style: GoogleFonts.poppins(
-                fontSize: 10,
-                color: mine ? Colors.white.withValues(alpha: 0.8) : Colors.black45,
-              ),
-            ),
-          ],
-        ),
-      ),
+    final guestName = (_conv?['name'] ?? 'G').toString();
+    final initials = guestName.trim().isNotEmpty ? guestName.trim()[0].toUpperCase() : 'G';
+    return ChatMessageBubble(
+      isMe: mine,
+      text: text,
+      time: time,
+      senderInitials: initials,
+      attachmentPath: m['attachmentPath']?.toString(),
+      attachmentName: m['attachmentName']?.toString(),
     );
   }
 
   Widget _inputBar() {
-    return Container(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-      decoration: const BoxDecoration(
-        color: Colors.white,
-        border: Border(top: BorderSide(color: _border)),
-      ),
-      child: Row(
-        children: [
-          Expanded(
-            child: TextField(
-              controller: _input,
-              textInputAction: TextInputAction.send,
-              onSubmitted: (_) => _send(),
-              style: GoogleFonts.poppins(fontSize: 14),
-              decoration: InputDecoration(
-                hintText: 'Type a message....',
-                hintStyle: GoogleFonts.poppins(fontSize: 14, color: Colors.black38),
-                contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-                enabledBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(24),
-                  borderSide: const BorderSide(color: _border),
-                ),
-                focusedBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(24),
-                  borderSide: const BorderSide(color: _purple),
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(width: 10),
-          InkWell(
-            onTap: _send,
-            customBorder: const CircleBorder(),
-            child: Container(
-              width: 44,
-              height: 44,
-              decoration: const BoxDecoration(color: _purple, shape: BoxShape.circle),
-              child: const Icon(Icons.send_rounded, color: Colors.white, size: 20),
-            ),
-          ),
-        ],
-      ),
+    return ChatInputBar(
+      controller: _input,
+      onSend: _send,
+      onAttachmentPicked: (path, name) {
+        setState(() {
+          final list = (_conv?['messages'] as List?)?.toList() ?? [];
+          list.add({
+            'from': 'host',
+            'text': '',
+            'time': 'Now',
+            'attachmentPath': path,
+            'attachmentName': name,
+          });
+          _conv = {...?_conv, 'messages': list};
+        });
+      },
     );
   }
 }

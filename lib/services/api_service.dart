@@ -14,12 +14,16 @@ class ApiService {
   /// Backwards-compatibility alias for server root URL
   static String get tunnelUrl => serverBaseUrl;
 
-  static Future<Map<String, String>> _getHeaders({String? token}) async {
+  static Future<Map<String, String>> _getHeaders({String? token, bool omitAuth = false}) async {
     final headers = <String, String>{
       'Content-Type': 'application/json',
       'Accept': 'application/json',
       'Bypass-Tunnel-Reminder': 'true',
     };
+
+    if (omitAuth) {
+      return headers;
+    }
 
     String activeToken = token ?? '';
     try {
@@ -45,9 +49,9 @@ class ApiService {
     return headers;
   }
 
-  static Future<Map<String, dynamic>> post(String endpoint, Map<String, dynamic> body, {String? token}) async {
+  static Future<Map<String, dynamic>> post(String endpoint, Map<String, dynamic> body, {String? token, bool omitAuth = false}) async {
     try {
-      final headers = await _getHeaders(token: token);
+      final headers = await _getHeaders(token: token, omitAuth: omitAuth);
       final url = Uri.parse('$baseUrl$endpoint');
       final response = await http.post(
         url,
@@ -86,9 +90,9 @@ class ApiService {
     }
   }
 
-  static Future<Map<String, dynamic>> get(String endpoint, {String? token}) async {
+  static Future<Map<String, dynamic>> get(String endpoint, {String? token, bool omitAuth = false}) async {
     try {
-      final headers = await _getHeaders(token: token);
+      final headers = await _getHeaders(token: token, omitAuth: omitAuth);
       final url = Uri.parse('$baseUrl$endpoint');
       final response = await http.get(url, headers: headers);
 
@@ -252,9 +256,10 @@ class ApiService {
     required List<dynamic> files,
     Map<String, String>? fields,
     String? token,
+    bool omitAuth = false,
   }) async {
     try {
-      final headers = await _getHeaders(token: token);
+      final headers = await _getHeaders(token: token, omitAuth: omitAuth);
       headers.remove('Content-Type');
 
       final url = Uri.parse('$baseUrl$endpoint');

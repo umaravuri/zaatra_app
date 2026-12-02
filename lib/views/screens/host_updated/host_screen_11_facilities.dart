@@ -169,20 +169,29 @@ class _HostScreen11FacilitiesState extends State<HostScreen11Facilities> {
                 Navigator.pop(ctx);
 
                 // Call API 4
-                await HostApiService.createCustomFacility(
+                final res = await HostApiService.createCustomFacility(
                   name: text,
                   provisionType: provisionType,
                   propertyId: _draft.propertyId,
                 );
 
-                if (mounted) {
-                  setState(() {
-                    if (!_leftFacilities.contains(text) && !_rightFacilities.contains(text)) {
-                      _leftFacilities.add(text);
-                    }
-                    _selectedFacilities.add(text);
-                  });
+                if (!mounted) return;
+                if (res['success'] != true) {
+                  ScaffoldMessenger.of(this.context).showSnackBar(
+                    SnackBar(
+                      content: Text(res['message']?.toString() ?? 'Could not add custom facility.'),
+                      backgroundColor: Colors.redAccent,
+                    ),
+                  );
+                  return;
                 }
+
+                setState(() {
+                  if (!_leftFacilities.contains(text) && !_rightFacilities.contains(text)) {
+                    _leftFacilities.add(text);
+                  }
+                  _selectedFacilities.add(text);
+                });
               },
               child: Text('Add Facility', style: GoogleFonts.poppins(color: Colors.white, fontWeight: FontWeight.w600)),
             ),

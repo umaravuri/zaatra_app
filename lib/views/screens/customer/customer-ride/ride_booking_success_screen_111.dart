@@ -83,10 +83,13 @@ class _RideBookingSuccessScreenState extends State<RideBookingSuccessScreen> {
     final active = _activeSession;
     final m = _modal;
 
-    final title = m?.title.isNotEmpty == true ? m!.title : 'Ride Accepted & Confirmed!';
+    final rawTitle = m?.title.trim() ?? '';
+    final title = (rawTitle.isEmpty || rawTitle == 'Ride Accepted & Confirmed!')
+        ? 'Ride Approved!'
+        : rawTitle;
     final subtitle = m?.subtitle.isNotEmpty == true
         ? m!.subtitle
-        : 'Your ride with ${active.driver.name.isNotEmpty ? active.driver.name : (m?.driverName.isNotEmpty == true ? m!.driverName : "the driver")} has\nbeen accepted and confirmed successfully';
+        : 'Your ride with ${active.driver.name.isNotEmpty ? active.driver.name : (m?.driverName.isNotEmpty == true ? m!.driverName : "the driver")} has\nbeen approved and confirmed successfully';
     
     final pin = m?.boardingPin.isNotEmpty == true
         ? m!.boardingPin

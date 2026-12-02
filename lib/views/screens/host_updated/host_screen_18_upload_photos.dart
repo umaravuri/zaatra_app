@@ -6,17 +6,25 @@ import 'package:image_picker/image_picker.dart';
 import '../../../models/host_updated_property_draft_model.dart';
 import '../../../services/host_api_service.dart';
 import 'widgets/host_components.dart';
-import 'host_screen_19_post_unit_hub.dart';
+import 'widgets/host_form_widgets.dart' show showHostError;
+import 'widgets/host_form_widgets.dart';
+
 
 /// Figma: frame 1228744489 (node 1:243)
 class HostScreen18UploadPhotos extends StatefulWidget {
   final HostUpdatedPropertyDraft draft;
+  final int? editIndex;
+  final Map<String, dynamic> draftSummary;
+  final Future<String> Function(Map<String, dynamic>) createUnit;
   final Map<String, dynamic>? unitData;
 
   const HostScreen18UploadPhotos({
     super.key,
     required this.draft,
     this.unitData,
+    this.editIndex,
+    this.draftSummary = const {},
+    this.createUnit = HostApiService.createStayUnit,
   });
 
   @override
@@ -25,8 +33,8 @@ class HostScreen18UploadPhotos extends StatefulWidget {
 
 class _HostScreen18UploadPhotosState extends State<HostScreen18UploadPhotos> {
   late HostUpdatedPropertyDraft _draft;
-  // Photos start empty; the host adds their own (no pre-loaded sample photos).
-  final List<String> _sampleAssets = [];
+  final Map<XFile, String> _uploaded = {};
+  bool _unconfirmed = false;
 
   final List<XFile> _pickedFiles = [];
   final ImagePicker _picker = ImagePicker();
@@ -41,7 +49,7 @@ class _HostScreen18UploadPhotosState extends State<HostScreen18UploadPhotos> {
   Future<void> _pickImages() async {
     try {
       final List<XFile> images = await _picker.pickMultiImage();
-      if (images.isNotEmpty) {
+      if (mounted && !_isUploading && !_unconfirmed && images.isNotEmpty) {
         setState(() {
           _pickedFiles.addAll(images);
         });
@@ -54,74 +62,59 @@ class _HostScreen18UploadPhotosState extends State<HostScreen18UploadPhotos> {
     }
   }
 
-  void _removeSample(int index) {
-    setState(() {
-      _sampleAssets.removeAt(index);
-    });
-  }
-
   void _removePicked(int index) {
-    setState(() {
-      _pickedFiles.removeAt(index);
-    });
+    if (_isUploading || _unconfirmed) return;
+    setState(() => _uploaded.remove(_pickedFiles.removeAt(index)));
   }
 
-  void _onPublish() async {
+  Future<void> _onPublish() async {
+    if (_isUploading) return;
+    if (_unconfirmed) {
+      Navigator.pop(context, _draft);
+      return;
+    }
+    final unit = widget.unitData;
+    if (unit == null || unit['listingPurpose'] != 'stay' ||
+        _draft.propertyId.isEmpty || unit['propertyId'] != _draft.propertyId) {
+      showHostError(context, 'Complete the stay details for a saved property first.');
+      return;
+    }
     setState(() => _isUploading = true);
-
-    List<String> photoList = [..._sampleAssets];
-
-    // Upload picked files via API 6
-    if (_pickedFiles.isNotEmpty) {
-      final uploadRes = await HostApiService.uploadPropertyPhotos(
-        propertyId: _draft.propertyId,
-        files: _pickedFiles,
-      );
-      if (uploadRes['success'] == true && uploadRes['photos'] is List) {
-        final uploaded = (uploadRes['photos'] as List)
-            .map((p) => (p is Map ? p['url'] : p).toString())
-            .toList();
-        photoList.addAll(uploaded);
-      } else {
-        photoList.addAll(_pickedFiles.map((f) => f.path));
+    try {
+      final pending = _pickedFiles.where((file) => !_uploaded.containsKey(file)).toList();
+      if (pending.isNotEmpty) {
+        final paths = await HostApiService.uploadStayPhotos(pending);
+        if (!mounted) return;
+        for (var i = 0; i < pending.length; i++) {
+          _uploaded[pending[i]] = paths[i];
+        }
       }
-    }
-
-    if (mounted) setState(() => _isUploading = false);
-
-    // Merge the unit details from screen 17 (price, beds, rules, ...) with the photos.
-    final updatedUnits = List<Map<String, dynamic>>.from(_draft.units);
-    final base = updatedUnits.isNotEmpty ? updatedUnits.first : <String, dynamic>{};
-    final unit = <String, dynamic>{
-      ...base,
-      ...?widget.unitData,
-      'photos': photoList,
-    };
-    if (updatedUnits.isNotEmpty) {
-      updatedUnits[0] = unit;
-    } else {
-      updatedUnits.add(unit);
-    }
-
-    final updatedDraft = _draft.copyWith(units: updatedUnits);
-
-    if (!mounted) return;
-    final result = await Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (_) => HostScreen19PostUnitHub(draft: updatedDraft),
-      ),
-    );
-    if (result != null && result is HostUpdatedPropertyDraft && mounted) {
-      setState(() {
-        _draft = result;
-      });
+      final photos = _pickedFiles.map((file) => _uploaded[file]!).toList();
+      final unitId = await widget.createUnit({...unit, 'photos': photos});
+      if (!mounted) return;
+      final updated = [..._draft.units];
+      final saved = {...widget.draftSummary, 'unitId': unitId, 'photos': photos};
+      final index = widget.editIndex;
+      if (index == null) {
+        updated.add(saved);
+      } else {
+        updated[index] = saved;
+      }
+      Navigator.pop(context, _draft.copyWith(units: updated));
+    } on UnconfirmedStayCreation {
+      if (!mounted) return;
+      setState(() => _unconfirmed = true);
+      showHostError(context, 'The save could not be confirmed. Check saved units before adding this room again.');
+    } catch (error) {
+      if (mounted) showHostError(context, error is StateError ? error.message : 'Room photos could not be uploaded. Please retry.');
+    } finally {
+      if (mounted) setState(() => _isUploading = false);
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
+    return PopScope(canPop: !_isUploading && !_unconfirmed, child: Scaffold(
       backgroundColor: Colors.white,
       body: SafeArea(
         child: Stack(
@@ -133,7 +126,7 @@ class _HostScreen18UploadPhotosState extends State<HostScreen18UploadPhotos> {
               children: [
                 HostTopBar(
                   title: 'Upload Photos',
-                  onBack: () => Navigator.pop(context, _draft),
+                  onBack: () { if (!_isUploading) Navigator.pop(context, _unconfirmed ? _draft : null); },
                 ),
                 Expanded(
                   child: SingleChildScrollView(
@@ -181,48 +174,11 @@ class _HostScreen18UploadPhotosState extends State<HostScreen18UploadPhotos> {
                                   ),
                                 ],
                               );
-                            }),
-
-                            // 2. Sample property photos matching 1.png
-                            ..._sampleAssets.asMap().entries.map((entry) {
-                              final index = entry.key;
-                              final assetPath = entry.value;
-                              return Stack(
-                                fit: StackFit.expand,
-                                children: [
-                                  ClipRRect(
-                                    borderRadius: BorderRadius.circular(12),
-                                    child: Image.asset(
-                                      assetPath,
-                                      fit: BoxFit.cover,
-                                      errorBuilder: (_, __, ___) => Container(
-                                        color: const Color(0xFFF2EFFD),
-                                        child: const Icon(Icons.photo_library_rounded, color: Color(0xFF5E42C2)),
-                                      ),
-                                    ),
-                                  ),
-                                  Positioned(
-                                    right: 6,
-                                    top: 6,
-                                    child: InkWell(
-                                      onTap: () => _removeSample(index),
-                                      child: Container(
-                                        padding: const EdgeInsets.all(4),
-                                        decoration: const BoxDecoration(
-                                          color: Colors.black54,
-                                          shape: BoxShape.circle,
-                                        ),
-                                        child: const Icon(Icons.close, size: 14, color: Colors.white),
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              );
-                            }),
+                           }),
 
                             // 3. Dashed "+ Add Photos" button matching 1.png
                             InkWell(
-                              onTap: _pickImages,
+                              onTap: _isUploading || _unconfirmed ? null : _pickImages,
                               borderRadius: BorderRadius.circular(12),
                               child: Container(
                                 decoration: BoxDecoration(
@@ -264,7 +220,7 @@ class _HostScreen18UploadPhotosState extends State<HostScreen18UploadPhotos> {
                 Padding(
                   padding: const EdgeInsets.all(20.0),
                   child: HostBottomButton(
-                    text: _isUploading ? 'Uploading Photos...' : 'Continue',
+                    text: _isUploading ? 'Saving room…' : (_unconfirmed ? 'Check saved units' : 'Save room'),
                     onPressed: _isUploading ? null : _onPublish,
                   ),
                 ),
@@ -273,7 +229,7 @@ class _HostScreen18UploadPhotosState extends State<HostScreen18UploadPhotos> {
           ],
         ),
       ),
-    );
+    ));
   }
 }
 

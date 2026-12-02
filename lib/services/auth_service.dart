@@ -2,6 +2,8 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'api_service.dart';
+import 'host_api_service.dart';
+import 'host_registration_service.dart';
 import '../core/config/app_env.dart';
 import '../views/screens/authorization/login_screen_115.dart';
 import '../views/screens/authorization/role_selection_screen_27.dart';
@@ -839,6 +841,9 @@ class AuthService {
       await prefs.remove('currentUserLocation');
       await prefs.remove(keyDriverId);
       await prefs.remove(keyHostId);
+      await prefs.remove('hostName');
+      HostRegistrationService.verifiedNewHostPhone = null;
+      HostApiService.clearMetadataCache();
       await prefs.remove(keyUserId);
       await prefs.remove('current_user_avatar');
     } catch (_) {}

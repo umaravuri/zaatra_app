@@ -3,6 +3,7 @@ import 'package:google_fonts/google_fonts.dart';
 import '../../../models/host_updated_property_draft_model.dart';
 import '../../../services/host_api_service.dart';
 import 'widgets/host_components.dart';
+import 'widgets/host_form_widgets.dart' show showHostError;
 import 'host_screen_17_unit_details.dart';
 import 'host_event_screen_11_event_types.dart';
 import 'host_screen_19_post_unit_hub.dart';
@@ -10,10 +11,14 @@ import 'host_screen_19_post_unit_hub.dart';
 /// Figma: frame 1228744512 (node 1:1694)
 class HostScreen16UnitType extends StatefulWidget {
   final HostUpdatedPropertyDraft draft;
+  final bool returnToHub;
+  final bool managingListing;
 
   const HostScreen16UnitType({
     super.key,
     required this.draft,
+    this.returnToHub = false,
+    this.managingListing = false,
   });
 
   @override
@@ -22,6 +27,7 @@ class HostScreen16UnitType extends StatefulWidget {
 
 class _HostScreen16UnitTypeState extends State<HostScreen16UnitType> {
   late HostUpdatedPropertyDraft _draft;
+  bool _opening = false;
   String _purpose = 'Stay / Accomadation';
   String _selectedUnitType = 'Double';
 
@@ -56,54 +62,60 @@ class _HostScreen16UnitTypeState extends State<HostScreen16UnitType> {
       if (m['unitTypes'] is List && (m['unitTypes'] as List).isNotEmpty) {
         setState(() {
           _unitTypes = (m['unitTypes'] as List).map((e) => e.toString()).toList();
+          if (!_unitTypes.contains(_selectedUnitType)) _selectedUnitType = _unitTypes.first;
         });
       }
     }
   }
 
   void _onContinue() async {
-    final updatedUnits = List<Map<String, dynamic>>.from(_draft.units);
     final unitData = {
       'purpose': _purpose,
       'unitType': _selectedUnitType,
     };
 
-    final isEventPurpose = _purpose.toLowerCase().contains('event');
-    final updatedDraft = _draft.copyWith(
-      units: updatedUnits.isNotEmpty || isEventPurpose ? updatedUnits : [unitData],
-    );
-
-    // Save Step 13 asynchronously
-    HostApiService.saveWizardStep(
-      step: 13,
-      propertyId: updatedDraft.propertyId,
-      payload: {
-        'listingPurpose': _purpose.toLowerCase().contains('event') ? 'event' : 'stay',
-        'unitType': _selectedUnitType,
-      },
-    );
-
-    // "Event books" goes to the event venue flow; stays go to the stay unit form.
+    if (_opening) return;
     final isEvent = _purpose.toLowerCase().contains('event');
+    if (!isEvent && _draft.propertyId.isEmpty) {
+      showHostError(context, 'Save your property details before adding a room.');
+      return;
+    }
+    setState(() => _opening = true);
+    if (!widget.managingListing) {
+      final save = await HostApiService.saveWizardStep(step: 13,
+        propertyId: _draft.propertyId,
+        payload: {'listingPurpose': isEvent ? 'event' : 'stay', 'unitType': _selectedUnitType});
+      if (!mounted) return;
+      setState(() => _opening = false);
+      if (!isEvent && (save['success'] != true || save['offlineDraft'] == true)) {
+        showHostError(context, 'Could not save room type. Check your Host session and retry.');
+        return;
+      }
+    }
     final result = await Navigator.push(
       context,
       MaterialPageRoute(
         builder: (_) => isEvent
-            ? HostEventScreen11EventTypes(draft: _draft)
+            ? HostEventScreen11EventTypes(draft: _draft, managingListing: widget.managingListing)
             : HostScreen17UnitDetails(
-                draft: updatedDraft,
+                draft: _draft,
                 currentUnit: unitData,
+                managingListing: widget.managingListing,
               ),
       ),
     );
 
-    if (result != null && result is HostUpdatedPropertyDraft && mounted) {
+    if (!mounted) return;
+    setState(() => _opening = false);
+    if (result is HostUpdatedPropertyDraft) {
       setState(() {
         _draft = result;
       });
       // A saved event unit continues to the unit hub, like a saved stay unit does.
-      if (isEvent) {
-        await Navigator.push(
+      if (widget.returnToHub) {
+        Navigator.pop(context, result);
+      } else {
+        await Navigator.pushReplacement(
           context,
           MaterialPageRoute(builder: (_) => HostScreen19PostUnitHub(draft: result)),
         );
@@ -228,7 +240,7 @@ class _HostScreen16UnitTypeState extends State<HostScreen16UnitType> {
               padding: const EdgeInsets.all(20.0),
               child: HostBottomButton(
                 text: 'Continue',
-                onPressed: _onContinue,
+                onPressed: _opening ? null : _onContinue,
               ),
             ),
           ],

@@ -317,6 +317,18 @@ class _DriverNotificationsScreenState extends State<DriverNotificationsScreen> {
           style: TextStyle(fontWeight: FontWeight.bold, color: AppColors.textPrimary),
         ),
         actions: [
+          if (_notifications.isNotEmpty)
+            TextButton(
+              onPressed: _markAllAsRead,
+              child: const Text(
+                'Mark all as read',
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.primary,
+                ),
+              ),
+            ),
           Center(
             child: Padding(
               padding: const EdgeInsets.only(right: 16.0),

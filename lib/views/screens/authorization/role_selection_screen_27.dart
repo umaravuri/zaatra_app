@@ -3,17 +3,21 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../../core/navigation/app_navigator.dart';
 import '../../../services/auth_service.dart';
 import '../../../services/driver_service.dart';
+import '../../../services/host_api_service.dart';
 import '../../../services/host_service.dart';
+import '../../../services/host_registration_service.dart';
 import '../customer/customer-stay/customer_home_screen_38.dart';
 import '../driver/driver-main/driver_home_dashboard_screen_83.dart';
 import '../driver/driver-onboarding/driver_personal_info_screen_31.dart';
 import '../host_updated/host_dashboard_screen.dart';
+import '../host_updated/host_draft_router.dart';
 import '../host_updated/host_screen_5_property_type.dart';
 import '../../../models/host_updated_property_draft_model.dart';
 
 class RoleSelectionScreen extends StatefulWidget {
   static const String routeName = AppRoutes.roleSelection;
   final String? phoneNumber;
+  final String? serverVerifiedPhone;
   final String userName;
   final bool isExistingUser;
   final Map<String, dynamic>? roles;
@@ -21,6 +25,7 @@ class RoleSelectionScreen extends StatefulWidget {
   const RoleSelectionScreen({
     super.key,
     this.phoneNumber,
+    this.serverVerifiedPhone,
     this.userName = '',
     this.isExistingUser = false,
     this.roles,
@@ -94,6 +99,7 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
       _loadingRole = role;
     });
 
+    HostRegistrationService.verifiedNewHostPhone = null;
     final phone = widget.phoneNumber ?? '';
     final cleanPhone = phone.replaceAll(RegExp(r'[^0-9]'), '');
     final tenDigit = cleanPhone.length >= 10 ? cleanPhone.substring(cleanPhone.length - 10) : cleanPhone;
@@ -230,22 +236,84 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
         final effectiveEmail = initVals?['email']?.toString() ?? '';
         final effectiveCity = initVals?['city']?.toString() ?? '';
 
+        final verified = widget.serverVerifiedPhone;
+        final roleResponse = selectResult['data'];
+        if (verified != null && verified.isNotEmpty && roleResponse is Map && roleResponse['success'] == true &&
+            selectResult['isRegistered'] == false && selectResult['role'] == 'host' &&
+            selectResult['action'] == 'REGISTER_HOST' && roleResponse['phone'] == verified) {
+          HostRegistrationService.verifiedNewHostPhone = verified;
+        }
+
         _showAccountNotFoundDialog(
           title: title,
           message: message,
           buttonText: buttonText,
-          onRegister: () {
+          onRegister: () async {
+            try {
+              final prefs = await SharedPreferences.getInstance();
+              await prefs.remove(AuthService.keyAuthToken);
+              await prefs.remove(AuthService.keyUserId);
+              await prefs.remove(AuthService.keyDriverId);
+              await prefs.remove(AuthService.keyHostId);
+              await prefs.remove('userProfile');
+            } catch (_) {}
+
+            final verifiedPhone = HostRegistrationService.verifiedNewHostPhone ?? effectivePhone;
+            final baseDraft = HostUpdatedPropertyDraft(
+              hostPhone: verifiedPhone,
+              hostName: effectiveName,
+              hostEmail: effectiveEmail,
+              city: effectiveCity,
+            );
+
+            // Check if this new host already has an incomplete property draft to resume
+            final draftRes = await HostApiService.getActiveDraft(hostPhone: verifiedPhone);
+            if (!mounted) return;
+
+            if (draftRes['success'] == true &&
+                draftRes['hasDraft'] == true &&
+                draftRes['draft'] is Map) {
+              final rawDraft = Map<String, dynamic>.from(draftRes['draft'] as Map);
+              final draftTitle =
+                  (rawDraft['title'] ?? rawDraft['propertyName'] ?? 'Unfinished Property').toString();
+              final resume = await showDialog<bool>(
+                context: context,
+                builder: (ctx) => AlertDialog(
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+                  title: const Text('Resume Incomplete Property?'),
+                  content: Text('You have an unfinished property draft ($draftTitle). Would you like to resume it?'),
+                  actions: [
+                    TextButton(
+                      onPressed: () => Navigator.pop(ctx, false),
+                      child: const Text('Start Fresh'),
+                    ),
+                    ElevatedButton(
+                      onPressed: () => Navigator.pop(ctx, true),
+                      style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF5A36A8)),
+                      child: const Text('Resume Draft', style: TextStyle(color: Colors.white)),
+                    ),
+                  ],
+                ),
+              );
+              if (!mounted) return;
+              if (resume == true) {
+                final resumed = HostUpdatedPropertyDraft.fromMap(rawDraft).copyWith(
+                  hostPhone: verifiedPhone,
+                  hostName: effectiveName,
+                  hostEmail: effectiveEmail,
+                );
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => screenForResumedDraft(resumed, rawDraft)),
+                );
+                return;
+              }
+            }
+
             Navigator.push(
               context,
               MaterialPageRoute(
-                builder: (context) => HostScreen5PropertyType(
-                  draft: HostUpdatedPropertyDraft(
-                    hostPhone: effectivePhone,
-                    hostName: effectiveName,
-                    hostEmail: effectiveEmail,
-                    city: effectiveCity,
-                  ),
-                ),
+                builder: (context) => HostScreen5PropertyType(draft: baseDraft),
               ),
             );
           },

@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
+import '../../../services/host_api_service.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../../core/utils/host_validators.dart';
 import '../../../models/host_updated_property_draft_model.dart';
@@ -23,24 +25,16 @@ class HostEventScreen17UnitPricing extends StatefulWidget {
 }
 
 class _HostEventScreen17UnitPricingState extends State<HostEventScreen17UnitPricing> {
-  static const double _commissionRate = 0.15;
+  Map<String,dynamic>? _quote;
+  Timer? _timer;
+  int _generation = 0;
+  bool _quoteFailed = false;
+  final _vegCount = TextEditingController(text:'0');
+  final _nonVegCount = TextEditingController(text:'0');
 
-  static const _photographyAreas = ['Garden', 'Lawn', 'Courtyard', 'Terrace', 'Poolside', 'Other'];
-  static const _cuisines = ['Veg', 'Non-Veg', 'Both Veg & Non Veg'];
-  static const _facilities = [
-    'Fans',
-    'CCTV',
-    'Sound system',
-    'Lift',
-    'Led screen',
-    'Fire safety',
-    'Microphone',
-    'Wheel chairs',
-    'Projector',
-    'Swimming pool',
-    'WIFI',
-    'Gas',
-  ];
+  List<String> get _photographyAreas => (widget.eventData['eventOptions']?['photographyAreas'] as List?)?.cast<String>() ?? const [];
+  List<String> get _cuisines => (widget.eventData['eventOptions']?['cuisines'] as List?)?.cast<String>() ?? const [];
+  List<String> get _facilities => (widget.eventData['eventOptions']?['equipmentAmenities'] as List?)?.cast<String>() ?? const [];
 
   final _nameController = TextEditingController();
   final _slot1Controller = TextEditingController();
@@ -54,11 +48,13 @@ class _HostEventScreen17UnitPricingState extends State<HostEventScreen17UnitPric
   final Set<String> _unitFacilities = {};
   String _cuisine = '';
   bool _twentyFourHours = false;
-  String? _appliedCoupon;
+  String? get _appliedCoupon => (_quote?['couponDiscount'] is num && _quote!['couponDiscount'] > 0) ? _quote!['couponCode'] as String? : null;
+  List<TextEditingController> get _inputs => [_priceController,_vegPlateController,_nonVegPlateController,_vegCount,_nonVegCount,_couponController];
 
   @override
   void initState() {
     super.initState();
+    for (final input in _inputs) { input.addListener(_requestQuote); }
     // Pre-fill the unit name when editing or when only one hall type was entered.
     final venueType = widget.eventData['venueType']?.toString() ?? '';
     _nameController.text = widget.eventData['unitName']?.toString() ?? venueType;
@@ -66,6 +62,10 @@ class _HostEventScreen17UnitPricingState extends State<HostEventScreen17UnitPric
 
   @override
   void dispose() {
+    _timer?.cancel();
+    for (final input in _inputs) { input.removeListener(_requestQuote); }
+    _vegCount.dispose();
+    _nonVegCount.dispose();
     _nameController.dispose();
     _slot1Controller.dispose();
     _slot2Controller.dispose();
@@ -76,19 +76,30 @@ class _HostEventScreen17UnitPricingState extends State<HostEventScreen17UnitPric
     super.dispose();
   }
 
-  double get _price => double.tryParse(_priceController.text.replaceAll(',', '')) ?? 0;
-  double get _earnings => _price * (1 - _commissionRate);
-
-  String _inr(double v) => v.toStringAsFixed(v == v.roundToDouble() ? 0 : 2);
-
-  void _applyCoupon() {
-    final code = _couponController.text.trim();
-    if (code.isEmpty) {
-      showHostError(context, 'Enter a coupon code');
+  void _requestQuote() {
+    final generation = ++_generation;
+    _timer?.cancel();
+    setState(() { _quote = null; _quoteFailed = false; });
+    num? price(TextEditingController c) => c.text.trim().isEmpty ? 0 : num.tryParse(c.text.trim().replaceAll(',', ''));
+    final rent = price(_priceController);
+    final veg = price(_vegPlateController);
+    final nonVeg = price(_nonVegPlateController);
+    final vegCount = int.tryParse(_vegCount.text);
+    final nonVegCount = int.tryParse(_nonVegCount.text);
+    if (rent == null || !rent.isFinite || rent <= 0 || veg == null || !veg.isFinite || veg < 0 ||
+        nonVeg == null || !nonVeg.isFinite || nonVeg < 0 || vegCount == null || vegCount < 0 || nonVegCount == null || nonVegCount < 0) {
       return;
     }
-    // STATIC: coupons are not validated until the backend is integrated.
-    setState(() => _appliedCoupon = code);
+    final inputs = {'eventHallRent':rent,'perPlateVeg':veg,'perPlateNonVeg':nonVeg,
+      'vegPlates':vegCount,'nonVegPlates':nonVegCount,'currency':'INR','couponCode':_couponController.text.trim()};
+    _timer = Timer(const Duration(milliseconds:350), () async {
+      try {
+        final quote = await HostApiService.calculateEventPricing(inputs);
+        if (mounted && generation == _generation) setState(() => _quote = quote);
+      } catch (_) {
+        if (mounted && generation == _generation) setState(() => _quoteFailed = true);
+      }
+    });
   }
 
   void _onContinue() async {
@@ -105,8 +116,11 @@ class _HostEventScreen17UnitPricingState extends State<HostEventScreen17UnitPric
       return;
     }
 
+    if (_quote == null) return showHostError(context,'Enter valid prices and plate counts and wait for the event quote.');
     final eventData = {
       ...widget.eventData,
+      'eventPricing': _quote,
+      'standardRatePlans': _quote!['standardRatePlans'],
       'unitName': _nameController.text.trim(),
       'photographyAreas': _photographyOutdoor.toList(),
       'cuisine': _cuisine,
@@ -119,7 +133,7 @@ class _HostEventScreen17UnitPricingState extends State<HostEventScreen17UnitPric
       'basePrice': _priceController.text.replaceAll(',', '').trim(),
       'vegPlatePrice': _vegPlateController.text.trim(),
       'nonVegPlatePrice': _nonVegPlateController.text.trim(),
-      'commissionPercent': (_commissionRate * 100).round(),
+      'commissionPercent': _quote!['commissionPercent'],
       'couponCode': _appliedCoupon ?? '',
     };
 
@@ -219,6 +233,11 @@ class _HostEventScreen17UnitPricingState extends State<HostEventScreen17UnitPric
           ],
         ),
 
+        _label('Veg plates for this quote'),
+        HostTextField(controller:_vegCount, hint:'0',numeric:true),
+        _label('Non-veg plates for this quote'),
+        HostTextField(controller:_nonVegCount,hint:'0',numeric:true),
+        if (_quoteFailed) TextButton(onPressed:_requestQuote,child:const Text('Retry event quote')),
         const SizedBox(height: 18),
         Container(
           padding: const EdgeInsets.all(14),
@@ -230,7 +249,7 @@ class _HostEventScreen17UnitPricingState extends State<HostEventScreen17UnitPric
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'Zaatra Commission ${(_commissionRate * 100).round()}%  (if any coupon applies then 15%)',
+                _quote == null ? 'Zaatra commission' : 'Zaatra commission ${_quote!['commissionPercent']}%',
                 style: GoogleFonts.poppins(fontSize: 13, fontWeight: FontWeight.w600),
               ),
               const SizedBox(height: 8),
@@ -252,9 +271,7 @@ class _HostEventScreen17UnitPricingState extends State<HostEventScreen17UnitPric
                 ),
               const SizedBox(height: 6),
               Text(
-                _price > 0
-                    ? 'Your earnings INR ${_inr(_earnings)} (after commission)'
-                    : 'Enter a price to see your earnings',
+                _quote == null ? 'Enter pricing to calculate earnings' : 'Your earnings: ${_quote!['formattedNetEarnings'] ?? _quote!['netEarnings']}',
                 style: GoogleFonts.poppins(fontSize: 13, fontWeight: FontWeight.w600),
               ),
             ],
@@ -268,7 +285,7 @@ class _HostEventScreen17UnitPricingState extends State<HostEventScreen17UnitPric
             const SizedBox(width: 10),
             SizedBox(
               height: 48,
-              child: OutlinedButton(onPressed: _applyCoupon, child: const Text('Apply')),
+              child: OutlinedButton(onPressed: _requestQuote, child: const Text('Apply')),
             ),
           ],
         ),

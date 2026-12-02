@@ -6,6 +6,7 @@ import '../../../../core/navigation/app_navigator.dart';
 import '../../../../models/hotel_model.dart';
 import '../../../../models/heritage_place_model.dart';
 import '../../../../services/auth_service.dart';
+import '../../../../services/customer_location_tracking_service.dart';
 import '../../../../services/customer_notification_service.dart';
 import '../../../../services/google_maps_service.dart';
 import '../../../../services/heritage_service.dart';
@@ -45,6 +46,7 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
   HeritagePlace? _featuredHeritagePlace;
   List<HeritagePlace> _famousHeritagePlaces = [];
   bool _hasUnreadNotifications = true;
+  bool _isLocationBannerVisible = false;
 
   @override
   void initState() {
@@ -98,6 +100,8 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
       }
     } catch (e) {
       debugPrint('Location acquisition error: $e');
+    } finally {
+      CustomerLocationTrackingService.instance.refreshBanner();
     }
   }
 
@@ -147,7 +151,14 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
             top: false,
             child: Column(
             children: [
-              const CustomerLocationSharingBanner(),
+              CustomerLocationSharingBanner(
+                showWhenPermissionMissing: true,
+                onVisibilityChanged: (visible) {
+                  if (_isLocationBannerVisible != visible && mounted) {
+                    setState(() => _isLocationBannerVisible = visible);
+                  }
+                },
+              ),
               Expanded(
                 child: SingleChildScrollView(
                   child: Column(
@@ -321,23 +332,31 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
         ),
       ),
       child: SafeArea(
+        top: !_isLocationBannerVisible,
         bottom: false,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 14, 16, 20),
+          padding: EdgeInsets.fromLTRB(16, _isLocationBannerVisible ? 10 : 12, 16, 20),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               // Greeting & Profile Row
               Row(
                 children: [
-                  Container(
-                    width: 46,
-                    height: 46,
-                    decoration: const BoxDecoration(
-                      shape: BoxShape.circle,
-                      image: DecorationImage(
-                        image: AssetImage('assets/images/customer_avatar_38.png'),
+                  ClipOval(
+                    child: Container(
+                      width: 46,
+                      height: 46,
+                      color: Colors.white.withValues(alpha: 0.2),
+                      child: Image.asset(
+                        'assets/images/customer_avatar_38.png',
+                        width: 46,
+                        height: 46,
                         fit: BoxFit.cover,
+                        errorBuilder: (_, __, ___) => const Icon(
+                          Icons.person_rounded,
+                          color: Colors.white,
+                          size: 26,
+                        ),
                       ),
                     ),
                   ),

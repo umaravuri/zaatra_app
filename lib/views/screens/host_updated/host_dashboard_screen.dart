@@ -5,10 +5,13 @@ import '../../../models/host_updated_property_draft_model.dart';
 import '../../../services/auth_service.dart';
 import '../../../services/host_api_service.dart';
 import 'widgets/revenue_wave_chart.dart';
+import 'host_draft_router.dart';
 import 'host_screen_5_property_type.dart';
+import 'host_listings_screen.dart';
 import 'host_bookings_list_screen.dart';
 import 'host_availability_screen.dart';
 import 'host_messages_screen.dart';
+import 'host_notifications_screen.dart';
 import 'host_profile_screen.dart';
 
 /// Figma: frame 1228744522 (node 1:3449)
@@ -160,12 +163,29 @@ class _HostDashboardScreenState extends State<HostDashboardScreen> {
     _fetchDashboard(apiPeriod);
   }
 
+  Future<void> _openListings() async {
+    await Navigator.push(context, MaterialPageRoute<void>(
+      builder: (_) => HostListingsScreen(onAdd: _handleNavigateToPropertyWizard),
+    ));
+    if (mounted) await _fetchDashboard(_selectedPeriod);
+  }
+
   Future<void> _handleNavigateToPropertyWizard() async {
     // Check if there is an active draft (API 7)
     final draftRes = await HostApiService.getActiveDraft();
     if (!mounted) return;
 
-    if (draftRes['hasActiveDraft'] == true && draftRes['draft'] != null) {
+    if (draftRes['success'] != true) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(draftRes['message']?.toString() ?? 'Could not check saved property drafts.'),
+          backgroundColor: Colors.redAccent,
+        ),
+      );
+      return;
+    }
+
+    if (draftRes['hasDraft'] == true && draftRes['draft'] is Map) {
       final draftData = draftRes['draft'] as Map<String, dynamic>;
       final draftTitle = draftData['title'] ?? draftData['propertyName'] ?? 'Unfinished Property';
       final step = draftData['onboardingStep'] ?? draftData['step'] ?? 2;
@@ -291,7 +311,7 @@ class _HostDashboardScreenState extends State<HostDashboardScreen> {
         final draftObj = HostUpdatedPropertyDraft.fromMap(draftData);
         await Navigator.push(
           context,
-          MaterialPageRoute(builder: (_) => HostScreen5PropertyType(draft: draftObj)),
+          MaterialPageRoute(builder: (_) => screenForResumedDraft(draftObj, draftData)),
         );
         _fetchDashboard(_selectedPeriod);
         return;
@@ -344,7 +364,7 @@ class _HostDashboardScreenState extends State<HostDashboardScreen> {
                   const HostMessagesScreen(),
                   HostProfileScreen(
                     userName: _hostName,
-                    onManageListings: _handleNavigateToPropertyWizard,
+                    onManageListings: _openListings,
                   ),
                 ],
               ),
@@ -499,8 +519,10 @@ class _HostDashboardScreenState extends State<HostDashboardScreen> {
         // Notification Bell with Unread Badge
         InkWell(
           onTap: () {
-            ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(content: Text('No new notifications.')),
+            Navigator.of(context).push(
+              MaterialPageRoute(
+                builder: (_) => const HostNotificationsScreen(),
+              ),
             );
           },
           borderRadius: BorderRadius.circular(20),
@@ -673,7 +695,7 @@ class _HostDashboardScreenState extends State<HostDashboardScreen> {
               icon: Icons.home_rounded,
               label: 'Property',
               value: _propertyCount,
-              onTap: _handleNavigateToPropertyWizard,
+              onTap: _openListings,
             ),
             _buildUpdateBadge(
               icon: Icons.calendar_today_rounded,

@@ -1772,7 +1772,7 @@ class RideConfirmationModal {
   final String goToDashboardAction;
 
   const RideConfirmationModal({
-    this.title = 'Ride Accepted & Confirmed!',
+    this.title = 'Ride Approved!',
     this.subtitle = '',
     this.status = 'confirmed',
     this.boardingPin = '',
@@ -1810,7 +1810,7 @@ class RideConfirmationModal {
     final amt = (rawAmt is num) ? rawAmt.toDouble() : (double.tryParse(rawAmt.toString()) ?? 0.0);
 
     return RideConfirmationModal(
-      title: modal['title']?.toString() ?? 'Ride Accepted & Confirmed!',
+      title: modal['title']?.toString() ?? 'Ride Approved!',
       subtitle: modal['subtitle']?.toString() ?? '',
       status: modal['status']?.toString() ?? 'confirmed',
       boardingPin: modal['boardingPin']?.toString() ?? modal['pin']?.toString() ?? '',

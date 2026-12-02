@@ -176,7 +176,7 @@ class GoogleMapsService {
     }
   }
 
-  /// Opens the device location settings or app settings if permissions/services are blocked.
+  /// Opens the device location settings or app settings when location is disabled or denied.
   static Future<bool> openSettingsIfNeeded() async {
     try {
       final bool serviceEnabled = await Geolocator.isLocationServiceEnabled();
@@ -184,7 +184,8 @@ class GoogleMapsService {
         return await Geolocator.openLocationSettings();
       }
       final LocationPermission permission = await Geolocator.checkPermission();
-      if (permission == LocationPermission.deniedForever) {
+      if (permission == LocationPermission.denied ||
+          permission == LocationPermission.deniedForever) {
         return await Geolocator.openAppSettings();
       }
       return false;
@@ -194,20 +195,20 @@ class GoogleMapsService {
   }
 
   /// Checks and triggers the default Android/iOS system runtime location permission dialog.
-  /// Returns true if granted (while in use or always).
+  /// Returns true only if location service is enabled and permission is granted.
   static Future<bool> requestSystemLocationPermission() async {
     try {
       LocationPermission permission = await Geolocator.checkPermission();
       if (permission == LocationPermission.denied) {
         permission = await Geolocator.requestPermission();
       }
-      if (permission == LocationPermission.deniedForever) {
-        await Geolocator.openAppSettings();
+      if (permission == LocationPermission.deniedForever ||
+          permission == LocationPermission.denied) {
         return false;
       }
       final bool serviceEnabled = await Geolocator.isLocationServiceEnabled();
       if (!serviceEnabled) {
-        await Geolocator.openLocationSettings();
+        return false;
       }
       return permission == LocationPermission.always || permission == LocationPermission.whileInUse;
     } catch (e) {

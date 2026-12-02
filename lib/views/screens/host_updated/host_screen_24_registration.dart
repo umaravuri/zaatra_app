@@ -1,10 +1,7 @@
+import '../../../services/host_registration_service.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import '../../../models/host_updated_property_draft_model.dart';
-import '../../../services/auth_service.dart';
-import '../../../services/host_service.dart';
-import '../../../services/host_api_service.dart';
 import 'host_dashboard_screen.dart';
 import 'widgets/host_components.dart';
 
@@ -19,20 +16,23 @@ class HostScreen24Registration extends StatefulWidget {
   });
 
   @override
-  State<HostScreen24Registration> createState() => _HostScreen24RegistrationState();
+  State<HostScreen24Registration> createState() =>
+      _HostScreen24RegistrationState();
 }
 
 class _HostScreen24RegistrationState extends State<HostScreen24Registration> {
   late HostUpdatedPropertyDraft _draft;
 
   final String _goalDashboard = 'Manage your property from dashboard';
-  final String _goalBookings = 'Get Booking and make money from guests browser our site';
+  final String _goalBookings =
+      'Get Booking and make money from guests browser our site';
   final String _goalCalendar = 'Saying your calender';
 
   late String _selectedGoal;
   bool _certifiedLegitimate = false;
   bool _agreedTerms = true;
   bool _isSubmitting = false;
+  Map<String, dynamic>? _completion;
 
   @override
   void initState() {
@@ -41,13 +41,20 @@ class _HostScreen24RegistrationState extends State<HostScreen24Registration> {
     _selectedGoal = _draft.registrationGoal.isNotEmpty
         ? (_draft.registrationGoal == 'dashboard'
             ? _goalDashboard
-            : (_draft.registrationGoal == 'calendar' ? _goalCalendar : _goalBookings))
+            : (_draft.registrationGoal == 'calendar'
+                ? _goalCalendar
+                : _goalBookings))
         : _goalBookings; // 9.png wireframe has second option selected
     _certifiedLegitimate = _draft.isLegitimateCertified;
     _agreedTerms = _draft.acceptedTerms;
   }
 
   Future<void> _submitRegistration({bool openLater = false}) async {
+    if (_isSubmitting) return;
+    if (_completion != null) {
+      _showSuccessDialog();
+      return;
+    }
     if (!_agreedTerms) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -61,7 +68,8 @@ class _HostScreen24RegistrationState extends State<HostScreen24Registration> {
     if (!_certifiedLegitimate) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Please certify that this is a legitimate business to proceed.'),
+          content: Text(
+              'Please certify that this is a legitimate business to proceed.'),
           backgroundColor: Colors.redAccent,
         ),
       );
@@ -71,317 +79,229 @@ class _HostScreen24RegistrationState extends State<HostScreen24Registration> {
     setState(() => _isSubmitting = true);
 
     try {
+      final mode = _selectedGoal == _goalDashboard
+          ? 'manage_dashboard'
+          : _selectedGoal == _goalCalendar
+              ? 'sync_calendar'
+              : 'get_bookings_live';
       final updated = _draft.copyWith(
-        registrationGoal: _selectedGoal == _goalDashboard
-            ? 'dashboard'
-            : (_selectedGoal == _goalCalendar ? 'calendar' : 'bookings'),
-        isLegitimateCertified: _certifiedLegitimate,
-        acceptedTerms: _agreedTerms,
-      );
-
-      final firstUnit = updated.units.isNotEmpty ? updated.units.first : <String, dynamic>{};
-      final bedrooms = int.tryParse(firstUnit['beds']?.toString() ?? '1') ?? 1;
-      final bathrooms = int.tryParse(firstUnit['bathrooms']?.toString() ?? '1') ?? 1;
-      final guests = int.tryParse(firstUnit['guests']?.toString() ?? '2') ?? 2;
-      final price = double.tryParse(firstUnit['basePrice']?.toString() ?? '2500') ?? 2500.0;
-
-      String resolvedPropertyId = updated.propertyId;
-
-      // Ensure new Host users have a registered Host account & JWT session before publishing
-      if (!HostApiService.useStaticData) {
-        final existingToken = await AuthService.getToken();
-        if (existingToken == null || existingToken.isEmpty) {
-          final prefs = await SharedPreferences.getInstance();
-          final phone = updated.hostPhone.isNotEmpty
-              ? updated.hostPhone
-              : (prefs.getString('currentPhone') ?? '');
-          final cleanDigits = phone.replaceAll(RegExp(r'[^0-9]'), '');
-          final ownerName = updated.owners.isNotEmpty
-              ? '${updated.owners.first['firstName'] ?? ''} ${updated.owners.first['lastName'] ?? ''}'.trim()
-              : '';
-          final repName = (updated.businessRep['firstName'] ?? '').trim();
-          final resolvedName = updated.hostName.isNotEmpty
-              ? updated.hostName
-              : (ownerName.isNotEmpty
-                  ? ownerName
-                  : (repName.isNotEmpty
-                      ? repName
-                      : (updated.invoiceName.isNotEmpty ? updated.invoiceName : 'Zaatra Host')));
-          final resolvedEmail = updated.hostEmail.isNotEmpty
-              ? updated.hostEmail
-              : ((updated.businessRep['email'] ?? '').trim().isNotEmpty
-                  ? updated.businessRep['email']!.trim()
-                  : '$cleanDigits@zaatra.com');
-          final resolvedCity = updated.city.isNotEmpty ? updated.city : 'Hyderabad';
-          final resolvedCountry = updated.country.isNotEmpty ? updated.country : 'India';
-          final resolvedLocation = updated.locationInput.isNotEmpty
-              ? updated.locationInput
-              : '$resolvedCity, $resolvedCountry';
-
-          Map<String, dynamic> regResult = {};
-          if (phone.isNotEmpty) {
-            regResult = await AuthService.registerUser(
-              name: resolvedName,
-              email: resolvedEmail,
-              phone: phone,
-              city: resolvedCity,
-              country: resolvedCountry,
-              role: 'host',
-            );
-            try {
-              await HostService.registerHost(
-                name: resolvedName,
-                email: resolvedEmail,
-                phone: phone,
-                location: resolvedLocation,
-                city: resolvedCity,
-                state: '',
-                country: resolvedCountry,
-                panNumber: updated.panNumber.isNotEmpty ? updated.panNumber : null,
-              );
-            } catch (_) {}
-
-            final selectRes = await AuthService.selectRoleMobile(phone: phone, role: 'host');
-            final token = selectRes['token']?.toString() ??
-                selectRes['data']?['token']?.toString() ??
-                regResult['token']?.toString() ??
-                regResult['data']?['token']?.toString();
-            final rawUser = (selectRes['user'] is Map
-                    ? selectRes['user']
-                    : (regResult['user'] is Map ? regResult['user'] : null))
-                as Map<String, dynamic>?;
-            final userId = rawUser?['id']?.toString() ??
-                rawUser?['_id']?.toString() ??
-                rawUser?['userId']?.toString();
-
-            if (token != null && token.isNotEmpty) {
-              await AuthService.createSession(
-                token: token,
-                role: 'host',
-                phone: phone,
-                userId: userId,
-                hostId: userId,
-                userProfile: rawUser,
-              );
-              try {
-                await AuthService.switchRole('host');
-              } catch (_) {}
-            }
-          }
-        }
-
-        // Submit property payload via HostService
-        final regPropRes = await HostService.registerProperty(
-          propertyType: updated.propertyType.isNotEmpty ? updated.propertyType : 'Hotel',
-          propertyName: updated.propertyName.isNotEmpty ? updated.propertyName : 'The Blue Hotel & Suites',
-          title: updated.propertyName.isNotEmpty ? updated.propertyName : 'The Blue Hotel & Suites',
-          type: updated.propertyType.isNotEmpty ? updated.propertyType : 'Hotel',
-          location: updated.city.isNotEmpty ? '${updated.city}, ${updated.country}' : 'Hyderabad, INDIA',
-          city: updated.city.isNotEmpty ? updated.city : 'Hyderabad',
-          country: updated.country.isNotEmpty ? updated.country : 'INDIA',
-          latitude: updated.latitude,
-          longitude: updated.longitude,
-          bedrooms: bedrooms,
-          bathrooms: bathrooms,
-          guests: guests,
-          pricePerNight: price,
-          description: 'Complete listing published with all 3 steps verified.',
-          amenities: updated.facilities,
-        );
-        if (resolvedPropertyId.isEmpty) {
-          final propObj = regPropRes['property'] ?? regPropRes['data'];
-          if (propObj is Map) {
-            resolvedPropertyId = (propObj['propertyId'] ?? propObj['_id'] ?? propObj['id'] ?? '').toString();
-          } else if (regPropRes['propertyId'] != null) {
-            resolvedPropertyId = regPropRes['propertyId'].toString();
-          }
-        }
-      }
-
-      // Publish property listing via API 8
-      final publishRes = await HostApiService.publishProperty(
-        propertyId: resolvedPropertyId,
-        price: price,
-      );
-
+          registrationGoal: mode,
+          isLegitimateCertified: _certifiedLegitimate,
+          acceptedTerms: _agreedTerms);
+      final response =
+          await HostRegistrationService.complete(updated, mode, openLater);
       if (!mounted) return;
-      setState(() => _isSubmitting = false);
+      _completion = response;
+      _showSuccessDialog();
+    } catch (_) {
+      if (mounted)
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+            content: Text(
+                'Registration could not be confirmed. Check the property status before retrying.')));
+    } finally {
+      if (mounted) setState(() => _isSubmitting = false);
+    }
+  }
 
-      if (publishRes['success'] != true) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(publishRes['message']?.toString() ?? 'Could not publish the listing. Please try again.'),
-            backgroundColor: Colors.redAccent,
-          ),
-        );
-        return;
-      }
-
-      if (openLater) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Listing draft saved. You can open it later from Dashboard.')),
-        );
+  Future<void> _goHome() async {
+    if (_isSubmitting) return;
+    setState(() => _isSubmitting = true);
+    try {
+      await HostRegistrationService.enterDashboard(
+        _draft,
+        completionResponse: _completion,
+      );
+      if (mounted)
         Navigator.of(context).pushAndRemoveUntil(
-          MaterialPageRoute(builder: (_) => const HostDashboardScreen()),
-          (route) => false,
-        );
-      } else {
-        _showSuccessDialog();
-      }
+            MaterialPageRoute(builder: (_) => const HostDashboardScreen()),
+            (route) => false);
     } catch (e) {
-      if (!mounted) return;
-      setState(() => _isSubmitting = false);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Registration failed: $e'),
-          backgroundColor: Colors.redAccent,
-        ),
-      );
+      if (mounted) {
+        final msg = e is StateError
+            ? e.message
+            : 'Registration is complete. Retry Go Home to start your Host session.';
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            content: Text(msg)));
+      }
+    } finally {
+      if (mounted) setState(() => _isSubmitting = false);
     }
   }
 
   void _showSuccessDialog() {
+    final response = _completion!;
+    final modal = response['completionModal'];
+    final pending = response['property']['status'] == 'pending';
     showDialog(
-      context: context,
-      barrierDismissible: false,
-      barrierColor: Colors.black.withValues(alpha: 0.65),
-      builder: (ctx) => const _CongratulationsDialog(),
-    );
+        context: context,
+        barrierDismissible: false,
+        builder: (ctx) => _CongratulationsDialog(
+              title: pending
+                  ? 'Registration complete. Pending Admin Verification.'
+                  : (modal is Map ? modal['title']?.toString() : null) ??
+                      'Registration complete. Your property is listed.',
+              onHome: () {
+                Navigator.pop(ctx);
+                _goHome();
+              },
+            ));
   }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: Colors.white,
-      body: SafeArea(
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            const HostBackgroundGraphic(),
-            Column(
-          children: [
-            HostTopBar(
-              title: 'Registration',
-              onBack: () => Navigator.pop(context, _draft),
-            ),
-            Expanded(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 8.0),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+    return PopScope(
+        canPop: !_isSubmitting,
+        child: AbsorbPointer(
+            absorbing: _isSubmitting,
+            child: Scaffold(
+              backgroundColor: Colors.white,
+              body: SafeArea(
+                child: Stack(
+                  fit: StackFit.expand,
                   children: [
-                    Text(
-                      'Finish your registration',
-                      style: GoogleFonts.poppins(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w600,
-                        color: const Color(0xFF1E1E24),
-                      ),
-                    ),
-                    const SizedBox(height: 18),
-
-                    // Radio 1: Dashboard
-                    _buildGoalRadio(
-                      text: _goalDashboard,
-                      isSelected: _selectedGoal == _goalDashboard,
-                      onTap: () => setState(() => _selectedGoal = _goalDashboard),
-                    ),
-                    const SizedBox(height: 16),
-
-                    // Radio 2: Bookings (Selected in wireframe 9.png)
-                    _buildGoalRadio(
-                      text: _goalBookings,
-                      isSelected: _selectedGoal == _goalBookings,
-                      onTap: () => setState(() => _selectedGoal = _goalBookings),
-                    ),
-                    const SizedBox(height: 16),
-
-                    // Radio 3: Calendar
-                    _buildGoalRadio(
-                      text: _goalCalendar,
-                      isSelected: _selectedGoal == _goalCalendar,
-                      onTap: () => setState(() => _selectedGoal = _goalCalendar),
-                    ),
-                    const SizedBox(height: 24),
-
-                    // Divider matching 9.png
-                    const Divider(color: Color(0xFFE2E2EC), thickness: 1),
-                    const SizedBox(height: 20),
-
-                    // Checkbox 1: Certified Legitimate
-                    _buildCheckbox(
-                      text:
-                          'I certified that this is a legitimate business with all necessary and performance. which can be shown upon first request.zatara.com',
-                      value: _certifiedLegitimate,
-                      onChanged: (val) => setState(() => _certifiedLegitimate = val ?? false),
-                    ),
-                    const SizedBox(height: 18),
-
-                    // Checkbox 2: Agreed Terms
-                    _buildCheckbox(
-                      text: 'i have read accepted and agreed to the terms & conditions.',
-                      value: _agreedTerms,
-                      onChanged: (val) => setState(() => _agreedTerms = val ?? false),
-                    ),
-
-                    const SizedBox(height: 36),
-
-                    // Primary Complete Registration Button
-                    SizedBox(
-                      width: double.infinity,
-                      height: 52,
-                      child: ElevatedButton(
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: const Color(0xFF5E42C2),
-                          elevation: 0,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
-                          ),
+                    const HostBackgroundGraphic(),
+                    Column(
+                      children: [
+                        HostTopBar(
+                          title: 'Registration',
+                          onBack: () => Navigator.pop(context, _draft),
                         ),
-                        onPressed: _isSubmitting ? null : () => _submitRegistration(openLater: false),
-                        child: _isSubmitting
-                            ? const SizedBox(
-                                width: 22,
-                                height: 22,
-                                child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2.2),
-                              )
-                            : Text(
-                                'Complete Registratation',
-                                style: GoogleFonts.poppins(
-                                  fontSize: 15,
-                                  fontWeight: FontWeight.w600,
-                                  color: Colors.white,
+                        Expanded(
+                          child: SingleChildScrollView(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 24.0, vertical: 8.0),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'Finish your registration',
+                                  style: GoogleFonts.poppins(
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.w600,
+                                    color: const Color(0xFF1E1E24),
+                                  ),
                                 ),
-                              ),
-                      ),
-                    ),
-                    const SizedBox(height: 14),
+                                const SizedBox(height: 18),
 
-                    // Secondary Action: Complete Registration & open later
-                    Center(
-                      child: TextButton(
-                        onPressed: _isSubmitting ? null : () => _submitRegistration(openLater: true),
-                        child: Text(
-                          'Complete Registratation & open later',
-                          style: GoogleFonts.poppins(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w500,
-                            color: const Color(0xFF555566),
+                                // Radio 1: Dashboard
+                                _buildGoalRadio(
+                                  text: _goalDashboard,
+                                  isSelected: _selectedGoal == _goalDashboard,
+                                  onTap: () => setState(
+                                      () => _selectedGoal = _goalDashboard),
+                                ),
+                                const SizedBox(height: 16),
+
+                                // Radio 2: Bookings (Selected in wireframe 9.png)
+                                _buildGoalRadio(
+                                  text: _goalBookings,
+                                  isSelected: _selectedGoal == _goalBookings,
+                                  onTap: () => setState(
+                                      () => _selectedGoal = _goalBookings),
+                                ),
+                                const SizedBox(height: 16),
+
+                                // Radio 3: Calendar
+                                _buildGoalRadio(
+                                  text: _goalCalendar,
+                                  isSelected: _selectedGoal == _goalCalendar,
+                                  onTap: () => setState(
+                                      () => _selectedGoal = _goalCalendar),
+                                ),
+                                const SizedBox(height: 24),
+
+                                // Divider matching 9.png
+                                const Divider(
+                                    color: Color(0xFFE2E2EC), thickness: 1),
+                                const SizedBox(height: 20),
+
+                                // Checkbox 1: Certified Legitimate
+                                _buildCheckbox(
+                                  text:
+                                      'I certified that this is a legitimate business with all necessary and performance. which can be shown upon first request.zatara.com',
+                                  value: _certifiedLegitimate,
+                                  onChanged: (val) => setState(() =>
+                                      _certifiedLegitimate = val ?? false),
+                                ),
+                                const SizedBox(height: 18),
+
+                                // Checkbox 2: Agreed Terms
+                                _buildCheckbox(
+                                  text:
+                                      'i have read accepted and agreed to the terms & conditions.',
+                                  value: _agreedTerms,
+                                  onChanged: (val) => setState(
+                                      () => _agreedTerms = val ?? false),
+                                ),
+
+                                const SizedBox(height: 36),
+
+                                // Primary Complete Registration Button
+                                SizedBox(
+                                  width: double.infinity,
+                                  height: 52,
+                                  child: ElevatedButton(
+                                    style: ElevatedButton.styleFrom(
+                                      backgroundColor: const Color(0xFF5E42C2),
+                                      elevation: 0,
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(12),
+                                      ),
+                                    ),
+                                    onPressed: _isSubmitting
+                                        ? null
+                                        : () => _submitRegistration(
+                                            openLater: false),
+                                    child: _isSubmitting
+                                        ? const SizedBox(
+                                            width: 22,
+                                            height: 22,
+                                            child: CircularProgressIndicator(
+                                                color: Colors.white,
+                                                strokeWidth: 2.2),
+                                          )
+                                        : Text(
+                                            _completion == null
+                                                ? 'Complete Registratation'
+                                                : 'View registration result',
+                                            style: GoogleFonts.poppins(
+                                              fontSize: 15,
+                                              fontWeight: FontWeight.w600,
+                                              color: Colors.white,
+                                            ),
+                                          ),
+                                  ),
+                                ),
+                                const SizedBox(height: 14),
+
+                                // Secondary Action: Complete Registration & open later
+                                Center(
+                                  child: TextButton(
+                                    onPressed: _isSubmitting
+                                        ? null
+                                        : () => _submitRegistration(
+                                            openLater: true),
+                                    child: Text(
+                                      'Complete Registratation & open later',
+                                      style: GoogleFonts.poppins(
+                                        fontSize: 14,
+                                        fontWeight: FontWeight.w500,
+                                        color: const Color(0xFF555566),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(height: 30),
+                              ],
+                            ),
                           ),
                         ),
-                      ),
+                      ],
                     ),
-                    const SizedBox(height: 30),
                   ],
                 ),
               ),
-            ),
-          ],
-        ),
-          ],
-        ),
-      ),
-    );
+            )));
   }
 
   Widget _buildGoalRadio({
@@ -401,7 +321,9 @@ class _HostScreen24RegistrationState extends State<HostScreen24Registration> {
             decoration: BoxDecoration(
               shape: BoxShape.circle,
               border: Border.all(
-                color: isSelected ? const Color(0xFF1E1E24) : const Color(0xFFA0A0B2),
+                color: isSelected
+                    ? const Color(0xFF1E1E24)
+                    : const Color(0xFFA0A0B2),
                 width: isSelected ? 7.0 : 1.5,
               ),
             ),
@@ -474,7 +396,9 @@ class _HostScreen24RegistrationState extends State<HostScreen24Registration> {
 
 /// Modal matching 10.png
 class _CongratulationsDialog extends StatelessWidget {
-  const _CongratulationsDialog();
+  final String title;
+  final VoidCallback onHome;
+  const _CongratulationsDialog({required this.title, required this.onHome});
 
   @override
   Widget build(BuildContext context) {
@@ -517,7 +441,8 @@ class _CongratulationsDialog extends StatelessWidget {
                       shape: BoxShape.circle,
                       boxShadow: [
                         BoxShadow(
-                          color: const Color(0xFF2ECC71).withValues(alpha: 0.35),
+                          color:
+                              const Color(0xFF2ECC71).withValues(alpha: 0.35),
                           blurRadius: 20,
                           spreadRadius: 4,
                         ),
@@ -536,7 +461,7 @@ class _CongratulationsDialog extends StatelessWidget {
 
             // Congratulations Headline
             Text(
-              'Congratulations your property is\nready for bookings',
+              title,
               textAlign: TextAlign.center,
               style: GoogleFonts.poppins(
                 fontSize: 17,
@@ -559,15 +484,7 @@ class _CongratulationsDialog extends StatelessWidget {
                     borderRadius: BorderRadius.circular(12),
                   ),
                 ),
-                onPressed: () {
-                  // Close the dialog, clear the onboarding stack and open the Host Dashboard
-                  final navigator = Navigator.of(context);
-                  navigator.pop();
-                  navigator.pushAndRemoveUntil(
-                    MaterialPageRoute(builder: (_) => const HostDashboardScreen()),
-                    (route) => false,
-                  );
-                },
+                onPressed: onHome,
                 child: Text(
                   'Go Home',
                   style: GoogleFonts.poppins(
@@ -599,16 +516,96 @@ class _ConfettiPainter extends CustomPainter {
 
     // Confetti particles matching 10.png wireframe (green, mint, emerald)
     final particles = [
-      {'x': cx - 55, 'y': cy - 35, 'color': const Color(0xFF27AE60), 'type': 'rect', 'w': 5.0, 'h': 5.0, 'rot': 0.3},
-      {'x': cx - 40, 'y': cy - 50, 'color': const Color(0xFF2ECC71), 'type': 'star', 'w': 4.0, 'h': 4.0, 'rot': 0.0},
-      {'x': cx + 45, 'y': cy - 45, 'color': const Color(0xFF27AE60), 'type': 'rect', 'w': 5.0, 'h': 5.0, 'rot': -0.4},
-      {'x': cx + 55, 'y': cy - 25, 'color': const Color(0xFF2ECC71), 'type': 'rect', 'w': 4.0, 'h': 4.0, 'rot': 0.6},
-      {'x': cx - 50, 'y': cy + 30, 'color': const Color(0xFF27AE60), 'type': 'star', 'w': 4.0, 'h': 4.0, 'rot': 0.0},
-      {'x': cx + 48, 'y': cy + 25, 'color': const Color(0xFF27AE60), 'type': 'rect', 'w': 4.0, 'h': 4.0, 'rot': 0.2},
-      {'x': cx - 25, 'y': cy - 55, 'color': const Color(0xFF2ECC71), 'type': 'circle', 'w': 3.5, 'h': 3.5, 'rot': 0.0},
-      {'x': cx + 18, 'y': cy - 58, 'color': const Color(0xFF27AE60), 'type': 'rect', 'w': 4.0, 'h': 4.0, 'rot': 0.1},
-      {'x': cx - 25, 'y': cy + 50, 'color': const Color(0xFF2ECC71), 'type': 'circle', 'w': 3.0, 'h': 3.0, 'rot': 0.0},
-      {'x': cx + 22, 'y': cy + 50, 'color': const Color(0xFF2ECC71), 'type': 'star', 'w': 3.5, 'h': 3.5, 'rot': 0.0},
+      {
+        'x': cx - 55,
+        'y': cy - 35,
+        'color': const Color(0xFF27AE60),
+        'type': 'rect',
+        'w': 5.0,
+        'h': 5.0,
+        'rot': 0.3
+      },
+      {
+        'x': cx - 40,
+        'y': cy - 50,
+        'color': const Color(0xFF2ECC71),
+        'type': 'star',
+        'w': 4.0,
+        'h': 4.0,
+        'rot': 0.0
+      },
+      {
+        'x': cx + 45,
+        'y': cy - 45,
+        'color': const Color(0xFF27AE60),
+        'type': 'rect',
+        'w': 5.0,
+        'h': 5.0,
+        'rot': -0.4
+      },
+      {
+        'x': cx + 55,
+        'y': cy - 25,
+        'color': const Color(0xFF2ECC71),
+        'type': 'rect',
+        'w': 4.0,
+        'h': 4.0,
+        'rot': 0.6
+      },
+      {
+        'x': cx - 50,
+        'y': cy + 30,
+        'color': const Color(0xFF27AE60),
+        'type': 'star',
+        'w': 4.0,
+        'h': 4.0,
+        'rot': 0.0
+      },
+      {
+        'x': cx + 48,
+        'y': cy + 25,
+        'color': const Color(0xFF27AE60),
+        'type': 'rect',
+        'w': 4.0,
+        'h': 4.0,
+        'rot': 0.2
+      },
+      {
+        'x': cx - 25,
+        'y': cy - 55,
+        'color': const Color(0xFF2ECC71),
+        'type': 'circle',
+        'w': 3.5,
+        'h': 3.5,
+        'rot': 0.0
+      },
+      {
+        'x': cx + 18,
+        'y': cy - 58,
+        'color': const Color(0xFF27AE60),
+        'type': 'rect',
+        'w': 4.0,
+        'h': 4.0,
+        'rot': 0.1
+      },
+      {
+        'x': cx - 25,
+        'y': cy + 50,
+        'color': const Color(0xFF2ECC71),
+        'type': 'circle',
+        'w': 3.0,
+        'h': 3.0,
+        'rot': 0.0
+      },
+      {
+        'x': cx + 22,
+        'y': cy + 50,
+        'color': const Color(0xFF2ECC71),
+        'type': 'star',
+        'w': 3.5,
+        'h': 3.5,
+        'rot': 0.0
+      },
     ];
 
     for (final p in particles) {
@@ -623,7 +620,12 @@ class _ConfettiPainter extends CustomPainter {
         canvas.save();
         canvas.translate(px, py);
         canvas.rotate(p['rot'] as double);
-        canvas.drawRect(Rect.fromCenter(center: Offset.zero, width: p['w'] as double, height: p['h'] as double), paint);
+        canvas.drawRect(
+            Rect.fromCenter(
+                center: Offset.zero,
+                width: p['w'] as double,
+                height: p['h'] as double),
+            paint);
         canvas.restore();
       } else {
         canvas.drawCircle(Offset(px, py), 2.5, paint);
@@ -656,4 +658,3 @@ class _ConfettiPainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
-

@@ -21,6 +21,7 @@ class HostScreen20Invoicing extends StatefulWidget {
 class _HostScreen20InvoicingState extends State<HostScreen20Invoicing> {
   late HostUpdatedPropertyDraft _draft;
   late TextEditingController _invoiceNameController;
+  final _address = <String,TextEditingController>{};
   bool _sameAddressAsProperty = true;
 
   @override
@@ -32,17 +33,21 @@ class _HostScreen20InvoicingState extends State<HostScreen20Invoicing> {
           ? _draft.invoiceName
           : (_draft.propertyName.isNotEmpty ? _draft.propertyName : ''),
     );
+    for (final key in ['street','city','state','postalCode']) {
+      _address[key] = TextEditingController(text:_draft.billingAddress[key]);
+    }
     _sameAddressAsProperty = _draft.invoiceAddressSame;
   }
 
   @override
   void dispose() {
+    for(final c in _address.values) { c.dispose(); }
     _invoiceNameController.dispose();
     super.dispose();
   }
 
   void _onContinue() async {
-    final error = HostValidators.required(_invoiceNameController.text, 'Legal name');
+    final error = HostValidators.required(_invoiceNameController.text, 'Legal name') ?? (!_sameAddressAsProperty && _address.values.any((c)=>c.text.trim().isEmpty) ? 'Complete the billing address.' : null);
     if (error != null) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(error), backgroundColor: Colors.redAccent),
@@ -52,6 +57,7 @@ class _HostScreen20InvoicingState extends State<HostScreen20Invoicing> {
 
     final updated = _draft.copyWith(
       invoiceName: _invoiceNameController.text.trim(),
+      billingAddress:_address.map((k,c)=>MapEntry(k,c.text.trim())),
       invoiceAddressSame: _sameAddressAsProperty,
     );
 
@@ -148,6 +154,8 @@ class _HostScreen20InvoicingState extends State<HostScreen20Invoicing> {
                       isSelected: !_sameAddressAsProperty,
                       onTap: () => setState(() => _sameAddressAsProperty = false),
                     ),
+                    if (!_sameAddressAsProperty) for(final field in _address.entries)
+                      TextField(controller:field.value, decoration:InputDecoration(labelText: {'street':'Billing street','city':'City','state':'State','postalCode':'Postal code'}[field.key])),
                     const SizedBox(height: 40),
                   ],
                 ),

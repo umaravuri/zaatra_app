@@ -1,9 +1,13 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../../models/host_updated_property_draft_model.dart';
+import '../../../services/google_maps_service.dart';
 import '../../../services/host_api_service.dart';
 import '../../../core/utils/host_validators.dart';
+import '../../widgets/location_autocomplete_picker_modal.dart';
 import 'widgets/host_components.dart';
+import 'widgets/host_location_map_webview.dart';
 import 'host_screen_9_channel_manager.dart';
 
 /// Figma: frame 1228744503 (node 1:1041)
@@ -28,6 +32,7 @@ class _HostScreen8LocationMapState extends State<HostScreen8LocationMap> {
   late TextEditingController _postalCodeController;
   String _selectedCountry = 'INDIA';
   bool _updateAddressWithPin = true;
+  bool _isSaving = false;
   double _lat = 17.4486;
   double _lng = 78.3908;
 
@@ -40,7 +45,7 @@ class _HostScreen8LocationMapState extends State<HostScreen8LocationMap> {
     _streetController = TextEditingController(text: _draft.street);
     _cityController = TextEditingController(text: _draft.city);
     _postalCodeController = TextEditingController(text: _draft.postalCode);
-    _selectedCountry = _draft.country.isNotEmpty ? _draft.country : 'INDIA';
+    _selectedCountry = 'INDIA';
     _updateAddressWithPin = _draft.updateAddressWithPin;
     _lat = _draft.latitude;
     _lng = _draft.longitude;
@@ -56,7 +61,82 @@ class _HostScreen8LocationMapState extends State<HostScreen8LocationMap> {
     super.dispose();
   }
 
+  Future<void> _openLocationPicker() async {
+    final picked = await LocationAutocompletePickerModal.show(
+      context,
+      title: 'Search Property Location',
+      initialQuery: _locationController.text.trim(),
+    );
+    if (picked == null || !mounted) return;
+
+    setState(() {
+      _locationController.text = picked.formattedAddress.isNotEmpty
+          ? picked.formattedAddress
+          : picked.name;
+      _lat = picked.latitude;
+      _lng = picked.longitude;
+    });
+    _autofillAddressFromFormatted(picked.formattedAddress, picked.name);
+  }
+
+  Future<void> _onMapPinMoved(double lat, double lng) async {
+    setState(() {
+      _lat = lat;
+      _lng = lng;
+    });
+    if (!_updateAddressWithPin) return;
+
+    final point = await GoogleMapsService.reverseGeocode(lat, lng);
+    if (point == null || !mounted) return;
+
+    setState(() {
+      _locationController.text = point.formattedAddress.isNotEmpty
+          ? point.formattedAddress
+          : point.name;
+    });
+    _autofillAddressFromFormatted(point.formattedAddress, point.name);
+  }
+
+  void _autofillAddressFromFormatted(String formattedAddress, String fallbackName) {
+    final raw = formattedAddress.isNotEmpty ? formattedAddress : fallbackName;
+    if (raw.trim().isEmpty) return;
+
+    final pinMatch = RegExp(r'\b(\d{6})\b').firstMatch(raw);
+    if (pinMatch != null) {
+      _postalCodeController.text = pinMatch.group(1)!;
+    }
+
+    final parts = raw
+        .split(',')
+        .map((e) => e.trim())
+        .where((e) =>
+            e.isNotEmpty &&
+            e.toLowerCase() != 'india' &&
+            !RegExp(r'^\d{6}$').hasMatch(e))
+        .map((e) => e.replaceAll(RegExp(r'\s*\b\d{6}\b'), '').trim())
+        .where((e) => e.isNotEmpty)
+        .toList();
+
+    if (parts.isEmpty) return;
+    if (parts.length == 1) {
+      _streetController.text = parts[0];
+      return;
+    }
+    if (parts.length == 2) {
+      _streetController.text = parts[0];
+      _cityController.text = parts[1];
+      return;
+    }
+
+    // Typical Google formatted address: [H.No/Building, Street/Colony, ..., City, State]
+    _hNoController.text = parts.first;
+    _streetController.text = parts[1];
+    // Second-to-last is usually City (before State), or last if no State suffix
+    _cityController.text = parts.length >= 4 ? parts[parts.length - 2] : parts.last;
+  }
+
   void _onContinue() async {
+    if (_isSaving) return;
     final error = HostValidators.required(_streetController.text, 'Street name') ??
         HostValidators.required(_cityController.text, 'City') ??
         HostValidators.postalCode(_postalCodeController.text);
@@ -66,6 +146,8 @@ class _HostScreen8LocationMapState extends State<HostScreen8LocationMap> {
       );
       return;
     }
+
+    setState(() => _isSaving = true);
 
     final updated = _draft.copyWith(
       locationInput: _locationController.text.trim(),
@@ -79,10 +161,10 @@ class _HostScreen8LocationMapState extends State<HostScreen8LocationMap> {
       longitude: _lng,
     );
 
-    // Save Step 5 asynchronously
-    HostApiService.saveWizardStep(
+    final res = await HostApiService.saveWizardStep(
       step: 5,
       propertyId: updated.propertyId,
+      hostPhone: updated.hostPhone,
       payload: {
         'location': updated.locationInput,
         'latitude': updated.latitude,
@@ -94,6 +176,19 @@ class _HostScreen8LocationMapState extends State<HostScreen8LocationMap> {
         'country': updated.country,
       },
     );
+
+    if (!mounted) return;
+    setState(() => _isSaving = false);
+
+    if (res['success'] != true) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(res['message']?.toString() ?? 'Could not save location details. Please try again.'),
+          backgroundColor: Colors.redAccent,
+        ),
+      );
+      return;
+    }
 
     final result = await Navigator.push(
       context,
@@ -121,7 +216,7 @@ class _HostScreen8LocationMapState extends State<HostScreen8LocationMap> {
             Column(
           children: [
             HostTopBar(
-              title: 'What is your property?',
+              title: 'Where is your property?',
               onBack: () => Navigator.pop(context, _draft),
             ),
             Expanded(
@@ -137,6 +232,8 @@ class _HostScreen8LocationMapState extends State<HostScreen8LocationMap> {
                       controller: _locationController,
                       hintText: 'Enter your location',
                       prefixIcon: const Icon(Icons.search_rounded, color: Color(0xFF757585), size: 20),
+                      readOnly: true,
+                      onTap: _openLocationPicker,
                     ),
                     const SizedBox(height: 16),
                     _buildFieldLabel('Select on google maps'),
@@ -168,13 +265,18 @@ class _HostScreen8LocationMapState extends State<HostScreen8LocationMap> {
                     const SizedBox(height: 8),
                     _buildTextField(
                       controller: _postalCodeController,
-                      hintText: 'Enter price',
+                      hintText: 'Enter 6-digit postal code',
                       keyboardType: TextInputType.number,
+                      maxLength: 6,
+                      inputFormatters: [
+                        FilteringTextInputFormatter.digitsOnly,
+                        LengthLimitingTextInputFormatter(6),
+                      ],
                     ),
                     const SizedBox(height: 16),
                     _buildFieldLabel('Country'),
                     const SizedBox(height: 8),
-                    _buildCountryDropdown(),
+                    _buildReadOnlyCountry(),
                     const SizedBox(height: 16),
                     _buildPinSyncCheckbox(),
                     const SizedBox(height: 24),
@@ -213,6 +315,10 @@ class _HostScreen8LocationMapState extends State<HostScreen8LocationMap> {
     required String hintText,
     Widget? prefixIcon,
     TextInputType keyboardType = TextInputType.text,
+    bool readOnly = false,
+    VoidCallback? onTap,
+    int? maxLength,
+    List<TextInputFormatter>? inputFormatters,
   }) {
     return Container(
       decoration: BoxDecoration(
@@ -223,12 +329,17 @@ class _HostScreen8LocationMapState extends State<HostScreen8LocationMap> {
       child: TextField(
         controller: controller,
         keyboardType: keyboardType,
+        readOnly: readOnly,
+        onTap: onTap,
+        maxLength: maxLength,
+        inputFormatters: inputFormatters,
         style: GoogleFonts.poppins(
           fontSize: 14,
           color: const Color(0xFF1E1E24),
         ),
         decoration: InputDecoration(
           isDense: true,
+          counterText: '',
           contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
           prefixIcon: prefixIcon,
           hintText: hintText,
@@ -242,35 +353,21 @@ class _HostScreen8LocationMapState extends State<HostScreen8LocationMap> {
     );
   }
 
-  Widget _buildCountryDropdown() {
+  Widget _buildReadOnlyCountry() {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: const Color(0xFFF7F7FA),
         borderRadius: BorderRadius.circular(12),
         border: Border.all(color: const Color(0xFFE5E4ED)),
       ),
-      child: DropdownButtonHideUnderline(
-        child: DropdownButton<String>(
-          value: _selectedCountry,
-          isExpanded: true,
-          icon: const Icon(Icons.arrow_drop_down, color: Color(0xFF757585)),
-          style: GoogleFonts.poppins(
-            fontSize: 14,
-            fontWeight: FontWeight.w500,
-            color: const Color(0xFF1E1E24),
-          ),
-          items: const [
-            DropdownMenuItem(value: 'INDIA', child: Text('INDIA')),
-            DropdownMenuItem(value: 'UNITED STATES', child: Text('UNITED STATES')),
-            DropdownMenuItem(value: 'UNITED KINGDOM', child: Text('UNITED KINGDOM')),
-            DropdownMenuItem(value: 'UAE', child: Text('UAE')),
-          ],
-          onChanged: (val) {
-            if (val != null) {
-              setState(() => _selectedCountry = val);
-            }
-          },
+      child: Text(
+        'India',
+        style: GoogleFonts.poppins(
+          fontSize: 14,
+          fontWeight: FontWeight.w500,
+          color: const Color(0xFF1E1E24),
         ),
       ),
     );
@@ -333,124 +430,10 @@ class _HostScreen8LocationMapState extends State<HostScreen8LocationMap> {
           borderRadius: BorderRadius.circular(16),
           border: Border.all(color: const Color(0xFFE5E4ED)),
         ),
-        child: Stack(
-          alignment: Alignment.center,
-          children: [
-            // Styled stylized map lines
-            CustomPaint(
-              size: const Size(double.infinity, 180),
-              painter: _StylizedMapPainter(),
-            ),
-            // Pin marker with pulse
-            Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(12),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withValues(alpha: 0.12),
-                        blurRadius: 4,
-                        offset: const Offset(0, 2),
-                      ),
-                    ],
-                  ),
-                  child: Text(
-                    'Work',
-                    style: GoogleFonts.poppins(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w600,
-                      color: const Color(0xFF1976D2),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Container(
-                  width: 18,
-                  height: 18,
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF1976D2),
-                    shape: BoxShape.circle,
-                    border: Border.all(color: Colors.white, width: 2.5),
-                    boxShadow: [
-                      BoxShadow(
-                        color: const Color(0xFF1976D2).withValues(alpha: 0.4),
-                        blurRadius: 8,
-                        spreadRadius: 2,
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-            // Map controls overlay
-            Positioned(
-              right: 12,
-              bottom: 12,
-              child: Container(
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(8),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.1),
-                      blurRadius: 4,
-                    ),
-                  ],
-                ),
-                child: Column(
-                  children: [
-                    InkWell(
-                      onTap: () {
-                        setState(() {
-                          _lat += 0.001;
-                        });
-                      },
-                      child: const Padding(
-                        padding: EdgeInsets.all(6.0),
-                        child: Icon(Icons.add, size: 18, color: Color(0xFF555566)),
-                      ),
-                    ),
-                    const Divider(height: 1, color: Color(0xFFE5E4ED)),
-                    InkWell(
-                      onTap: () {
-                        setState(() {
-                          _lat -= 0.001;
-                        });
-                      },
-                      child: const Padding(
-                        padding: EdgeInsets.all(6.0),
-                        child: Icon(Icons.remove, size: 18, color: Color(0xFF555566)),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            // Landmark label
-            Positioned(
-              left: 14,
-              bottom: 12,
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.9),
-                  borderRadius: BorderRadius.circular(4),
-                ),
-                child: Text(
-                  'Raiffeisen Bank • DOROBANTI',
-                  style: GoogleFonts.poppins(
-                    fontSize: 10,
-                    fontWeight: FontWeight.w500,
-                    color: const Color(0xFF555566),
-                  ),
-                ),
-              ),
-            ),
-          ],
+        child: HostLocationMapWebView(
+          latitude: _lat,
+          longitude: _lng,
+          onPinMoved: _onMapPinMoved,
         ),
       ),
     );

@@ -38,6 +38,10 @@ class _DriverProfileSettingsScreenState extends State<DriverProfileSettingsScree
   String _fuelType = '-';
   String? _rcDocumentUrl;
   String? _insuranceDocumentUrl;
+  String? _pollutionDocumentUrl;
+  String? _dlFrontDocumentUrl;
+  String? _dlBackDocumentUrl;
+  bool _isVerified = false;
   String _licenseNumber = '-';
   String _licenseType = '-';
   String _licenseValidity = '-';
@@ -59,6 +63,109 @@ class _DriverProfileSettingsScreenState extends State<DriverProfileSettingsScree
   void initState() {
     super.initState();
     _loadProfileData();
+  }
+
+  void _applyVehiclePayload(Map v) {
+    final rawName = v['vehicleName']?.toString() ?? '';
+    final rawMake = (v['makeBrand'] ?? v['vehicleMake'])?.toString() ?? '';
+    if (rawName.isNotEmpty &&
+        !rawName.toLowerCase().contains('merced') &&
+        !rawName.toLowerCase().contains('benz')) {
+      _vehicleName = rawName;
+    }
+    if (rawMake.isNotEmpty &&
+        !rawMake.toLowerCase().contains('merced') &&
+        !rawMake.toLowerCase().contains('benz')) {
+      _vehicleMake = rawMake;
+    }
+    final rawModel = v['model'] ?? v['vehicleModel'];
+    if (rawModel != null && rawModel.toString().isNotEmpty) {
+      _vehicleModel = rawModel.toString();
+    }
+    final rawType = v['type'] ?? v['vehicleType'];
+    if (rawType != null && rawType.toString().isNotEmpty) {
+      _vehicleType = rawType.toString();
+    }
+    final rawPlate = v['numberPlate'] ?? v['vehicleNumberPlate'];
+    if (rawPlate != null && rawPlate.toString().isNotEmpty) {
+      _vehiclePlate = rawPlate.toString();
+    }
+    if (v['fuelType'] != null && v['fuelType'].toString().isNotEmpty) {
+      _fuelType = v['fuelType'].toString();
+    }
+
+    final docs = v['uploadedDocuments'];
+    if (docs is Map) {
+      final rc = docs['registrationCertificate'];
+      if (rc is Map) {
+        final u = (rc['documentUrl'] ?? rc['url'])?.toString().trim();
+        if (u != null && u.isNotEmpty) _rcDocumentUrl = u;
+      }
+      final ins = docs['vehicleInsurance'];
+      if (ins is Map) {
+        final u = (ins['documentUrl'] ?? ins['url'])?.toString().trim();
+        if (u != null && u.isNotEmpty) _insuranceDocumentUrl = u;
+      }
+      final pol = docs['pollutionCertificate'];
+      if (pol is Map) {
+        final u = (pol['documentUrl'] ?? pol['url'])?.toString().trim();
+        if (u != null && u.isNotEmpty) _pollutionDocumentUrl = u;
+      }
+    }
+
+    final rcDoc = v['rcDocumentUrl'] ?? v['rcDocument'] ?? v['rcUrl'] ?? v['rc'];
+    if (rcDoc != null && rcDoc.toString().trim().isNotEmpty) {
+      _rcDocumentUrl = rcDoc.toString().trim();
+    }
+    final insDoc = v['insuranceDocumentUrl'] ?? v['insuranceDocument'] ?? v['insuranceUrl'] ?? v['insurance'];
+    if (insDoc != null && insDoc.toString().trim().isNotEmpty) {
+      _insuranceDocumentUrl = insDoc.toString().trim();
+    }
+    final polDoc = v['pollutionDocumentUrl'] ??
+        v['pollutionCertificateUrl'] ??
+        v['pollutionUrl'] ??
+        v['pucUrl'] ??
+        v['pollution'];
+    if (polDoc != null && polDoc.toString().trim().isNotEmpty) {
+      _pollutionDocumentUrl = polDoc.toString().trim();
+    }
+  }
+
+  void _applyLicensePayload(Map l) {
+    if (l['licenseNumber'] != null && l['licenseNumber'].toString().isNotEmpty) {
+      _licenseNumber = l['licenseNumber'].toString();
+    }
+    if (l['licenseType'] != null) _licenseType = l['licenseType'].toString();
+    if (l['validity'] != null) _licenseValidity = l['validity'].toString();
+    if (l['status'] != null) _licenseStatus = l['status'].toString();
+
+    final frontObj = l['front'];
+    if (frontObj is Map) {
+      final u = (frontObj['documentUrl'] ?? frontObj['url'])?.toString().trim();
+      if (u != null && u.isNotEmpty) _dlFrontDocumentUrl = u;
+    }
+    final backObj = l['back'];
+    if (backObj is Map) {
+      final u = (backObj['documentUrl'] ?? backObj['url'])?.toString().trim();
+      if (u != null && u.isNotEmpty) _dlBackDocumentUrl = u;
+    }
+
+    final dlFront = l['drivingLicenseFrontUrl'] ??
+        l['licenseFrontUrl'] ??
+        l['drivingLicense'] ??
+        l['licenseFront'] ??
+        l['frontUrl'];
+    if (dlFront != null && dlFront.toString().trim().isNotEmpty) {
+      _dlFrontDocumentUrl = dlFront.toString().trim();
+    }
+    final dlBack = l['drivingLicenseBackUrl'] ??
+        l['licenseBackUrl'] ??
+        l['drivingLicenseBack'] ??
+        l['licenseBack'] ??
+        l['backUrl'];
+    if (dlBack != null && dlBack.toString().trim().isNotEmpty) {
+      _dlBackDocumentUrl = dlBack.toString().trim();
+    }
   }
 
   bool _matchesCurrentPhone(dynamic phoneVal, String cleanDigits) {
@@ -90,8 +197,7 @@ class _DriverProfileSettingsScreenState extends State<DriverProfileSettingsScree
           _avatarBytes = base64Decode(savedAvatar);
         } catch (_) {}
       }
-      final savedPhotoUrl = prefs.getString('driver_photo_url_$cleanDigits') ??
-          prefs.getString('driver_photo_url');
+      final savedPhotoUrl = prefs.getString('driver_photo_url_$cleanDigits');
       if (savedPhotoUrl != null && savedPhotoUrl.isNotEmpty) {
         _avatarUrl = savedPhotoUrl;
       }
@@ -106,7 +212,88 @@ class _DriverProfileSettingsScreenState extends State<DriverProfileSettingsScree
       _licenseNumber = prefs.getString('driver_license_$cleanDigits') ?? '-';
       _city = prefs.getString('driver_city_$cleanDigits') ?? '-';
 
-      // 1. Fetch live Personal Info (GET /api/drivers/profile/personal)
+      // 0. Fetch Full Driver Profile (GET /api/drivers/profile)
+      bool loadedFullProfile = false;
+      try {
+        final fullRes = await DriverService.getDriverProfile(phone: currentPhone);
+        if (fullRes['success'] == true && fullRes['profile'] is Map) {
+          final profile = fullRes['profile'] as Map;
+          final header = profile['header'];
+          final personal = profile['personalInformation'];
+          final vehicle = profile['vehicleInformation'];
+          final license = profile['drivingLicense'];
+
+          final hPhone = header is Map ? (header['phone'] ?? header['phoneNumber']) : null;
+          final pPhone = personal is Map ? (personal['phoneNumber'] ?? personal['phone']) : null;
+          final checkPhone = hPhone ?? pPhone;
+          final bool matches = cleanDigits.isEmpty || checkPhone == null || _matchesCurrentPhone(checkPhone, cleanDigits);
+
+          if (matches) {
+            loadedFullProfile = true;
+            if (header is Map) {
+              if (header['name'] != null && header['name'].toString().isNotEmpty) {
+                _driverName = header['name'].toString();
+                _accountHolder = _driverName;
+              }
+              if (header['phone'] != null && header['phone'].toString().isNotEmpty) {
+                _driverPhone = header['phone'].toString();
+              }
+              if (header['email'] != null && header['email'].toString().isNotEmpty) {
+                _driverEmail = header['email'].toString();
+              }
+              if (header['status'] != null && header['status'].toString().isNotEmpty) {
+                _statusText = header['status'].toString();
+              }
+              if (header['isVerified'] is bool) {
+                _isVerified = header['isVerified'] as bool;
+              } else if (header['isApproved'] is bool) {
+                _isVerified = header['isApproved'] as bool;
+              }
+              if (header['rating'] is num) {
+                _rating = (header['rating'] as num).toStringAsFixed(1);
+              }
+              final hPhoto = header['avatarUrl'] ??
+                  header['driverPhotoUrl'] ??
+                  header['photoUrl'] ??
+                  header['avatar'] ??
+                  header['driverPhoto'] ??
+                  header['photo'];
+              if (hPhoto != null && hPhoto.toString().trim().isNotEmpty) {
+                _avatarUrl = hPhoto.toString().trim();
+              }
+            }
+
+            if (personal is Map) {
+              if (personal['fullName'] != null && personal['fullName'].toString().isNotEmpty) {
+                _driverName = personal['fullName'].toString();
+                _accountHolder = _driverName;
+              }
+              if (personal['phoneNumber'] != null && personal['phoneNumber'].toString().isNotEmpty) {
+                _driverPhone = personal['phoneNumber'].toString();
+              }
+              if (personal['email'] != null && personal['email'].toString().isNotEmpty) {
+                _driverEmail = personal['email'].toString();
+              }
+              if (personal['city'] != null && personal['city'].toString().isNotEmpty) {
+                _city = personal['city'].toString();
+              }
+              if (personal['status'] != null && personal['status'].toString().isNotEmpty) {
+                _statusText = personal['status'].toString();
+              }
+            }
+
+            if (vehicle is Map) {
+              _applyVehiclePayload(vehicle);
+            }
+            if (license is Map) {
+              _applyLicensePayload(license);
+            }
+          }
+        }
+      } catch (_) {}
+
+      // 1. Fetch live Personal Info (GET /api/drivers/profile/personal) if needed
+      if (!loadedFullProfile) {
       try {
         final personalRes = await DriverService.getPersonalInfo(phone: currentPhone);
         if (personalRes['success'] == true) {
@@ -135,66 +322,61 @@ class _DriverProfileSettingsScreenState extends State<DriverProfileSettingsScree
               if (p['status'] != null) {
                 _statusText = p['status'].toString();
               }
+              final verifiedFlag = p['isVerifiedByAdmin'] ?? p['isVerified'] ?? p['verified'];
+              if (verifiedFlag is bool) {
+                _isVerified = verifiedFlag;
+              } else if (_statusText.toLowerCase().contains('verified') &&
+                  !_statusText.toLowerCase().contains('unverified')) {
+                _isVerified = true;
+              }
               final pPhoto = p['avatarUrl'] ?? p['driverPhotoUrl'] ?? p['driverPhoto'] ?? p['avatar'] ?? p['photo'];
               if (pPhoto != null && pPhoto.toString().trim().isNotEmpty) {
                 _avatarUrl = pPhoto.toString().trim();
+              } else {
+                _avatarBytes = null;
+                _avatarUrl = null;
+                await prefs.remove('driver_avatar_base64_$cleanDigits');
+                await prefs.remove('driver_photo_url_$cleanDigits');
               }
             }
           }
         }
       } catch (_) {}
+      }
 
       // 2. Fetch live Vehicle Info (GET /api/drivers/profile/vehicle)
+      if (!loadedFullProfile) {
       try {
         final vehRes = await DriverService.getVehicleInfo(phone: currentPhone);
         if (vehRes['success'] == true) {
           final v = vehRes['vehicleInformation'] ?? vehRes['data'] ?? vehRes;
           if (v is Map) {
             final vPhone = v['phone'] ?? v['phoneNumber'];
-            final bool vMatches = cleanDigits.isNotEmpty && vPhone != null && _matchesCurrentPhone(vPhone, cleanDigits);
+            final bool vMatches = cleanDigits.isEmpty || vPhone == null || _matchesCurrentPhone(vPhone, cleanDigits);
             if (vMatches) {
-              final rawName = v['vehicleName']?.toString() ?? '';
-              final rawMake = v['vehicleMake']?.toString() ?? '';
-              if (!rawName.toLowerCase().contains('merced') && !rawName.toLowerCase().contains('benz')) {
-                _vehicleName = rawName.isNotEmpty ? rawName : '-';
-              }
-              if (!rawMake.toLowerCase().contains('merced') && !rawMake.toLowerCase().contains('benz')) {
-                _vehicleMake = rawMake.isNotEmpty ? rawMake : '-';
-              }
-              if (v['vehicleModel'] != null) _vehicleModel = v['vehicleModel'].toString();
-              if (v['vehicleType'] != null) _vehicleType = v['vehicleType'].toString();
-              if (v['vehicleNumberPlate'] != null) _vehiclePlate = v['vehicleNumberPlate'].toString();
-              if (v['fuelType'] != null) _fuelType = v['fuelType'].toString();
-              final rcDoc = v['rcDocumentUrl'] ?? v['rcDocument'] ?? v['rcUrl'] ?? v['rc'];
-              if (rcDoc != null && rcDoc.toString().trim().isNotEmpty) {
-                _rcDocumentUrl = rcDoc.toString().trim();
-              }
-              final insDoc = v['insuranceDocumentUrl'] ?? v['insuranceDocument'] ?? v['insuranceUrl'] ?? v['insurance'];
-              if (insDoc != null && insDoc.toString().trim().isNotEmpty) {
-                _insuranceDocumentUrl = insDoc.toString().trim();
-              }
+              _applyVehiclePayload(v);
             }
           }
         }
       } catch (_) {}
+      }
 
       // 3. Fetch live Driving License (GET /api/drivers/profile/license)
+      if (!loadedFullProfile) {
       try {
         final licRes = await DriverService.getDrivingLicenseInfo(phone: currentPhone);
         if (licRes['success'] == true) {
-          final l = licRes['licenseInformation'] ?? licRes['data'] ?? licRes;
+          final l = licRes['drivingLicense'] ?? licRes['licenseInformation'] ?? licRes['data'] ?? licRes;
           if (l is Map) {
             final lPhone = l['phone'] ?? l['phoneNumber'];
             final bool lMatches = cleanDigits.isEmpty || lPhone == null || _matchesCurrentPhone(lPhone, cleanDigits);
             if (lMatches) {
-              if (l['licenseNumber'] != null) _licenseNumber = l['licenseNumber'].toString();
-              if (l['licenseType'] != null) _licenseType = l['licenseType'].toString();
-              if (l['validity'] != null) _licenseValidity = l['validity'].toString();
-              if (l['status'] != null) _licenseStatus = l['status'].toString();
+              _applyLicensePayload(l);
             }
           }
         }
       } catch (_) {}
+      }
 
       // 4. Fetch live Bank Account (GET /api/drivers/profile/bank)
       try {
@@ -1061,9 +1243,9 @@ class _DriverProfileSettingsScreenState extends State<DriverProfileSettingsScree
     final plateCtrl = TextEditingController(text: cleanCtrl(_vehiclePlate));
     final fuelCtrl = TextEditingController(text: cleanCtrl(_fuelType));
     String? rcDocName;
-    String? insDocName;
+    String? polDocName;
     dynamic rcDocFile;
-    dynamic insDocFile;
+    dynamic polDocFile;
     bool isEditing = false;
     bool isSubmitting = false;
 
@@ -1150,9 +1332,9 @@ class _DriverProfileSettingsScreenState extends State<DriverProfileSettingsScree
                         localFile: rcDocFile,
                       ),
                       _buildUploadedDocumentRow(
-                        title: 'Vehicle Insurance',
-                        url: _insuranceDocumentUrl,
-                        localFile: insDocFile,
+                        title: 'Pollution Certificate',
+                        url: _pollutionDocumentUrl,
+                        localFile: polDocFile,
                       ),
                       const SizedBox(height: 20),
                       Row(
@@ -1273,26 +1455,26 @@ class _DriverProfileSettingsScreenState extends State<DriverProfileSettingsScree
                         },
                       ),
                       _buildDocumentUploadBox(
-                        title: 'Vehicle Insurance',
-                        subtitle: _insuranceDocumentUrl != null && _insuranceDocumentUrl!.isNotEmpty
+                        title: 'Pollution Certificate',
+                        subtitle: _pollutionDocumentUrl != null && _pollutionDocumentUrl!.isNotEmpty
                             ? 'Document uploaded on server'
-                            : 'Upload valid insurance policy copy (Max: 3 MB)',
-                        fileName: insDocName,
-                        onView: (insDocFile != null || (_insuranceDocumentUrl != null && _insuranceDocumentUrl!.isNotEmpty))
+                            : 'Upload valid pollution certificate (Max: 3 MB)',
+                        fileName: polDocName,
+                        onView: (polDocFile != null || (_pollutionDocumentUrl != null && _pollutionDocumentUrl!.isNotEmpty))
                             ? () => _showDocumentPreviewDialog(
-                                  'Vehicle Insurance',
-                                  url: _insuranceDocumentUrl,
-                                  localFile: insDocFile,
+                                  'Pollution Certificate',
+                                  url: _pollutionDocumentUrl,
+                                  localFile: polDocFile,
                                 )
                             : null,
                         onPick: () {
                           _showDocumentSourcePickerSheet(
                             context: context,
-                            title: 'Upload Vehicle Insurance',
+                            title: 'Upload Pollution Certificate',
                             onSelected: (fileObj, name, size) {
                               setModalState(() {
-                                insDocName = '$name ($size)';
-                                insDocFile = fileObj;
+                                polDocName = '$name ($size)';
+                                polDocFile = fileObj;
                               });
                             },
                           );
@@ -1377,7 +1559,7 @@ class _DriverProfileSettingsScreenState extends State<DriverProfileSettingsScree
                                         vehicleNumberPlate: vPlate.isNotEmpty ? vPlate : null,
                                         fuelType: normalizedFuel.isNotEmpty ? normalizedFuel : null,
                                         rcDocumentFile: rcDocFile,
-                                        insuranceDocumentFile: insDocFile,
+                                        pollutionDocumentFile: polDocFile,
                                       );
                                       setModalState(() => isSubmitting = false);
 
@@ -1389,6 +1571,9 @@ class _DriverProfileSettingsScreenState extends State<DriverProfileSettingsScree
                                           if (vType.isNotEmpty) _vehicleType = vType;
                                           if (vPlate.isNotEmpty) _vehiclePlate = vPlate;
                                           if (normalizedFuel.isNotEmpty) _fuelType = normalizedFuel;
+                                          if (res['vehicleInformation'] is Map) {
+                                            _applyVehiclePayload(res['vehicleInformation'] as Map);
+                                          }
                                         });
 
                                         final cd = _driverPhone.replaceAll(RegExp(r'[^0-9]'), '');
@@ -1454,7 +1639,9 @@ class _DriverProfileSettingsScreenState extends State<DriverProfileSettingsScree
 
   // 3. Driving License Modal (View | Edit)
   void _showDrivingLicenseModal() {
-    final numberCtrl = TextEditingController(text: _licenseNumber);
+    final numberCtrl = TextEditingController(
+      text: _licenseNumber == '-' ? '' : _licenseNumber,
+    );
     String? dlFrontName;
     String? dlBackName;
     dynamic dlFrontFile;
@@ -1527,6 +1714,22 @@ class _DriverProfileSettingsScreenState extends State<DriverProfileSettingsScree
 
                     if (!isEditing) ...[
                       _buildModalField('License Number', _licenseNumber),
+                      const SizedBox(height: 12),
+                      const Text(
+                        'Uploaded Documents',
+                        style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: AppColors.textPrimary),
+                      ),
+                      const SizedBox(height: 8),
+                      _buildUploadedDocumentRow(
+                        title: 'Driving License (Front)',
+                        url: _dlFrontDocumentUrl,
+                        localFile: dlFrontFile,
+                      ),
+                      _buildUploadedDocumentRow(
+                        title: 'Driving License (Back)',
+                        url: _dlBackDocumentUrl,
+                        localFile: dlBackFile,
+                      ),
                       const SizedBox(height: 24),
                       Row(
                         children: [
@@ -1644,6 +1847,9 @@ class _DriverProfileSettingsScreenState extends State<DriverProfileSettingsScree
                                       if (res['success'] == true) {
                                         setState(() {
                                           _licenseNumber = num;
+                                          if (res['drivingLicense'] is Map) {
+                                            _applyLicensePayload(res['drivingLicense'] as Map);
+                                          }
                                         });
 
                                         final prefs = await SharedPreferences.getInstance();
@@ -2143,9 +2349,14 @@ class _DriverProfileSettingsScreenState extends State<DriverProfileSettingsScree
       setState(() => _isUploadingAvatar = false);
 
       if (uploadRes['success'] == true) {
+        final headerPhoto = uploadRes['profile'] is Map && uploadRes['profile']['header'] is Map
+            ? uploadRes['profile']['header']['avatarUrl']?.toString()
+            : null;
         final uploadedUrl = uploadRes['resolvedPhotoUrl']?.toString() ??
             uploadRes['avatarUrl']?.toString() ??
             uploadRes['driverPhotoUrl']?.toString() ??
+            uploadRes['photoUrl']?.toString() ??
+            headerPhoto ??
             uploadRes['avatar']?.toString() ??
             uploadRes['driverPhoto']?.toString();
         if (uploadedUrl != null && uploadedUrl.isNotEmpty) {
@@ -2371,9 +2582,9 @@ class _DriverProfileSettingsScreenState extends State<DriverProfileSettingsScree
                                       color: Colors.white.withAlpha(40),
                                       borderRadius: BorderRadius.circular(10),
                                     ),
-                                    child: const Text(
-                                      'Verified Driver',
-                                      style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w600),
+                                    child: Text(
+                                      _isVerified ? 'Verified' : 'Unverified',
+                                      style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w600),
                                     ),
                                   ),
                                 ],

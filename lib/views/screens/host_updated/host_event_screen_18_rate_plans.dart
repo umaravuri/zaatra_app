@@ -22,11 +22,7 @@ class HostEventScreen18RatePlans extends StatefulWidget {
 }
 
 class _HostEventScreen18RatePlansState extends State<HostEventScreen18RatePlans> {
-  static const _planNames = [
-    'Wedding + 10 rooms',
-    'Birthday',
-    'Any event + No accommodation rooms',
-  ];
+  late final List<String> _planNames;
   static const _decorationOptions = [
     'Outside decorators',
     'Both inside and outside decorators',
@@ -56,7 +52,9 @@ class _HostEventScreen18RatePlansState extends State<HostEventScreen18RatePlans>
   @override
   void initState() {
     super.initState();
-    _planPrices = List.generate(_planNames.length, (_) => TextEditingController());
+    final plans = widget.eventData['standardRatePlans'] as List? ?? [];
+    _planNames = [for (final p in plans) p['eventCombo'] as String];
+    _planPrices = [for (final p in plans) TextEditingController(text:p['guestPay'].toString())];
   }
 
   @override
@@ -76,6 +74,9 @@ class _HostEventScreen18RatePlansState extends State<HostEventScreen18RatePlans>
     if (_catering.isEmpty) return showHostError(context, 'Select the catering policy');
     if (_dj.isEmpty) return showHostError(context, 'Select who can provide DJ / music');
 
+    if (_planPrices.any((c) {final v = num.tryParse(c.text.trim().replaceAll(',', '')); return v == null || !v.isFinite || v < 0;})) {
+      return showHostError(context, 'Enter a valid price for each rate plan.');
+    }
     final eventData = {
       ...widget.eventData,
       'ratePlans': [

@@ -23,14 +23,7 @@ class _HostEventScreen14BridalRoomsState extends State<HostEventScreen14BridalRo
   late HostUpdatedPropertyDraft _draft;
   late Map<String, dynamic> _eventData;
 
-  final List<String> _amenityOptions = const [
-    'AC',
-    'Attached toilet',
-    'Sofa',
-    'Chairs',
-    'Lockers  for jewellery',
-    'Bed',
-  ];
+  List<String> get _amenityOptions => (widget.eventData['eventOptions']?['functionRoomAmenities'] as List?)?.cast<String>() ?? const [];
 
   // 1. Bridal Room
   bool _hasBridalRoom = true;
@@ -52,6 +45,9 @@ class _HostEventScreen14BridalRoomsState extends State<HostEventScreen14BridalRo
   @override
   void initState() {
     super.initState();
+    for (final selected in [_bridalAmenities,_groomAmenities,_vipAmenities,_changingAmenities]) {
+      selected.retainAll(_amenityOptions);
+    }
     _draft = widget.draft;
     _eventData = Map<String, dynamic>.from(widget.eventData);
     _changingRoomCountController = TextEditingController(text: '04');
