@@ -1,280 +1,278 @@
-// Figma: 1:1447 (City Page - Hyderabad)
+// Figma: 1:1447 (Cities)
 import 'package:flutter/material.dart';
 import '../../../../core/constants/app_colors.dart';
-import '../../../../data/customer_static_data.dart';
+import '../../../widgets/custom_button.dart';
 import '../../../widgets/customer_booking_widgets.dart';
-import '../customer-event/event_search_screen.dart';
-import 'stay_ride_search_screen_41.dart';
 
+/// City page (e.g. Hyderabad): about, stays and event halls nearby, reviews,
+/// FAQs and map. Static UI with sample content from the Figma file.
 class CityDetailScreen extends StatelessWidget {
   final String city;
+  final VoidCallback? onBrowseStays;
+  final VoidCallback? onBrowseEventHalls;
+  const CityDetailScreen({
+    super.key,
+    this.city = 'The Hyderabad , Telengana',
+    this.onBrowseStays,
+    this.onBrowseEventHalls,
+  });
 
-  const CityDetailScreen({super.key, this.city = 'Hyderabad'});
+  static const _cityImage = 'assets/images/customer_dashboard_heritage_sample.png';
+  static const _stayImage = 'assets/images/customer_dashboard_stay_sample.png';
+  static const _hallImage = 'assets/images/event_unit_banquet_sample.png';
+
+  static const _faqs = [
+    [
+      '1. What time is check-in and check-out?',
+      'Check-in is usually from 2:00 PM, and check-out is usually by 12:00 PM. Early check-in or late check-out may be available upon request.'
+    ],
+    [
+      '2. Is the hotel close to Hyderabad Airport?',
+      'Yes. Novotel Hyderabad Airport is located close to Rajiv Gandhi International Airport, making it convenient for travelers.'
+    ],
+    [
+      '3. Does the hotel provide airport transfers?',
+      'Yes, airport transfer services are available. Guests can contact the hotel to confirm availability and charges.'
+    ],
+    [
+      '4. Does the hotel offer free Wi-Fi?',
+      'Yes, complimentary Wi-Fi is available for guests.'
+    ],
+    [
+      '5. Does the hotel have restaurants?',
+      'Yes, guests can enjoy a variety of dining options serving local and international cuisine.'
+    ],
+  ];
 
   @override
   Widget build(BuildContext context) {
-    final guide = CustomerStaticData.hyderabadCityGuide;
-    final stays = (guide['nearbyStays'] as List<dynamic>).cast<Map<String, dynamic>>();
-    final halls = (guide['nearbyHalls'] as List<dynamic>).cast<Map<String, dynamic>>();
-    final reviews = (guide['reviews'] as List<dynamic>).cast<Map<String, dynamic>>();
-    final faqs = (guide['faqs'] as List<dynamic>).cast<Map<String, dynamic>>();
-
     return Scaffold(
-      backgroundColor: AppColors.background,
-      appBar: CustomerAppBar(
-        title: city,
-        subtitle: guide['tagline'].toString(),
-      ),
+      backgroundColor: Colors.white,
       body: ListView(
-        padding: const EdgeInsets.all(16),
+        padding: EdgeInsets.zero,
         children: [
-          const CustomerSafeImage(
-            assetPath: 'assets/images/image 27.png',
-            width: double.infinity,
-            height: 180,
-            borderRadius: 16,
-          ),
-          const SizedBox(height: 16),
-          Text(
-            'About $city',
-            style: const TextStyle(
-              fontSize: 18,
-              fontWeight: FontWeight.w700,
-              color: AppColors.textPrimary,
+          Stack(children: [
+            const BookingImage(
+                path: _cityImage, width: double.infinity, height: 200, radius: 0),
+            Positioned(
+              top: MediaQuery.of(context).padding.top + 8,
+              left: 8,
+              right: 16,
+              child: Row(children: [
+                IconButton(
+                  tooltip: 'Back',
+                  icon: const Icon(Icons.arrow_back_ios_new_rounded,
+                      color: Colors.white, size: 18),
+                  onPressed: () => Navigator.maybePop(context),
+                ),
+                const Expanded(
+                  child: Text('Cities',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                          color: Colors.white, fontSize: 16, fontWeight: FontWeight.w600)),
+                ),
+                const SizedBox(width: 40),
+              ]),
             ),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            guide['about'].toString(),
-            style: const TextStyle(fontSize: 13.5, color: AppColors.textSecondary, height: 1.5),
-          ),
-          const SizedBox(height: 20),
-
-          // Stays Nearby
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              const Text(
-                'Stays Nearby',
-                style: TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w700,
-                  color: AppColors.textPrimary,
-                ),
-              ),
-              TextButton(
-                onPressed: () {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(builder: (_) => const StayRideSearchScreen()),
-                  );
-                },
-                child: const Text('Explore All', style: TextStyle(color: AppColors.primary)),
-              ),
-            ],
-          ),
-          ...stays.map((s) => _CityPlaceTile(
-                title: s['name'].toString(),
-                subtitle: s['area'].toString(),
-                price: s['price'].toString(),
-                rating: s['rating'].toString(),
-                image: s['image'].toString(),
-              )),
-          const SizedBox(height: 16),
-
-          // Event Halls Nearby
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              const Text(
-                'Event Halls Nearby',
-                style: TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w700,
-                  color: AppColors.textPrimary,
-                ),
-              ),
-              TextButton(
-                onPressed: () {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(builder: (_) => const EventSearchScreen()),
-                  );
-                },
-                child: const Text('Explore All', style: TextStyle(color: AppColors.primary)),
-              ),
-            ],
-          ),
-          ...halls.map((h) => _CityPlaceTile(
-                title: h['name'].toString(),
-                subtitle: '${h['area']} • ${h['capacity']}',
-                price: h['price'].toString(),
-                rating: h['rating'].toString(),
-                image: h['image'].toString(),
-              )),
-          const SizedBox(height: 18),
-
-          // Reviews
-          const Text(
-            'Traveler Reviews',
-            style: TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.w700,
-              color: AppColors.textPrimary,
-            ),
-          ),
-          const SizedBox(height: 10),
-          ...reviews.map((r) => Container(
-                margin: const EdgeInsets.only(bottom: 10),
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: AppColors.border),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          ]),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const SizedBox(height: 10),
+                LayoutBuilder(builder: (context, c) {
+                  final w = (c.maxWidth - 16) / 3;
+                  return Row(children: [
+                    const BookingImage(path: _cityImage, width: 0, height: 70, radius: 6)
+                        .wrap(w),
+                    const SizedBox(width: 8),
+                    const BookingImage(path: _stayImage, width: 0, height: 70, radius: 6)
+                        .wrap(w),
+                    const SizedBox(width: 8),
+                    Stack(children: [
+                      const BookingImage(path: _cityImage, width: 0, height: 70, radius: 6)
+                          .wrap(w),
+                      Positioned.fill(
+                        child: Container(
+                          decoration: BoxDecoration(
+                              color: Colors.black54, borderRadius: BorderRadius.circular(6)),
+                          alignment: Alignment.center,
+                          child: const Text('View More 20 +',
+                              style: TextStyle(color: Colors.white, fontSize: 11)),
+                        ),
+                      ),
+                    ]),
+                  ]);
+                }),
+                const SizedBox(height: 14),
+                Row(children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
-                          r['author'].toString(),
-                          style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
-                        ),
-                        Row(
-                          children: [
-                            const Icon(Icons.star_rounded, size: 16, color: AppColors.accent),
-                            const SizedBox(width: 4),
-                            Text('${r['rating']}',
-                                style: const TextStyle(fontWeight: FontWeight.w600)),
-                          ],
-                        ),
+                        Text(city,
+                            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
+                        const SizedBox(height: 6),
+                        const Row(children: [
+                          Text('4.8 ',
+                              style: TextStyle(fontSize: 12, color: Color(0xFFE8590C))),
+                          Icon(Icons.star_rounded, size: 14, color: Color(0xFFE8590C)),
+                          Text('  ( 1000 + Customers view)', style: TextStyle(fontSize: 12)),
+                        ]),
                       ],
                     ),
-                    const SizedBox(height: 6),
-                    Text(
-                      r['comment'].toString(),
-                      style: const TextStyle(fontSize: 13, color: AppColors.textSecondary),
-                    ),
-                  ],
+                  ),
+                  const Text('2.5 KM', style: TextStyle(fontSize: 12, color: Color(0xFFE03131))),
+                ]),
+                const SizedBox(height: 14),
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: const Color(0xFFE2DEEF)),
+                  ),
+                  child: const Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('About',
+                          style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+                      SizedBox(height: 6),
+                      Text(
+                          'Experience the perfect blend of heritage, technology, and vibrant city life. Discover the charm of Hyderabad, from the iconic Charminar and historic palaces to world-class IT hubs, delicious cuisine, and lively streets. A city where timeless traditions meet a modern lifestyle. Explore Hyderabad →',
+                          style: TextStyle(
+                              fontSize: 10, height: 1.5, color: AppColors.textSecondary)),
+                    ],
+                  ),
                 ),
-              )),
-          const SizedBox(height: 14),
-
-          // FAQs
-          const Text(
-            'Frequently Asked Questions',
-            style: TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.w700,
-              color: AppColors.textPrimary,
-            ),
-          ),
-          const SizedBox(height: 8),
-          ...faqs.map((faq) => Container(
-                margin: const EdgeInsets.only(bottom: 8),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: AppColors.border),
+                const SizedBox(height: 18),
+                const Text('Stay Near by',
+                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
+                const SizedBox(height: 10),
+                for (var i = 0; i < 5; i++) const _NearbyTile(image: _stayImage),
+                CustomButton(text: 'Browser & Book on zaatra', onPressed: onBrowseStays),
+                const SizedBox(height: 18),
+                const Text('Event Halls Nearby',
+                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
+                const SizedBox(height: 10),
+                for (var i = 0; i < 5; i++) const _NearbyTile(image: _hallImage),
+                CustomButton(text: 'Browser & Book on zaatra', onPressed: onBrowseEventHalls),
+                const SizedBox(height: 18),
+                const Text('Reviews',
+                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
+                const SizedBox(height: 10),
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFEEEDF2),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: const Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(children: [
+                        CircleAvatar(radius: 13, backgroundColor: Color(0xFFBDB6D8)),
+                        SizedBox(width: 10),
+                        Expanded(
+                            child: Text('Madhu K . Warangal in Hyderabad',
+                                style: TextStyle(fontSize: 11, fontWeight: FontWeight.w500))),
+                        Icon(Icons.star_rounded, size: 14, color: Color(0xFFE8590C)),
+                        Text(' 4.3',
+                            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+                      ]),
+                      SizedBox(height: 10),
+                      Text(
+                          'This room is very comfortable and clean , perfect for a good night , check in and check out was smooth',
+                          style: TextStyle(fontSize: 10, color: AppColors.textSecondary)),
+                    ],
+                  ),
                 ),
-                child: ExpansionTile(
-                  title: Text(
-                    faq['q'].toString(),
-                    style: const TextStyle(
-                      fontSize: 13.5,
-                      fontWeight: FontWeight.w600,
-                      color: AppColors.textPrimary,
+                const SizedBox(height: 14),
+                CustomButton(text: 'Post Your reviews', onPressed: () {}),
+                const SizedBox(height: 18),
+                const Text("FAQ'S",
+                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
+                const SizedBox(height: 10),
+                for (final f in _faqs)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 14),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(f[0],
+                            style:
+                                const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+                        const SizedBox(height: 6),
+                        Text(f[1],
+                            style: const TextStyle(
+                                fontSize: 12, height: 1.5, color: AppColors.textSecondary)),
+                      ],
                     ),
                   ),
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
-                      child: Text(
-                        faq['a'].toString(),
-                        style: const TextStyle(fontSize: 13, color: AppColors.textSecondary),
-                      ),
-                    ),
-                  ],
+                const SizedBox(height: 6),
+                const Text('Locations',
+                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
+                const SizedBox(height: 10),
+                Container(
+                  height: 220,
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFE9EEF5),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  alignment: Alignment.center,
+                  child: const Icon(Icons.location_on, color: Color(0xFFE03131), size: 32),
                 ),
-              )),
+                const SizedBox(height: 24),
+              ],
+            ),
+          ),
         ],
       ),
     );
   }
 }
 
-class _CityPlaceTile extends StatelessWidget {
-  final String title;
-  final String subtitle;
-  final String price;
-  final String rating;
-  final String image;
+extension on BookingImage {
+  /// Gives the image a concrete width inside a Row.
+  Widget wrap(double width) => SizedBox(
+        width: width,
+        child: BookingImage(path: path, width: width, height: height, radius: radius),
+      );
+}
 
-  const _CityPlaceTile({
-    required this.title,
-    required this.subtitle,
-    required this.price,
-    required this.rating,
-    required this.image,
-  });
+class _NearbyTile extends StatelessWidget {
+  final String image;
+  const _NearbyTile({required this.image});
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 10),
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppColors.border),
-      ),
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 14),
       child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          CustomerSafeImage(assetPath: image, width: 68, height: 68, borderRadius: 10),
-          const SizedBox(width: 12),
-          Expanded(
+          BookingImage(path: image, width: 78, height: 66, radius: 4),
+          const SizedBox(width: 14),
+          const Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  title,
-                  style: const TextStyle(
-                    fontSize: 14.5,
-                    fontWeight: FontWeight.w700,
-                    color: AppColors.textPrimary,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  subtitle,
-                  style: const TextStyle(fontSize: 12.5, color: AppColors.textSecondary),
-                ),
-                const SizedBox(height: 6),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                Text('Novatel Hotel',
+                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+                SizedBox(height: 6),
+                Text('₹ 4,500 / 1 night.', style: TextStyle(fontSize: 11)),
+                SizedBox(height: 4),
+                Text.rich(TextSpan(
+                  style: TextStyle(fontSize: 11),
                   children: [
-                    Text(
-                      price,
-                      style: const TextStyle(
-                        fontSize: 13.5,
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.primary,
-                      ),
-                    ),
-                    Row(
-                      children: [
-                        const Icon(Icons.star_rounded, size: 15, color: AppColors.accent),
-                        const SizedBox(width: 2),
-                        Text(rating, style: const TextStyle(fontSize: 12.5)),
-                      ],
-                    ),
+                    TextSpan(text: '4.5', style: TextStyle(color: Color(0xFFE8590C))),
+                    TextSpan(text: ' Rating (1000+ viewed)'),
                   ],
-                ),
+                )),
               ],
             ),
           ),
+          const Text('2.5 KM', style: TextStyle(fontSize: 11, color: Color(0xFFE03131))),
         ],
       ),
     );

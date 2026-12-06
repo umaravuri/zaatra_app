@@ -1,68 +1,43 @@
-// Figma: 1:5204 (Event Booking Confirmed)
+// Figma: 1:5204 (Booking Confirmed - event hall)
 import 'package:flutter/material.dart';
+import '../../../../core/constants/app_colors.dart';
+import '../../../../data/customer_event_static_data.dart';
+import '../../../../data/customer_static_data.dart';
 import '../../../widgets/customer_booking_widgets.dart';
 import 'event_booking_details_screen.dart';
 
+/// "Booking Confirmed" for an event hall. Static UI (sample booking id).
 class EventBookingConfirmedScreen extends StatelessWidget {
-  final Map<String, dynamic> venue;
-  final String hallName;
-  final String eventType;
-  final String eventDate;
-  final String selectedSlot;
-  final int guestCount;
-  final int advancePaid;
-  final int balanceDue;
-  final int grandTotal;
-
-  const EventBookingConfirmedScreen({
-    super.key,
-    required this.venue,
-    required this.hallName,
-    required this.eventType,
-    required this.eventDate,
-    required this.selectedSlot,
-    required this.guestCount,
-    required this.advancePaid,
-    required this.balanceDue,
-    required this.grandTotal,
-  });
+  final EventBookingDraft draft;
+  const EventBookingConfirmedScreen({super.key, this.draft = const EventBookingDraft()});
 
   @override
   Widget build(BuildContext context) {
-    return BookingConfirmationLayout(
-      title: 'Event Venue Confirmed!',
-      subtitle: 'Your $eventType slot at ${venue['name']} is reserved.',
-      bookingId: 'ZTEV904512',
-      advancePaid: '₹ $advancePaid',
-      balanceDue: '₹ $balanceDue',
-      details: [
-        BookingSummaryRowData(label: 'Venue', value: venue['name'].toString()),
-        BookingSummaryRowData(label: 'Hall Selected', value: hallName),
-        BookingSummaryRowData(label: 'Event Date', value: eventDate),
-        BookingSummaryRowData(label: 'Time Slot', value: selectedSlot),
-        BookingSummaryRowData(label: 'Expected Guests', value: '$guestCount Guests'),
+    final advance = draft.total / 2;
+    return ConfirmationScaffold(
+      bookingId: 'ZT12456',
+      rows: [
+        BookingInfoRow(
+            icon: Icons.apartment_rounded,
+            text: '${draft.hallName.replaceFirst('Halls', 'hall')} , ${draft.city} main hall -1.'),
+        BookingInfoRow(icon: Icons.event_available_outlined, text: draft.date),
+        BookingInfoRow(icon: Icons.schedule_rounded, text: 'Time : ${draft.time}'),
+        BookingInfoRow(
+            icon: Icons.people_outline_rounded, text: '${draft.guests} Guest'),
+        BookingInfoRow(
+            icon: Icons.paid_outlined,
+            text: 'Paid (50 % , advanced ${formatRupees(advance)})'),
+        BookingInfoRow(
+          icon: Icons.remove_circle_outline,
+          textColor: AppColors.textPrimary,
+          text: 'Balance due at venue ${draft.date.split(' ,').first} : ${formatRupees(advance)}',
+        ),
       ],
-      primaryButtonLabel: 'View My Booking',
-      onPrimaryAction: () {
-        Navigator.push(
-          context,
-          MaterialPageRoute(
-            builder: (_) => EventBookingDetailsScreen(
-              venue: venue,
-              hallName: hallName,
-              eventType: eventType,
-              eventDate: eventDate,
-              selectedSlot: selectedSlot,
-              guestCount: guestCount,
-              advancePaid: advancePaid,
-              balanceDue: balanceDue,
-              grandTotal: grandTotal,
-            ),
-          ),
-        );
-      },
-      secondaryButtonLabel: 'Back to Home',
-      onSecondaryAction: () => Navigator.popUntil(context, (route) => route.isFirst),
+      onPrimary: () => Navigator.push(
+        context,
+        MaterialPageRoute(builder: (_) => const EventBookingDetailsScreen()),
+      ),
+      onSecondary: () => Navigator.of(context).popUntil((r) => r.isFirst),
     );
   }
 }

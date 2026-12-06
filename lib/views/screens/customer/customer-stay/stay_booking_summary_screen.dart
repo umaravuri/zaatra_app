@@ -1,336 +1,275 @@
+// Figma: 1:2780 (Booking Summary - stay)
 import 'package:flutter/material.dart';
 import '../../../../core/constants/app_colors.dart';
-import '../../../../models/stay_models.dart';
-import '../../../../services/stay_api_service.dart';
+import '../../../../data/customer_static_data.dart';
+import '../../../../models/stay/promotion.dart';
+import '../../../../models/stay/stay_booking_session.dart';
+import '../../../../models/stay/stay_quote.dart';
+import '../../../../services/customer_stay_service.dart';
+import '../../../widgets/custom_button.dart';
 import '../../../widgets/customer_booking_widgets.dart';
 import 'stay_booking_confirmed_screen.dart';
 
+/// "Booking Summary": property, dates, coupon, totals. Totals come from
+/// `POST /bookings/calculate-stay`; Continue calls `POST /bookings/stay`
+/// with `paymentMethod: PAY_AT_PROPERTY`.
 class StayBookingSummaryScreen extends StatefulWidget {
-  final String propertyId;
-  final String propertyTitle;
-  final String propertyAddress;
-  final String checkInIso;
-  final String checkOutIso;
-  final int roomsCount;
-  final int adultsCount;
-  final int childrenCount;
-  final bool hasPets;
-  final List<Map<String, dynamic>> selectedUnits;
-  final String roomTitle;
-  final String ratePlan;
-  final String fullName;
-  final String lastName;
-  final String email;
-  final String phone;
-  final String pincode;
-  final String city;
-  final String country;
-  final String purpose;
-  final bool saveForFutureBooking;
-  final String checkInTime;
-
-  const StayBookingSummaryScreen({
-    super.key,
-    required this.propertyId,
-    required this.propertyTitle,
-    this.propertyAddress = '',
-    required this.checkInIso,
-    required this.checkOutIso,
-    required this.roomsCount,
-    required this.adultsCount,
-    required this.childrenCount,
-    required this.hasPets,
-    required this.selectedUnits,
-    required this.roomTitle,
-    required this.ratePlan,
-    required this.fullName,
-    required this.lastName,
-    required this.email,
-    required this.phone,
-    required this.pincode,
-    required this.city,
-    required this.country,
-    required this.purpose,
-    required this.saveForFutureBooking,
-    required this.checkInTime,
-  });
+  final StayBookingSession session;
+  const StayBookingSummaryScreen({super.key, required this.session});
 
   @override
   State<StayBookingSummaryScreen> createState() => _StayBookingSummaryScreenState();
 }
 
 class _StayBookingSummaryScreenState extends State<StayBookingSummaryScreen> {
-  final _couponCtrl = TextEditingController();
-  StayCalculationResult? _calc;
-  bool _isCalculating = true;
-  bool _isSubmitting = false;
-  String? _calcError;
-  String _appliedCoupon = '';
-  String _paymentMethod = 'UPI';
+  static const _months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+  final _coupon = TextEditingController();
+  late StayBookingSession _session;
+  bool _agreed = true;
+  bool _expanded = false;
+  bool _working = false;
+  String? _couponMessage;
+  String? _error;
 
   @override
   void initState() {
     super.initState();
-    _calculateQuote();
-  }
-
-  Future<void> _calculateQuote({String couponCode = ''}) async {
-    setState(() {
-      _isCalculating = true;
-      _calcError = null;
-    });
-    try {
-      final res = await StayApiService.calculateStay(
-        propertyId: widget.propertyId,
-        checkIn: widget.checkInIso,
-        checkOut: widget.checkOutIso,
-        selectedUnits: widget.selectedUnits,
-        couponCode: couponCode,
-      );
-      if (!mounted) return;
-      setState(() {
-        _calc = res;
-        _appliedCoupon = couponCode;
-        _isCalculating = false;
-      });
-      if (couponCode.isNotEmpty && res.couponMessage != null && res.couponMessage!.isNotEmpty) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(res.couponMessage!)),
-        );
-      }
-    } catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _calcError = e.toString();
-        _isCalculating = false;
-      });
-    }
-  }
-
-  Future<void> _confirmAndPay() async {
-    if (_isSubmitting) return;
-    setState(() => _isSubmitting = true);
-    try {
-      final result = await StayApiService.createStayBooking(
-        propertyId: widget.propertyId,
-        checkIn: widget.checkInIso,
-        checkOut: widget.checkOutIso,
-        adults: widget.adultsCount,
-        children: widget.childrenCount,
-        rooms: widget.roomsCount,
-        travellingWithPets: widget.hasPets,
-        selectedUnits: widget.selectedUnits,
-        fullName: widget.fullName,
-        lastName: widget.lastName,
-        email: widget.email,
-        phone: widget.phone,
-        pincode: widget.pincode,
-        city: widget.city,
-        country: widget.country,
-        purpose: widget.purpose,
-        saveForFutureBooking: widget.saveForFutureBooking,
-        paymentMethod: _paymentMethod,
-        checkInTime: widget.checkInTime,
-        couponCode: _appliedCoupon,
-      );
-      if (!mounted) return;
-      Navigator.pushReplacement(
-        context,
-        MaterialPageRoute(
-          builder: (_) => StayBookingConfirmedScreen(
-            propertyTitle: widget.propertyTitle,
-            roomTitle: widget.roomTitle,
-            guestName: '${widget.fullName} ${widget.lastName}'.trim(),
-            bookingResult: result,
-          ),
-        ),
-      );
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Booking failed: $e')),
-        );
-      }
-    } finally {
-      if (mounted) setState(() => _isSubmitting = false);
-    }
+    _session = widget.session;
+    _coupon.text = _session.couponCode;
+    if (_session.quote == null) _requote();
   }
 
   @override
   void dispose() {
-    _couponCtrl.dispose();
+    _coupon.dispose();
     super.dispose();
   }
 
+  StayQuote? get _quote => _session.quote;
+
+  Future<void> _requote({String? coupon}) async {
+    final next = _session.copyWith(couponCode: coupon ?? _session.couponCode);
+    setState(() {
+      _working = true;
+      _error = null;
+    });
+    final res = await CustomerStayService.calculateStay(next);
+    if (!mounted) return;
+    setState(() {
+      _working = false;
+      if (res.ok) {
+        _session = next.copyWith(quote: res.data);
+        if (coupon != null) {
+          // An invalid coupon is a 200 with discountAmount 0 and a message.
+          _couponMessage = res.data!.couponMessage;
+        }
+      } else {
+        _error = res.message;
+      }
+    });
+  }
+
+  Future<void> _showCoupons() async {
+    final res = await CustomerStayService.getStayCoupons();
+    if (!mounted) return;
+    if (!res.ok) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(res.message ?? 'Could not load coupons')));
+      return;
+    }
+    final picked = await showModalBottomSheet<Promotion>(
+      context: context,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+      builder: (ctx) => SafeArea(
+        child: res.data!.isEmpty
+            ? const Padding(
+                padding: EdgeInsets.all(32),
+                child: Text('No coupons are available right now.', textAlign: TextAlign.center),
+              )
+            : ListView(
+                shrinkWrap: true,
+                padding: const EdgeInsets.all(16),
+                children: [
+                  for (final p in res.data!)
+                    ListTile(
+                      title: Text(p.code, style: const TextStyle(fontWeight: FontWeight.bold)),
+                      subtitle: Text(p.title ?? p.description ?? ''),
+                      onTap: () => Navigator.pop(ctx, p),
+                    ),
+                ],
+              ),
+      ),
+    );
+    if (picked != null) {
+      _coupon.text = picked.code;
+      _requote(coupon: picked.code);
+    }
+  }
+
+  Future<void> _book() async {
+    setState(() {
+      _working = true;
+      _error = null;
+    });
+    final res = await CustomerStayService.createStayBooking(_session);
+    if (!mounted) return;
+    setState(() => _working = false);
+    if (!res.ok) {
+      setState(() => _error = res.message);
+      return;
+    }
+    Navigator.pushReplacement(
+      context,
+      MaterialPageRoute(builder: (_) => StayBookingConfirmedScreen(session: _session, result: res.data!)),
+    );
+  }
+
+  String _fmtDate(DateTime? d, String? time) =>
+      d == null ? '' : '${d.day} ${_months[d.month - 1]} {time != null ? ', $time' : ''}';
+
   @override
   Widget build(BuildContext context) {
+    final s = _session;
+    final q = _quote;
+    final nights = q?.nights ?? s.query.nights;
     return Scaffold(
-      backgroundColor: AppColors.background,
-      appBar: CustomerAppBar(title: 'Booking Summary', subtitle: widget.propertyTitle),
-      body: _isCalculating
-          ? const Center(child: CircularProgressIndicator())
-          : _calcError != null || _calc == null
-              ? Center(
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      const Text('Failed to calculate stay quote'),
-                      const SizedBox(height: 8),
-                      ElevatedButton(
-                        onPressed: () => _calculateQuote(couponCode: _appliedCoupon),
-                        child: const Text('Retry'),
-                      ),
-                    ],
-                  ),
-                )
-              : Column(
-                  children: [
-                    Expanded(
-                      child: ListView(
-                        padding: const EdgeInsets.all(16),
-                        children: [
-                          _buildCard(
-                            title: widget.propertyTitle,
-                            children: [
-                              Text('${widget.roomTitle} • ${widget.ratePlan}',
-                                  style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600)),
-                              const SizedBox(height: 4),
-                              Text('${widget.checkInIso} → ${widget.checkOutIso} (${_calc!.nights} Nights)',
-                                  style: const TextStyle(fontSize: 12.5, color: AppColors.textSecondary)),
-                              const SizedBox(height: 4),
-                              Text('Guest: ${widget.fullName} ${widget.lastName} (${widget.phone})',
-                                  style: const TextStyle(fontSize: 12.5, color: AppColors.textSecondary)),
-                            ],
-                          ),
-                          const SizedBox(height: 16),
-                          _buildCard(
-                            title: 'Promo Code',
-                            children: [
-                              Row(
-                                children: [
-                                  Expanded(
-                                    child: TextField(
-                                      controller: _couponCtrl,
-                                      decoration: InputDecoration(
-                                        hintText: 'Enter coupon code',
-                                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
-                                        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                                      ),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 8),
-                                  ElevatedButton(
-                                    onPressed: () => _calculateQuote(couponCode: _couponCtrl.text.trim()),
-                                    style: ElevatedButton.styleFrom(backgroundColor: AppColors.primary, foregroundColor: Colors.white),
-                                    child: const Text('Apply'),
-                                  ),
-                                ],
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 16),
-                          _buildCard(
-                            title: 'Price Breakdown',
-                            children: [
-                              _priceRow('Room Price (${_calc!.nights} nights, ${_calc!.rooms} room(s))', _calc!.roomPriceTotal),
-                              _priceRow('Taxes & Charges (${_calc!.taxPercent.toStringAsFixed(0)}%)', _calc!.taxesAndCharges),
-                              if (_calc!.discountAmount > 0)
-                                _priceRow('Coupon Discount', -_calc!.discountAmount, isDiscount: true),
-                              const Divider(height: 20),
-                              _priceRow('Total Amount', _calc!.totalAmount, isBold: true),
-                              const SizedBox(height: 8),
-                              _priceRow('Advance Payable Now (${_calc!.advancePercentage.toStringAsFixed(0)}%)', _calc!.advanceAmount, isBold: true),
-                              _priceRow('Remaining at Property', _calc!.remainingAmount),
-                            ],
-                          ),
-                          const SizedBox(height: 16),
-                          _buildCard(
-                            title: 'Payment Method',
-                            children: [
-                              Wrap(
-                                spacing: 8,
-                                children: ['UPI', 'CARD', 'NETBANKING', 'PAY_AT_PROPERTY'].map((m) {
-                                  final selected = _paymentMethod == m;
-                                  return ChoiceChip(
-                                    label: Text(m.replaceAll('_', ' ')),
-                                    selected: selected,
-                                    selectedColor: AppColors.primaryBackground,
-                                    onSelected: (_) => setState(() => _paymentMethod = m),
-                                  );
-                                }).toList(),
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
+      backgroundColor: Colors.white,
+      appBar: bookingAppBar(context, 'Booking Summary'),
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+        children: [
+          BookingSummaryCard(
+            children: [
+              Row(
+                children: [
+                  if (s.propertyImage != null) ...[
+                    BookingImage(path: s.propertyImage!, width: 96, height: 66),
+                    const SizedBox(width: 14),
+                  ],
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(s.propertyTitle, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
+                        const SizedBox(height: 6),
+                        Row(children: [
+                          if (s.propertyCity != null)
+                            Text(s.propertyCity!,
+                                style: const TextStyle(fontSize: 12, color: AppColors.textSecondary)),
+                          if (s.rating != null) ...[
+                            const SizedBox(width: 8),
+                            const Icon(Icons.star_rounded, size: 14, color: Colors.grey),
+                            Text(' {s.reviewsCount != null ? '(${s.reviewsCount} reviews)' : ''}',
+                                style: const TextStyle(fontSize: 12)),
+                          ],
+                        ]),
+                      ],
                     ),
-                    Container(
-                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
-                      decoration: const BoxDecoration(
-                        color: Colors.white,
-                        border: Border(top: BorderSide(color: AppColors.border)),
-                      ),
-                      child: SizedBox(
-                        width: double.infinity,
-                        child: ElevatedButton(
-                          onPressed: _isSubmitting ? null : _confirmAndPay,
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: AppColors.primary,
-                            foregroundColor: Colors.white,
-                            padding: const EdgeInsets.symmetric(vertical: 14),
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                          ),
-                          child: _isSubmitting
-                              ? const SizedBox(
-                                  height: 20,
-                                  width: 20,
-                                  child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
-                                )
-                              : Text(
-                                  'Confirm & Pay ₹${_calc!.advanceAmount.toStringAsFixed(0)}',
-                                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
-                                ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 14),
+              Text('Check in : ${_fmtDate(s.query.checkIn, s.checkInTime)}', style: const TextStyle(fontSize: 12)),
+              const SizedBox(height: 4),
+              Text('Check out : ${_fmtDate(s.query.checkOut, s.checkOutTime)}', style: const TextStyle(fontSize: 12)),
+              const SizedBox(height: 12),
+              InkWell(
+                onTap: () => setState(() => _expanded = !_expanded),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                  decoration: BoxDecoration(color: kBookingChipBg, borderRadius: BorderRadius.circular(8)),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          '${nights ?? '-'} ${nights == 1 ? 'Night' : 'Nights'} , ${s.totalRooms} ${s.totalRooms == 1 ? 'Room' : 'Rooms'} , ${s.query.adults} ${s.query.adults == 1 ? 'Adult' : 'Adults'}',
+                          style: const TextStyle(fontSize: 12),
                         ),
                       ),
-                    ),
-                  ],
+                      Icon(_expanded ? Icons.keyboard_arrow_up : Icons.keyboard_arrow_down, size: 22),
+                    ],
+                  ),
                 ),
-    );
-  }
-
-  Widget _buildCard({required String title, required List<Widget> children}) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.border),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(title, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: AppColors.textPrimary)),
-          const SizedBox(height: 10),
-          ...children,
-        ],
-      ),
-    );
-  }
-
-  Widget _priceRow(String label, double amount, {bool isBold = false, bool isDiscount = false}) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Text(label, style: TextStyle(fontSize: 13.5, fontWeight: isBold ? FontWeight.bold : FontWeight.normal)),
-          Text(
-            '${isDiscount ? '-' : ''}₹${amount.abs().toStringAsFixed(0)}',
-            style: TextStyle(
-              fontSize: 13.5,
-              fontWeight: isBold ? FontWeight.bold : FontWeight.w600,
-              color: isDiscount ? Colors.green : (isBold ? AppColors.primary : AppColors.textPrimary),
+              ),
+              if (_expanded)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8, left: 4),
+                  child: Text(
+                    [
+                      '${s.query.children} ${s.query.children == 1 ? 'Child' : 'Children'}',
+                      for (final u in q?.selectedUnits ?? s.selectedUnits)
+                        '${u.roomsBooked}x ${u.unitName ?? 'Room'}',
+                    ].join('  •  '),
+                    style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                  ),
+                ),
+              if (q?.roomPriceTotal != null) ...[
+                const SizedBox(height: 12),
+                Text(
+                  'Rs {q.taxesAndCharges != null ? ' : +₹${q.taxesAndCharges!.round()} taxes and charges' : ''}',
+                  style: const TextStyle(fontSize: 12, color: AppColors.primary),
+                ),
+              ],
+              const SizedBox(height: 14),
+              CouponRow(
+                controller: _coupon,
+                appliedMessage: _couponMessage,
+                onSeeAll: _showCoupons,
+                onApply: _working || _coupon.text.trim().isEmpty
+                    ? () {
+                        if (_coupon.text.trim().isEmpty) {
+                          setState(() => _couponMessage = null);
+                        }
+                      }
+                    : () => _requote(coupon: _coupon.text.trim()),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          BookingSummaryCard(
+            children: [
+              if (q?.discountAmount != null && q!.discountAmount! > 0)
+                BookingPriceLine(label: 'Discount', value: '- ${formatRupees(q.discountAmount!)}'),
+              if (q?.totalAmount != null) BookingPriceLine(label: 'Ground Total', value: formatRupees(q!.totalAmount!)),
+              if (q?.advanceAmount != null)
+                BookingPriceLine(
+                  label: 'Pay Now${q!.advancePercentage != null ? ' (${q.advancePercentage!.round()}%)' : ''}',
+                  value: formatRupees(q.advanceAmount!),
+                ),
+              if (q?.remainingAmount != null)
+                BookingPriceLine(label: 'Pay at venue', value: formatRupees(q!.remainingAmount!)),
+              if (q == null && _working)
+                const Padding(
+                  padding: EdgeInsets.all(8),
+                  child: Center(child: CircularProgressIndicator(color: AppColors.primary)),
+                ),
+            ],
+          ),
+          if (_error != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 12),
+              child: Text(_error!, style: const TextStyle(color: Colors.redAccent, fontSize: 12)),
             ),
+          const SizedBox(height: 14),
+          Row(
+            children: [
+              Checkbox(
+                value: _agreed,
+                activeColor: AppColors.textPrimary,
+                onChanged: (v) => setState(() => _agreed = v ?? false),
+              ),
+              const Expanded(
+                child: Text(
+                  'Agree to booking terms & cancellation policy',
+                  style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 60),
+          CustomButton(
+            text: _working ? 'Please wait...' : 'Continue',
+            onPressed: (!_agreed || _working || q == null) ? null : _book,
           ),
         ],
       ),

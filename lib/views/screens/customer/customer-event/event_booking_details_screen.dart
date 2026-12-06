@@ -1,190 +1,391 @@
-// Figma: 1:3310 (Event Booking Details)
+// Figma: 1:3310 (View details of my booking - event halls)
 import 'package:flutter/material.dart';
 import '../../../../core/constants/app_colors.dart';
+import '../../../../data/customer_event_static_data.dart';
+import '../../../widgets/custom_button.dart';
 import '../../../widgets/customer_booking_widgets.dart';
+import '../customer-common/help_support_screen_48.dart';
 
+/// "View details of my booking" for an event hall. Static UI with sample
+/// content from the Figma file; actions show placeholders.
 class EventBookingDetailsScreen extends StatelessWidget {
-  final Map<String, dynamic> venue;
-  final String hallName;
-  final String eventType;
-  final String eventDate;
-  final String selectedSlot;
-  final int guestCount;
-  final int advancePaid;
-  final int balanceDue;
-  final int grandTotal;
+  const EventBookingDetailsScreen({super.key});
 
-  const EventBookingDetailsScreen({
-    super.key,
-    required this.venue,
-    required this.hallName,
-    required this.eventType,
-    required this.eventDate,
-    required this.selectedSlot,
-    required this.guestCount,
-    required this.advancePaid,
-    required this.balanceDue,
-    required this.grandTotal,
-  });
+  static const _amenities = [
+    [Icons.wifi, 'Wi-Fi'],
+    [Icons.tv, 'Tv'],
+    [Icons.kitchen_outlined, 'Kitchen'],
+    [Icons.local_parking, 'Parking'],
+    [Icons.pool, 'Pool'],
+    [Icons.local_laundry_service_outlined, 'Washing'],
+    [Icons.local_fire_department_outlined, 'hot water'],
+    [Icons.free_breakfast_outlined, 'Break fast'],
+    [Icons.restaurant_outlined, 'Lunch'],
+  ];
 
   @override
   Widget build(BuildContext context) {
-    final amenities = (venue['amenities'] as List<dynamic>? ?? const ['Central AC', 'Valet Parking'])
-        .cast<String>();
-
+    final width = MediaQuery.of(context).size.width;
     return Scaffold(
-      backgroundColor: AppColors.background,
-      appBar: const CustomerAppBar(
-        title: 'Event Booking Voucher',
-        subtitle: 'ID: ZTEV904512 • Confirmed',
-      ),
+      backgroundColor: Colors.white,
       body: ListView(
-        padding: const EdgeInsets.all(16),
+        padding: EdgeInsets.zero,
         children: [
-          CustomerSafeImage(
-            assetPath: venue['image'].toString(),
-            width: double.infinity,
-            height: 185,
-            borderRadius: 16,
-          ),
-          const SizedBox(height: 16),
-          BookingSummaryCard(
-            title: venue['name'].toString(),
-            subtitle: venue['location'].toString(),
-            badgeText: 'Confirmed • $eventType',
-            rows: [
-              BookingSummaryRowData(label: 'Hall', value: hallName),
-              BookingSummaryRowData(label: 'Date', value: eventDate),
-              BookingSummaryRowData(label: 'Slot', value: selectedSlot),
-              BookingSummaryRowData(label: 'Guests', value: '$guestCount Guests'),
-            ],
-          ),
-          const SizedBox(height: 14),
-          BookingSummaryCard(
-            title: 'Payment Summary',
-            subtitle: '50% advance paid online',
-            rows: [
-              BookingSummaryRowData(label: 'Total Package', value: '₹ $grandTotal'),
-              BookingSummaryRowData(
-                label: 'Advance Paid',
-                value: '₹ $advancePaid',
-                valueColor: AppColors.success,
+          Stack(children: [
+            const BookingImage(
+                path: kEventHallImage, width: double.infinity, height: 250, radius: 0),
+            Positioned(
+              top: MediaQuery.of(context).padding.top + 8,
+              left: 12,
+              child: InkWell(
+                onTap: () => Navigator.maybePop(context),
+                child: Container(
+                  width: 34,
+                  height: 34,
+                  decoration:
+                      const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
+                  child: const Icon(Icons.arrow_back_ios_new_rounded, size: 16),
+                ),
               ),
-              BookingSummaryRowData(
-                label: 'Balance Payable at Venue',
-                value: '₹ $balanceDue',
-                valueColor: AppColors.accent,
-                isHighlight: true,
-              ),
-            ],
-          ),
-          const SizedBox(height: 14),
-          Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: AppColors.border),
             ),
+          ]),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
-                  'Included Amenities',
-                  style: TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w700,
-                    color: AppColors.textPrimary,
-                  ),
+                const SizedBox(height: 12),
+                _gallery(),
+                const SizedBox(height: 16),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('Event Hall',
+                              style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
+                          SizedBox(height: 4),
+                          Row(children: [
+                            Icon(Icons.location_on, size: 13),
+                            Text(' 01 , KRCR Colony Rd, Hyderabad',
+                                style: TextStyle(fontSize: 11, color: AppColors.textSecondary)),
+                          ]),
+                        ],
+                      ),
+                    ),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                      decoration: BoxDecoration(
+                          color: const Color(0xFFFFEFD9),
+                          borderRadius: BorderRadius.circular(8)),
+                      child: const Row(children: [
+                        Icon(Icons.star_rounded, size: 14, color: Color(0xFFF08C00)),
+                        Text(' 4.9', style: TextStyle(fontSize: 12)),
+                      ]),
+                    ),
+                  ],
                 ),
+                const SizedBox(height: 10),
+                Table(
+                  columnWidths: const {
+                    0: FixedColumnWidth(48),
+                    1: FlexColumnWidth(),
+                    2: FixedColumnWidth(54),
+                    3: FlexColumnWidth(),
+                  },
+                  children: const [
+                    TableRow(children: [
+                      _Cell('Event', muted: true),
+                      _Cell(':  Marriage'),
+                      _Cell('Time', muted: true),
+                      _Cell(':  6:00 - 20:00'),
+                    ]),
+                    TableRow(children: [
+                      _Cell('Date', muted: true),
+                      _Cell(':  29 Aug 2026'),
+                      _Cell('Guests', muted: true),
+                      _Cell(':  200 members'),
+                    ]),
+                    TableRow(children: [
+                      _Cell('Hall', muted: true),
+                      _Cell(':  Main Hall 2'),
+                      _Cell(''),
+                      _Cell(''),
+                    ]),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                const Text.rich(TextSpan(children: [
+                  TextSpan(
+                      text: '₹ 3000',
+                      style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
+                  TextSpan(
+                      text: ' / night',
+                      style: TextStyle(fontSize: 13, color: AppColors.textMuted)),
+                ])),
+                const SizedBox(height: 16),
+                const Text('Popular Amenities',
+                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
                 const SizedBox(height: 10),
                 Wrap(
                   spacing: 8,
                   runSpacing: 8,
-                  children: amenities
-                      .map((a) => Chip(
-                            label: Text(a, style: const TextStyle(fontSize: 12)),
-                            backgroundColor: AppColors.primaryBackground,
-                            side: BorderSide.none,
-                          ))
-                      .toList(),
-                ),
-                const SizedBox(height: 14),
-                const Divider(height: 1, color: AppColors.border),
-                const SizedBox(height: 14),
-                const Row(
                   children: [
-                    CircleAvatar(
-                      backgroundColor: AppColors.primaryBackground,
-                      child: Icon(Icons.person_rounded, color: AppColors.primary),
-                    ),
-                    SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Venue Manager: Rajeshwari Rao',
-                            style: TextStyle(
-                              fontSize: 14,
-                              fontWeight: FontWeight.w700,
-                              color: AppColors.textPrimary,
-                            ),
+                    for (final a in _amenities)
+                      Container(
+                        width: (width - 32 - 16) / 3,
+                        height: 46,
+                        padding: const EdgeInsets.symmetric(horizontal: 10),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFF3F0FC),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Row(children: [
+                          Icon(a[0] as IconData, size: 18, color: AppColors.primary),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(a[1] as String,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(fontSize: 11)),
                           ),
-                          Text(
-                            'Verified Zaatra Venue Partner',
-                            style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
-                          ),
-                        ],
+                        ]),
                       ),
-                    ),
                   ],
                 ),
+                const SizedBox(height: 12),
+                CustomButton(text: 'View More', onPressed: () {}),
+                const SizedBox(height: 18),
+                const Text('Host', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
+                const SizedBox(height: 10),
+                _hostCard(),
+                const SizedBox(height: 18),
+                const Text('Payment Summery',
+                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
+                const SizedBox(height: 10),
+                _paymentCard(),
+                const SizedBox(height: 18),
+                const Text('Location',
+                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
+                const SizedBox(height: 10),
+                Container(
+                  height: 160,
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFE9EEF5),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  alignment: Alignment.center,
+                  child: const Icon(Icons.location_on, color: Color(0xFFE03131), size: 32),
+                ),
+                const SizedBox(height: 18),
+                _outlineAction(Icons.download_outlined, 'Download invoice', () {}),
+                const SizedBox(height: 10),
+                _outlineAction(Icons.cancel_presentation_outlined, 'Cancellation policy', () {}),
+                const SizedBox(height: 14),
+                CustomButton(text: 'Cancel Booking', onPressed: () {}),
+                const SizedBox(height: 10),
+                _outlineAction(Icons.download_outlined, 'Booking terms', () {}),
+                const SizedBox(height: 14),
+                CustomButton(
+                  text: 'Get support',
+                  onPressed: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(builder: (_) => const HelpSupportScreen()),
+                  ),
+                ),
+                const SizedBox(height: 24),
               ],
             ),
           ),
-          const SizedBox(height: 18),
-          Row(
-            children: [
-              Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: () {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('Invoice PDF download queued')),
-                    );
-                  },
-                  icon: const Icon(Icons.receipt_long_rounded, size: 18),
-                  label: const Text('Invoice'),
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: AppColors.primary,
-                    side: const BorderSide(color: AppColors.primary),
-                    padding: const EdgeInsets.symmetric(vertical: 12),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                  ),
+        ],
+      ),
+    );
+  }
+
+  Widget _gallery() {
+    return LayoutBuilder(builder: (context, c) {
+      final w = (c.maxWidth - 16) / 3;
+      Widget tile(double width, {Widget? overlay}) => Stack(children: [
+            BookingImage(path: kEventHallImage, width: width, height: 78, radius: 6),
+            if (overlay != null) Positioned.fill(child: overlay),
+          ]);
+      return Column(children: [
+        Row(children: [
+          tile(w),
+          const SizedBox(width: 8),
+          tile(w),
+          const SizedBox(width: 8),
+          tile(w),
+        ]),
+        const SizedBox(height: 8),
+        Row(children: [
+          tile(w * 2 + 8),
+          const SizedBox(width: 8),
+          tile(
+            w,
+            overlay: Container(
+              decoration: BoxDecoration(
+                  color: Colors.black54, borderRadius: BorderRadius.circular(6)),
+              alignment: Alignment.center,
+              child: const Text('View More',
+                  style: TextStyle(color: Colors.white, fontSize: 11)),
+            ),
+          ),
+        ]),
+      ]);
+    });
+  }
+
+  Widget _hostCard() {
+    return Container(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: AppColors.primaryLight),
+      ),
+      child: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.all(16),
+            child: Row(children: [
+              Container(
+                width: 74,
+                height: 74,
+                decoration: const BoxDecoration(
+                    color: Color(0xFFE3F4EA), shape: BoxShape.circle),
+                child: const Icon(Icons.apartment_rounded,
+                    size: 38, color: Color(0xFF3B82A0)),
+              ),
+              const SizedBox(width: 20),
+              const Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Ramu host 4 years',
+                        style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500)),
+                    SizedBox(height: 10),
+                    Text('Respond in 1 year', style: TextStyle(fontSize: 13)),
+                  ],
                 ),
               ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: () {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('Cancellation support requested')),
-                    );
-                  },
-                  icon: const Icon(Icons.cancel_outlined, size: 18),
-                  label: const Text('Cancel'),
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: AppColors.error,
-                    side: const BorderSide(color: AppColors.error),
-                    padding: const EdgeInsets.symmetric(vertical: 12),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                  ),
-                ),
-              ),
-            ],
+            ]),
+          ),
+          Container(
+            height: 46,
+            alignment: Alignment.center,
+            decoration: const BoxDecoration(
+              color: AppColors.primary,
+              borderRadius: BorderRadius.vertical(bottom: Radius.circular(9)),
+            ),
+            child: const Text('Send to Message',
+                style: TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w600)),
           ),
         ],
       ),
+    );
+  }
+
+  Widget _paymentCard() {
+    Widget line(String l, String v, {Color? color, bool bold = false}) => Padding(
+          padding: const EdgeInsets.symmetric(vertical: 6),
+          child: Row(children: [
+            Expanded(child: Text(l, style: const TextStyle(fontSize: 12))),
+            Text(v,
+                style: TextStyle(
+                    fontSize: 12,
+                    color: color,
+                    fontWeight: bold ? FontWeight.w600 : FontWeight.w500)),
+          ]),
+        );
+    return Container(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: const Color(0xFFE2DEEF)),
+      ),
+      child: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 8, 14, 8),
+            child: Column(children: [
+              Row(children: [
+                const Text('Base price ', style: TextStyle(fontSize: 12)),
+                const Text('(2 nights )',
+                    style: TextStyle(fontSize: 12, color: AppColors.textMuted)),
+                const Icon(Icons.keyboard_arrow_down, size: 18),
+                const Spacer(),
+                const Text('₹5,300', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500)),
+              ]),
+              line('Total Discount', '-₹3,00', color: const Color(0xFFE03131)),
+              line('Price after discount', '₹5,300'),
+              line('Taxes & services fees', '₹300', color: const Color(0xFF2E7D32)),
+              line('Total amount to be paid', '₹5,000'),
+            ]),
+          ),
+          const Divider(height: 1),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 8, 14, 8),
+            child: Column(children: [
+              line('Advanced paid (2000)', '₹2,000'),
+              line('At venue', '₹1,456'),
+            ]),
+          ),
+          const Divider(height: 1),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 12, 14, 8),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text('Booking Details',
+                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+                const SizedBox(height: 6),
+                line('Booking ID', '#568954'),
+                line('Booking by Ramu', '+ 91 000-000-0000'),
+                line('Booked request', '10, May 2026, 10:26 PM'),
+                line('Host accepted', '10, May 2026, 10:26 PM'),
+                line('Check in', '10, May 2026, 10:26 PM'),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _outlineAction(IconData icon, String label, VoidCallback onTap) {
+    return InkWell(
+      onTap: onTap,
+      child: Container(
+        height: 48,
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: const Color(0xFFE2DEEF)),
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(icon, size: 20),
+            const SizedBox(width: 10),
+            Text(label, style: const TextStyle(fontSize: 13)),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _Cell extends StatelessWidget {
+  final String text;
+  final bool muted;
+  const _Cell(this.text, {this.muted = false});
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Text(text,
+          style: TextStyle(
+              fontSize: 11,
+              color: muted ? AppColors.textSecondary : AppColors.textPrimary)),
     );
   }
 }

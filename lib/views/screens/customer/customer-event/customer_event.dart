@@ -1,4 +1,5 @@
-// Barrel export for customer-event module
+// Library export for customer_event (event hall booking screens).
+
 export 'event_search_screen.dart';
 export 'event_search_results_screen.dart';
 export 'event_detail_screen.dart';

@@ -1,10 +1,12 @@
-// Figma: 1:1156 (Event Search)
+// Figma: 1:1156 (Event Halls search)
 import 'package:flutter/material.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../data/customer_event_static_data.dart';
-import '../../../widgets/customer_booking_widgets.dart';
+import '../../../widgets/custom_button.dart';
 import 'event_search_results_screen.dart';
 
+/// "Event Halls" search form: location, date, event type and guest count.
+/// Static UI; selections are kept in local state only.
 class EventSearchScreen extends StatefulWidget {
   const EventSearchScreen({super.key});
 
@@ -13,229 +15,241 @@ class EventSearchScreen extends StatefulWidget {
 }
 
 class _EventSearchScreenState extends State<EventSearchScreen> {
-  String _selectedEventType = CustomerEventStaticData.eventTypes.first;
-  final _locationCtrl = TextEditingController(text: 'Hyderabad');
-  DateTime _selectedDate = DateTime.now().add(const Duration(days: 21));
-  double _guestCount = 350;
+  int? _city = 0;
+  String? _eventType;
+  final _guests = TextEditingController(text: '2000 Guests');
+  DateTime _date = DateTime(2026, 2, 15);
 
   @override
   void dispose() {
-    _locationCtrl.dispose();
+    _guests.dispose();
     super.dispose();
   }
+
+  String get _dateLabel =>
+      '${_date.day.toString().padLeft(2, '0')}-${_date.month.toString().padLeft(2, '0')}-${_date.year}';
 
   Future<void> _pickDate() async {
     final picked = await showDatePicker(
       context: context,
-      initialDate: _selectedDate,
-      firstDate: DateTime.now(),
-      lastDate: DateTime.now().add(const Duration(days: 365)),
+      initialDate: _date,
+      firstDate: DateTime(2024),
+      lastDate: DateTime(2030),
     );
-    if (picked != null) {
-      setState(() => _selectedDate = picked);
-    }
-  }
-
-  String _formatDate(DateTime d) {
-    const months = [
-      'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
-      'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'
-    ];
-    return '${d.day} ${months[d.month - 1]} ${d.year}';
+    if (picked != null) setState(() => _date = picked);
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppColors.background,
-      appBar: const CustomerAppBar(
-        title: 'Find Event Halls',
-        subtitle: 'Weddings, Receptions & Corporate Venues',
-      ),
+      backgroundColor: Colors.white,
       body: Column(
         children: [
+          _header(context),
           Expanded(
             child: ListView(
-              padding: const EdgeInsets.all(16),
+              padding: const EdgeInsets.fromLTRB(20, 18, 20, 24),
               children: [
-                CustomerFormField(
-                  label: 'City or Locality',
-                  hint: 'Search Hyderabad, Gachibowli, Jubilee Hills...',
-                  controller: _locationCtrl,
-                  prefixIcon: Icons.location_on_outlined,
-                ),
-                const SizedBox(height: 18),
-                const Text(
-                  'Event Type',
-                  style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w600,
-                    color: AppColors.textPrimary,
-                  ),
-                ),
+                _locationCard(),
+                const SizedBox(height: 12),
+                _radioGrid(),
+                const SizedBox(height: 20),
+                const Text('Select date',
+                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
                 const SizedBox(height: 10),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: CustomerEventStaticData.eventTypes.map((type) {
-                    final selected = _selectedEventType == type;
-                    return ChoiceChip(
-                      label: Text(
-                        type,
-                        style: TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w500,
-                          color: selected ? Colors.white : AppColors.textPrimary,
-                        ),
-                      ),
-                      selected: selected,
-                      selectedColor: AppColors.primary,
-                      backgroundColor: Colors.white,
-                      side: BorderSide(
-                        color: selected ? AppColors.primary : AppColors.border,
-                      ),
-                      onSelected: (_) => setState(() => _selectedEventType = type),
-                    );
-                  }).toList(),
-                ),
-                const SizedBox(height: 18),
-                const Text(
-                  'Event Date',
-                  style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w600,
-                    color: AppColors.textPrimary,
-                  ),
-                ),
-                const SizedBox(height: 8),
                 InkWell(
                   onTap: _pickDate,
-                  borderRadius: BorderRadius.circular(12),
                   child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
-                    decoration: BoxDecoration(
-                      color: AppColors.inputBackground,
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: AppColors.border),
-                    ),
+                    height: 50,
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    decoration: _boxDecoration(),
                     child: Row(
                       children: [
-                        const Icon(Icons.calendar_month_rounded, color: AppColors.primary),
-                        const SizedBox(width: 12),
-                        Text(
-                          _formatDate(_selectedDate),
-                          style: const TextStyle(
-                            fontSize: 14.5,
-                            fontWeight: FontWeight.w600,
-                            color: AppColors.textPrimary,
-                          ),
-                        ),
-                        const Spacer(),
-                        const Text(
-                          'Change',
-                          style: TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600,
-                            color: AppColors.primary,
-                          ),
-                        ),
+                        const Icon(Icons.calendar_today_outlined,
+                            size: 20, color: AppColors.textSecondary),
+                        Container(
+                            width: 1,
+                            height: 24,
+                            margin: const EdgeInsets.symmetric(horizontal: 12),
+                            color: AppColors.border),
+                        Expanded(child: Text(_dateLabel, style: const TextStyle(fontSize: 13))),
+                        const Icon(Icons.keyboard_arrow_down_rounded),
                       ],
                     ),
                   ),
                 ),
-                const SizedBox(height: 20),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                const SizedBox(height: 22),
+                const Text('Event Type',
+                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
+                const SizedBox(height: 10),
+                Container(
+                  height: 40,
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: AppColors.primary),
+                  ),
+                  child: const Row(
+                    children: [
+                      Icon(Icons.search, size: 20, color: AppColors.primary),
+                      SizedBox(width: 10),
+                      Text('Search',
+                          style: TextStyle(fontSize: 13, color: AppColors.primary)),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 14),
+                Wrap(
+                  runSpacing: 10,
                   children: [
-                    const Text(
-                      'Expected Guests',
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w600,
-                        color: AppColors.textPrimary,
-                      ),
-                    ),
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                      decoration: BoxDecoration(
-                        color: AppColors.primaryBackground,
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: Text(
-                        '${_guestCount.round()} Guests',
-                        style: const TextStyle(
-                          fontSize: 13.5,
-                          fontWeight: FontWeight.w700,
-                          color: AppColors.primary,
+                    for (final t in kEventTypes)
+                      SizedBox(
+                        width: t == 'Any other event' ? 300 : 126,
+                        child: _radio(
+                          label: t,
+                          selected: _eventType == t,
+                          onTap: () => setState(() => _eventType = t),
                         ),
                       ),
-                    ),
                   ],
                 ),
-                Slider(
-                  value: _guestCount,
-                  min: 50,
-                  max: 2000,
-                  divisions: 39,
-                  activeColor: AppColors.primary,
-                  onChanged: (v) => setState(() => _guestCount = v),
+                const SizedBox(height: 22),
+                const Text('No of guest',
+                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
+                const SizedBox(height: 10),
+                Container(
+                  height: 48,
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                  decoration: _boxDecoration(),
+                  child: TextField(
+                    controller: _guests,
+                    keyboardType: TextInputType.number,
+                    style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
+                    decoration: const InputDecoration(border: InputBorder.none),
+                  ),
                 ),
-                const Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text('50', style: TextStyle(fontSize: 12, color: AppColors.textMuted)),
-                    Text('1000', style: TextStyle(fontSize: 12, color: AppColors.textMuted)),
-                    Text('2000+', style: TextStyle(fontSize: 12, color: AppColors.textMuted)),
-                  ],
-                ),
-              ],
-            ),
-          ),
-          Container(
-            padding: EdgeInsets.fromLTRB(
-              16,
-              12,
-              16,
-              MediaQuery.of(context).padding.bottom + 12,
-            ),
-            decoration: const BoxDecoration(
-              color: Colors.white,
-              border: Border(top: BorderSide(color: AppColors.border)),
-            ),
-            child: SizedBox(
-              width: double.infinity,
-              height: 50,
-              child: ElevatedButton(
-                onPressed: () {
-                  Navigator.push(
+                const SizedBox(height: 20),
+                CustomButton(
+                  text: 'Search',
+                  onPressed: () => Navigator.push(
                     context,
                     MaterialPageRoute(
                       builder: (_) => EventSearchResultsScreen(
-                        location: _locationCtrl.text.trim().isEmpty
-                            ? 'Hyderabad'
-                            : _locationCtrl.text.trim(),
-                        eventType: _selectedEventType,
-                        eventDate: _formatDate(_selectedDate),
-                        guestCount: _guestCount.round(),
+                        location: kEventCities[_city ?? 0],
                       ),
                     ),
-                  );
-                },
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.primary,
-                  foregroundColor: Colors.white,
-                  elevation: 0,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                  ),
                 ),
-                child: const Text(
-                  'Search Event Venues',
-                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
-                ),
-              ),
+              ],
             ),
           ),
         ],
       ),
     );
   }
+
+  Widget _header(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: EdgeInsets.fromLTRB(8, MediaQuery.of(context).padding.top + 8, 8, 22),
+      decoration: const BoxDecoration(
+        color: AppColors.primary,
+        borderRadius: BorderRadius.vertical(bottom: Radius.circular(26)),
+      ),
+      child: Row(
+        children: [
+          IconButton(
+            tooltip: 'Back',
+            icon: const Icon(Icons.arrow_back_ios_new_rounded, color: Colors.white, size: 18),
+            onPressed: () => Navigator.maybePop(context),
+          ),
+          const Expanded(
+            child: Padding(
+              padding: EdgeInsets.only(right: 48),
+              child: Text('Event Halls',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                      color: Colors.white, fontSize: 16, fontWeight: FontWeight.w600)),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _locationCard() {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      decoration: _boxDecoration(),
+      child: Row(
+        children: [
+          const Icon(Icons.location_on, color: Color(0xFFE8590C), size: 28),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text('Event Location',
+                    style: TextStyle(fontSize: 12, color: AppColors.textSecondary)),
+                const SizedBox(height: 2),
+                Text(kEventCities[_city ?? 0],
+                    style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+              ],
+            ),
+          ),
+          const Icon(Icons.search, size: 20),
+        ],
+      ),
+    );
+  }
+
+  Widget _radioGrid() {
+    return Wrap(
+      runSpacing: 14,
+      children: [
+        for (var i = 0; i < kEventCities.length; i++)
+          SizedBox(
+            width: 120,
+            child: _radio(
+              label: kEventCities[i],
+              selected: _city == i,
+              onTap: () => setState(() => _city = i),
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _radio({
+    required String label,
+    required bool selected,
+    required VoidCallback onTap,
+  }) {
+    return InkWell(
+      onTap: onTap,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            selected ? Icons.radio_button_checked : Icons.radio_button_unchecked,
+            size: 19,
+            color: selected ? AppColors.primary : AppColors.textPrimary,
+          ),
+          const SizedBox(width: 8),
+          Flexible(
+              child: Text(label,
+                  overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12))),
+        ],
+      ),
+    );
+  }
+
+  BoxDecoration _boxDecoration() => BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: const Color(0xFFEFEDF6)),
+        boxShadow: const [
+          BoxShadow(color: Color(0x0F000000), blurRadius: 8, offset: Offset(0, 2)),
+        ],
+      );
 }

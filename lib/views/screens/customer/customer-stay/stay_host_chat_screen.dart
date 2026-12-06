@@ -1,19 +1,16 @@
 import 'package:flutter/material.dart';
 import '../../../../core/constants/app_colors.dart';
-import '../../../../services/stay_api_service.dart';
-import '../../../widgets/chat_window_widgets.dart';
 import 'stay_request_change_screen.dart';
+// import 'stay_checkout_screen_42.dart';
 
 class StayHostChatScreen extends StatefulWidget {
-  final String propertyId;
-  final String propertyTitle;
-  final String propertyLocation;
+  final String? propertyId;
+  final String? propertyTitle;
 
   const StayHostChatScreen({
     super.key,
-    required this.propertyId,
-    required this.propertyTitle,
-    this.propertyLocation = '',
+    this.propertyId,
+    this.propertyTitle,
   });
 
   @override
@@ -24,49 +21,32 @@ class _StayHostChatScreenState extends State<StayHostChatScreen> {
   final TextEditingController _messageController = TextEditingController();
   final ScrollController _scrollController = ScrollController();
 
-  final List<Map<String, dynamic>> _messages = [];
-  bool _isSending = false;
+  final List<Map<String, dynamic>> _messages = [
+    {
+      'isMe': true,
+      'text': 'We stay coming from long distance can you decrease cost',
+      'time': '10:31 AM',
+    },
+    {
+      'isMe': false,
+      'text': 'We are giving, if you change rooms we will give here.',
+      'time': '10:31 AM',
+    },
+  ];
 
-  Future<void> _sendMessage() async {
+
+  void _sendMessage() {
     final text = _messageController.text.trim();
-    if (text.isEmpty || _isSending) return;
+    if (text.isEmpty) return;
 
     setState(() {
-      _isSending = true;
       _messages.add({
         'isMe': true,
         'text': text,
-        'time': 'Just now',
+        'time': '10:35 AM',
       });
       _messageController.clear();
     });
-
-    try {
-      final res = await StayApiService.messageHost(
-        widget.propertyId,
-        message: text,
-        customerName: 'Guest',
-        customerPhone: '',
-      );
-      if (mounted) {
-        final reply = (res['message'] ?? 'Your question has been sent to the host.').toString();
-        setState(() {
-          _messages.add({
-            'isMe': false,
-            'text': reply,
-            'time': 'Just now',
-          });
-        });
-      }
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Failed to send message: $e')),
-        );
-      }
-    } finally {
-      if (mounted) setState(() => _isSending = false);
-    }
 
     Future.delayed(const Duration(milliseconds: 100), () {
       if (_scrollController.hasClients) {
@@ -88,70 +68,200 @@ class _StayHostChatScreenState extends State<StayHostChatScreen> {
 
   @override
   Widget build(BuildContext context) {
+
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: const Color(0xFFF8F7FC),
+      appBar: AppBar(
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back, color: Colors.white, size: 22),
+          onPressed: () => Navigator.pop(context),
+        ),
+        title: Row(
+          children: [
+            Container(
+              width: 38,
+              height: 38,
+              decoration: const BoxDecoration(
+                shape: BoxShape.circle,
+                image: DecorationImage(
+                  image: AssetImage('assets/images/image 27.png'),
+                  fit: BoxFit.cover,
+                ),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    widget.propertyTitle ?? 'Host',
+                    style: const TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.bold,
+                      color: Colors.white,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  const Text(
+                    'Online • Host',
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: Colors.white70,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+        backgroundColor: AppColors.primary,
+        elevation: 0,
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(bottom: Radius.circular(20)),
+        ),
+      ),
       body: SafeArea(
         child: Column(
           children: [
-            ChatWindowHeader(
-              contactName: widget.propertyTitle,
-              messagesCount: _messages.length,
-            ),
             Expanded(
               child: ListView(
                 controller: _scrollController,
                 padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
                 children: [
-                  const ChatDatePill(label: 'Today'),
+                  // Timestamp label
+                  Center(
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                      margin: const EdgeInsets.only(bottom: 16),
+                      decoration: BoxDecoration(
+                        color: Colors.grey.shade200,
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: const Text(
+                        'Today',
+                        style: TextStyle(fontSize: 11, color: AppColors.textSecondary),
+                      ),
+                    ),
+                  ),
 
+                  // Chat Message Bubbles matching request 4.png
                   ..._messages.map((msg) {
-                    final isMe = msg['isMe'] == true;
-                    final text = (msg['text'] ?? '').toString();
-                    final time = (msg['time'] ?? '').toString();
+                    final isMe = msg['isMe'] as bool;
+                    final text = msg['text'] as String;
+                    final time = msg['time'] as String;
 
-                    return ChatMessageBubble(
-                      isMe: isMe,
-                      text: text,
-                      time: time,
-                      senderInitials: widget.propertyTitle.trim().isNotEmpty
-                          ? widget.propertyTitle.trim()[0].toUpperCase()
-                          : 'H',
-                      attachmentPath: msg['attachmentPath']?.toString(),
-                      attachmentName: msg['attachmentName']?.toString(),
+                    return Align(
+                      alignment: isMe ? Alignment.centerRight : Alignment.centerLeft,
+                      child: Container(
+                        margin: const EdgeInsets.only(bottom: 12),
+                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                        constraints: BoxConstraints(
+                          maxWidth: MediaQuery.of(context).size.width * 0.75,
+                        ),
+                        decoration: BoxDecoration(
+                          color: isMe ? AppColors.primary : Colors.white,
+                          borderRadius: BorderRadius.only(
+                            topLeft: const Radius.circular(16),
+                            topRight: const Radius.circular(16),
+                            bottomLeft: isMe ? const Radius.circular(16) : Radius.zero,
+                            bottomRight: isMe ? Radius.zero : const Radius.circular(16),
+                          ),
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.black.withValues(alpha: 0.04),
+                              blurRadius: 6,
+                              offset: const Offset(0, 2),
+                            ),
+                          ],
+                        ),
+                        child: Column(
+                          crossAxisAlignment:
+                              isMe ? CrossAxisAlignment.end : CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              text,
+                              style: TextStyle(
+                                fontSize: 14,
+                                color: isMe ? Colors.white : AppColors.textPrimary,
+                                height: 1.35,
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              time,
+                              style: TextStyle(
+                                fontSize: 10,
+                                color: isMe ? Colors.white70 : AppColors.textSecondary,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
                     );
-                  }),
+                  }).toList(),
 
                   const SizedBox(height: 8),
 
-                  // Host Counter-Offer Card
-                  _buildCounterOfferCard(context, widget.propertyTitle),
+                  // Host Counter-Offer Card matching request 4.png
+                  _buildCounterOfferCard(context),
                 ],
               ),
             ),
 
-            ChatInputBar(
-              controller: _messageController,
-              onSend: _sendMessage,
-              onAttachmentPicked: (path, name) {
-                setState(() {
-                  _messages.add({
-                    'isMe': true,
-                    'text': '',
-                    'time': '10:35 AM',
-                    'attachmentPath': path,
-                    'attachmentName': name,
-                  });
-                });
-                Future.delayed(const Duration(milliseconds: 100), () {
-                  if (_scrollController.hasClients) {
-                    _scrollController.animateTo(
-                      _scrollController.position.maxScrollExtent,
-                      duration: const Duration(milliseconds: 250),
-                      curve: Curves.easeOut,
-                    );
-                  }
-                });
-              },
+            // Message Input Bar
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.05),
+                    blurRadius: 10,
+                    offset: const Offset(0, -4),
+                  ),
+                ],
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFF3EDF7),
+                        borderRadius: BorderRadius.circular(24),
+                      ),
+                      child: TextField(
+                        controller: _messageController,
+                        decoration: const InputDecoration(
+                          hintText: 'Type a message....',
+                          hintStyle: TextStyle(fontSize: 14, color: AppColors.textSecondary),
+                          border: InputBorder.none,
+                          isDense: true,
+                          contentPadding: EdgeInsets.symmetric(vertical: 12),
+                        ),
+                        onSubmitted: (_) => _sendMessage(),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  GestureDetector(
+                    onTap: _sendMessage,
+                    child: Container(
+                      width: 44,
+                      height: 44,
+                      decoration: const BoxDecoration(
+                        color: AppColors.primary,
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Center(
+                        child: Icon(Icons.send_rounded, color: Colors.white, size: 20),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ),
           ],
         ),
@@ -159,7 +269,7 @@ class _StayHostChatScreenState extends State<StayHostChatScreen> {
     );
   }
 
-  Widget _buildCounterOfferCard(BuildContext context, String propertyTitle) {
+  Widget _buildCounterOfferCard(BuildContext context) {
     return Container(
       margin: const EdgeInsets.only(top: 8, bottom: 16),
       padding: const EdgeInsets.all(16),
@@ -178,8 +288,8 @@ class _StayHostChatScreenState extends State<StayHostChatScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Row(
-            children: [
+          Row(
+            children: const [
               Icon(Icons.local_offer_rounded, color: AppColors.primary, size: 20),
               SizedBox(width: 8),
               Text(
@@ -213,9 +323,9 @@ class _StayHostChatScreenState extends State<StayHostChatScreen> {
               color: const Color(0xFFF3EDF7),
               borderRadius: BorderRadius.circular(10),
             ),
-            child: const Row(
+            child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
+              children: const [
                 Text(
                   'Offered Special Rate:',
                   style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.textSecondary),
@@ -238,9 +348,7 @@ class _StayHostChatScreenState extends State<StayHostChatScreen> {
                   onPressed: () {
                     Navigator.push(
                       context,
-                      MaterialPageRoute(
-                        builder: (_) => const StayRequestChangeScreen(),
-                      ),
+                      MaterialPageRoute(builder: (_) => const StayRequestChangeScreen()),
                     );
                   },
                   style: OutlinedButton.styleFrom(

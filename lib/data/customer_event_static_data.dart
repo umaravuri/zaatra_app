@@ -1,151 +1,160 @@
-/// Static dataset for the Customer Event Halls funnel.
-class CustomerEventStaticData {
-  CustomerEventStaticData._();
+// Static (mock) data for the customer event-hall screens.
+// Replace with API models once the backend endpoints are ready.
 
-  static const List<String> eventTypes = [
-    'Wedding',
-    'Reception',
-    'Engagement',
-    'Birthday Party',
-    'Corporate Event',
-    'Sangeet / Mehendi',
-  ];
+import 'customer_static_data.dart';
 
-  static const List<Map<String, dynamic>> eventVenues = [
-    {
-      'id': 'venue_01',
-      'name': 'Royal Palace Convention Hall',
-      'location': 'Gachibowli, Hyderabad',
-      'rating': 4.9,
-      'reviews': 142,
-      'badge': 'Most Popular',
-      'seatingCapacity': 1200,
-      'floatingCapacity': 1800,
-      'vegPlatePrice': 650,
-      'nonVegPlatePrice': 850,
-      'baseHallRent': 85000,
-      'decorStartingPrice': 25000,
-      'djPrice': 12000,
-      'image': 'assets/images/image 27.png',
-      'amenities': [
-        'Central AC',
-        '2 Bridal Rooms',
-        'Valet Parking (200 cars)',
-        'Power Backup',
-        'In-house Catering',
-        'Stage & Lighting',
-      ],
-      'slots': [
-        'Morning Slot (09:00 AM - 03:00 PM)',
-        'Evening Slot (06:00 PM - 12:00 AM)',
-        'Full Day (09:00 AM - 12:00 AM)',
-      ],
-      'halls': [
-        {
-          'id': 'hall_1',
-          'name': 'Grand Crystal Hall 1',
-          'type': 'Indoor AC Banquet',
-          'seating': 1200,
-          'floating': 1800,
-          'rent': 85000,
-          'description': 'Pillarless luxury hall with LED stage backdrop and 2 AC bridal suites.',
-        },
-        {
-          'id': 'hall_2',
-          'name': 'Emerald Lawn & Hall 2',
-          'type': 'Indoor + Open Lawn',
-          'seating': 700,
-          'floating': 1000,
-          'rent': 65000,
-          'description': 'Ideal for evening receptions, sangeet nights, and open-air dining.',
-        },
-      ],
-    },
-    {
-      'id': 'venue_02',
-      'name': 'Deccan Greens Banquet & Lawn',
-      'location': 'Jubilee Hills, Hyderabad',
-      'rating': 4.7,
-      'reviews': 98,
-      'badge': 'Verified Venue',
-      'seatingCapacity': 600,
-      'floatingCapacity': 900,
-      'vegPlatePrice': 550,
-      'nonVegPlatePrice': 750,
-      'baseHallRent': 60000,
-      'decorStartingPrice': 18000,
-      'djPrice': 10000,
-      'image': 'assets/images/image 27.png',
-      'amenities': [
-        'Lush Open Lawn',
-        '1 VIP Dressing Room',
-        'Parking (120 cars)',
-        'Generator Backup',
-        'Outside Decor Allowed',
-      ],
-      'slots': [
-        'Morning Slot (09:00 AM - 03:00 PM)',
-        'Evening Slot (06:00 PM - 12:00 AM)',
-      ],
-      'halls': [
-        {
-          'id': 'hall_dg_1',
-          'name': 'Deccan Lawn Area',
-          'type': 'Open Air Garden',
-          'seating': 600,
-          'floating': 900,
-          'rent': 60000,
-          'description': 'Expansive manicured lawn with covered dining pavilion.',
-        },
-        {
-          'id': 'hall_dg_2',
-          'name': 'Pearl Mini Banquet',
-          'type': 'Indoor AC Hall',
-          'seating': 250,
-          'floating': 350,
-          'rent': 35000,
-          'description': 'Perfect for engagements, birthdays, and corporate offsites.',
-        },
-      ],
-    },
-    {
-      'id': 'venue_03',
-      'name': 'Nizam Heritage Darbar Hall',
-      'location': 'Banjara Hills, Hyderabad',
-      'rating': 4.8,
-      'reviews': 115,
-      'badge': 'Luxury Pick',
-      'seatingCapacity': 900,
-      'floatingCapacity': 1400,
-      'vegPlatePrice': 750,
-      'nonVegPlatePrice': 950,
-      'baseHallRent': 95000,
-      'decorStartingPrice': 30000,
-      'djPrice': 15000,
-      'image': 'assets/images/image 27.png',
-      'amenities': [
-        'Royal Architecture',
-        '3 Bridal Suites',
-        'Valet Parking',
-        'Dedicated Dining Hall',
-        'Sound & DJ System',
-      ],
-      'slots': [
-        'Morning Slot (09:00 AM - 03:00 PM)',
-        'Evening Slot (06:00 PM - 12:00 AM)',
-        'Full Day (09:00 AM - 12:00 AM)',
-      ],
-      'halls': [
-        {
-          'id': 'hall_nh_1',
-          'name': 'Darbar Main Hall',
-          'type': 'Heritage Indoor AC',
-          'seating': 900,
-          'floating': 1400,
-          'rent': 95000,
-          'description': 'Chandelier-lit royal hall with separate dining wing.',
-        },
-      ],
-    },
-  ];
+const String kEventHallImage = 'assets/images/event_unit_banquet_sample.png';
+
+const List<String> kEventTypes = [
+  'Wedding',
+  'Haldy',
+  'Birthday',
+  "kid Party's",
+  'Receptions',
+  'corporate events',
+  'Any other event',
+];
+
+const List<String> kEventCities = [
+  'Hyderabad',
+  'Warangal',
+  'Warangal',
+  'Hyderabad',
+  'Warangal',
+  'Warangal',
+];
+
+class EventHall {
+  final String name;
+  final String city;
+  final double rating;
+  final int seating;
+  final int floating;
+  final String facilities;
+  final String policy;
+  final String extras;
+  final String priceFor;
+  final String amount;
+  final String taxes;
+  final String distance;
+  final String image;
+  const EventHall({
+    this.name = 'The Luxury Hall',
+    this.city = 'Goa, India',
+    this.rating = 4.5,
+    this.seating = 1000,
+    this.floating = 1500,
+    this.facilities = 'Hall, Stages, Lawn, Dining hall.',
+    this.policy = 'Free cancellation . 50 % advanced',
+    this.extras = 'Free parking , AC .',
+    required this.priceFor,
+    this.amount = '₹85,120',
+    this.taxes = '₹2000',
+    this.distance = '3.5 KM Away',
+    this.image = kEventHallImage,
+  });
 }
+
+const List<EventHall> staticEventHalls = [
+  EventHall(priceFor: 'Price for 1 Day , 1000 guests.'),
+  EventHall(priceFor: 'Price for 1 Event,1500 Guests.'),
+  EventHall(priceFor: 'Price for 1 plate,1000 guests'),
+];
+
+/// Values carried through the event booking funnel.
+class EventBookingDraft {
+  final String hallName;
+  final String city;
+  final String hallType;
+  final String event;
+  final String date;
+  final String time;
+  final int guests;
+  final String decoration;
+  final String dj;
+  final int vegPlates;
+  final int nonVegPlates;
+  final int deluxeRooms;
+  final int acRooms;
+  final double amount;
+  final double taxes;
+  const EventBookingDraft({
+    this.hallName = 'The Luxury Halls',
+    this.city = 'Hyderabad',
+    this.hallType = 'Main Hall',
+    this.event = 'Wedding',
+    this.date = '15 aug 2026 ,Friday',
+    this.time = '6 :00 Am to 17 : PM',
+    this.guests = 300,
+    this.decoration = 'Not intrested',
+    this.dj = 'Included',
+    this.vegPlates = 300,
+    this.nonVegPlates = 500,
+    this.deluxeRooms = 4,
+    this.acRooms = 2,
+    this.amount = 5000,
+    this.taxes = 212,
+  });
+
+  double get total => amount + taxes;
+  String get totalLabel => formatRupees(total);
+}
+
+// Rate-plan sample used by the event venue screen (event flow is still static).
+class StayRatePlan {
+  final String guestsLabel; // e.g. "Price For 1 Adult"
+  final String cancellation; // e.g. "Free cancellation before 18 aug 2026"
+  final String payment; // e.g. "Pay Online"
+  final String refund; // e.g. "Fully refund during free cancellation"
+  final String? priceLine; // e.g. "Price For 3 Nights"
+  final String? amountLine; // e.g. "Rs. 3,658+₹224 Taxes Charges"
+  const StayRatePlan({
+    required this.guestsLabel,
+    required this.cancellation,
+    required this.payment,
+    required this.refund,
+    this.priceLine,
+    this.amountLine,
+  });
+}
+
+class StayRoomOffer {
+  final String title;
+  final String view;
+  final String bedrooms;
+  final String bedType;
+  final String size;
+  final String image;
+  final List<StayRatePlan> plans;
+  const StayRoomOffer({
+    required this.title,
+    this.view = 'Lake View',
+    this.bedrooms = '4bedrooms',
+    this.bedType = '1 Double Bed',
+    this.size = 'Size 1200ms',
+    this.image = 'assets/images/image 27.png',
+    required this.plans,
+  });
+}
+
+const List<StayRatePlan> _defaultPlans = [
+  StayRatePlan(
+    guestsLabel: 'Price For 1 Adult',
+    cancellation: 'Free cancellation before 18 aug 2026',
+    payment: 'Pay Online',
+    refund: 'Fully refund during free cancellation',
+    priceLine: 'Price For 3 Nights',
+    amountLine: 'Rs. 3,658+₹224 Taxes Charges',
+  ),
+  StayRatePlan(
+    guestsLabel: 'Price For 2 Adult',
+    cancellation: 'Free cancellation before 18 aug 2026',
+    payment: 'Pay Online',
+    refund: 'Fully refund during free cancellation',
+  ),
+];
+
+const List<StayRoomOffer> staticStayRoomOffers = [
+  StayRoomOffer(title: 'Deluxe suite room', plans: _defaultPlans),
+  StayRoomOffer(title: 'Deluxe Double room', plans: _defaultPlans),
+];

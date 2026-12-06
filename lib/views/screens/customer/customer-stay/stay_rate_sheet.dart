@@ -1,22 +1,23 @@
 // Figma: 1:1859 (Rate your stay)
 import 'package:flutter/material.dart';
 import '../../../../core/constants/app_colors.dart';
+import '../../../../models/hotel_model.dart';
+import '../../../widgets/custom_button.dart';
 import '../../../widgets/customer_booking_widgets.dart';
 
+/// "Rate your stay" bottom sheet. Static UI; Submit just closes the sheet.
 class StayRateSheet extends StatefulWidget {
-  final String propertyName;
+  final Hotel? hotel;
+  const StayRateSheet({super.key, this.hotel});
 
-  const StayRateSheet({super.key, required this.propertyName});
-
-  static Future<void> show(BuildContext context, {required String propertyName}) {
-    return showModalBottomSheet(
+  static Future<void> show(BuildContext context, {Hotel? hotel}) {
+    return showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.white,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (_) => StayRateSheet(propertyName: propertyName),
+          borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      builder: (_) => StayRateSheet(hotel: hotel),
     );
   }
 
@@ -25,152 +26,127 @@ class StayRateSheet extends StatefulWidget {
 }
 
 class _StayRateSheetState extends State<StayRateSheet> {
-  int _cleanliness = 5;
-  int _comfort = 5;
-  int _amenities = 4;
-  int _location = 5;
-  int _staff = 5;
-  int _value = 4;
-  String _travelerType = 'Family';
-  final _reviewCtrl = TextEditingController();
+  final Map<String, double> _ratings = {
+    'Cleaning': 4,
+    'Comfort': 3,
+    'Amenities': 5,
+    'Location': 5,
+    'Staff': 5,
+    'Value for money': 4.5,
+  };
+  String _traveller = 'Single';
 
-  @override
-  void dispose() {
-    _reviewCtrl.dispose();
-    super.dispose();
-  }
+  double get _overall => _ratings.values.reduce((a, b) => a + b) / _ratings.length;
 
   @override
   Widget build(BuildContext context) {
+    final hotel = widget.hotel;
     return Padding(
-      padding: EdgeInsets.fromLTRB(
-        20,
-        14,
-        20,
-        MediaQuery.of(context).viewInsets.bottom + 20,
-      ),
+      padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
       child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Center(
-              child: Container(
-                width: 44,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: Colors.grey.shade300,
-                  borderRadius: BorderRadius.circular(2),
+            const Center(
+              child: Text('Rate your stay',
+                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
+            ),
+            const Divider(height: 24),
+            Row(
+              children: [
+                BookingImage(
+                    path: hotel?.image ?? 'assets/images/image 27.png',
+                    width: 104,
+                    height: 104),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(hotel?.title ?? 'Hill View hotel',
+                          style: const TextStyle(fontSize: 14)),
+                      const SizedBox(height: 10),
+                      Text(
+                          (hotel?.location.isNotEmpty ?? false)
+                              ? hotel!.location
+                              : 'Secunderabad, Hyderabad',
+                          style: const TextStyle(fontSize: 14)),
+                    ],
+                  ),
                 ),
+              ],
+            ),
+            const SizedBox(height: 14),
+            for (final e in _ratings.entries)
+              RatingCategoryRow(
+                label: e.key,
+                value: e.value,
+                onChanged: (v) => setState(() => _ratings[e.key] = v),
               ),
+            const SizedBox(height: 4),
+            Row(
+              children: [
+                const Text('Overall rating',
+                    style: TextStyle(fontSize: 14, color: AppColors.textSecondary)),
+                const SizedBox(width: 12),
+                Text(_overall.toStringAsFixed(1), style: const TextStyle(fontSize: 14)),
+                const SizedBox(width: 16),
+                for (var i = 1; i <= 5; i++)
+                  Icon(
+                    _overall >= i
+                        ? Icons.star_rounded
+                        : (_overall >= i - 0.5
+                            ? Icons.star_half_rounded
+                            : Icons.star_outline_rounded),
+                    size: 26,
+                    color: const Color(0xFFFBC02D),
+                  ),
+              ],
             ),
             const SizedBox(height: 16),
-            Text(
-              'Rate Your Stay at ${widget.propertyName}',
-              style: const TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.w700,
-                color: AppColors.textPrimary,
-              ),
-            ),
-            const SizedBox(height: 4),
-            const Text(
-              'Share your experience across each category',
-              style: TextStyle(fontSize: 13, color: AppColors.textSecondary),
-            ),
-            const SizedBox(height: 14),
-            StarRatingRow(
-              label: 'Cleanliness',
-              rating: _cleanliness,
-              onChanged: (v) => setState(() => _cleanliness = v),
-            ),
-            StarRatingRow(
-              label: 'Comfort',
-              rating: _comfort,
-              onChanged: (v) => setState(() => _comfort = v),
-            ),
-            StarRatingRow(
-              label: 'Amenities',
-              rating: _amenities,
-              onChanged: (v) => setState(() => _amenities = v),
-            ),
-            StarRatingRow(
-              label: 'Location',
-              rating: _location,
-              onChanged: (v) => setState(() => _location = v),
-            ),
-            StarRatingRow(
-              label: 'Staff & Hospitality',
-              rating: _staff,
-              onChanged: (v) => setState(() => _staff = v),
-            ),
-            StarRatingRow(
-              label: 'Value for Money',
-              rating: _value,
-              onChanged: (v) => setState(() => _value = v),
-            ),
-            const SizedBox(height: 14),
-            const Text(
-              'Traveler Type',
-              style: TextStyle(
-                fontSize: 13.5,
-                fontWeight: FontWeight.w600,
-                color: AppColors.textPrimary,
-              ),
-            ),
-            const SizedBox(height: 8),
             Wrap(
-              spacing: 8,
-              children: ['Solo', 'Couple', 'Family', 'Business'].map((t) {
-                final selected = _travelerType == t;
-                return ChoiceChip(
-                  label: Text(
-                    t,
-                    style: TextStyle(
-                      fontSize: 12.5,
-                      color: selected ? Colors.white : AppColors.textPrimary,
-                    ),
+              spacing: 10,
+              runSpacing: 10,
+              children: [
+                for (final t in const ['Single', 'Couple', 'Family', 'Friends'])
+                  ChoiceChip(
+                    label: Text(t),
+                    selected: _traveller == t,
+                    showCheckmark: false,
+                    selectedColor: AppColors.primary,
+                    backgroundColor: kBookingChipBg,
+                    labelStyle: TextStyle(
+                        fontSize: 12,
+                        color: _traveller == t ? Colors.white : AppColors.textPrimary),
+                    side: BorderSide.none,
+                    onSelected: (_) => setState(() => _traveller = t),
                   ),
-                  selected: selected,
-                  selectedColor: AppColors.primary,
-                  backgroundColor: AppColors.inputBackground,
-                  onSelected: (_) => setState(() => _travelerType = t),
-                );
-              }).toList(),
-            ),
-            const SizedBox(height: 14),
-            CustomerFormField(
-              label: 'Write a short review',
-              hint: 'What did you enjoy most about your stay?',
-              controller: _reviewCtrl,
-              maxLines: 3,
+                const Chip(
+                  label: Text('Very good', style: TextStyle(fontSize: 12)),
+                  backgroundColor: kBookingChipBg,
+                  side: BorderSide.none,
+                ),
+              ],
             ),
             const SizedBox(height: 18),
-            SizedBox(
-              width: double.infinity,
-              height: 48,
-              child: ElevatedButton(
-                onPressed: () {
-                  Navigator.pop(context);
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text('Thank you! Your stay review has been submitted.'),
-                      backgroundColor: AppColors.success,
-                    ),
-                  );
-                },
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.primary,
-                  foregroundColor: Colors.white,
-                  elevation: 0,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                ),
-                child: const Text(
-                  'Submit Review',
-                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+            const Text('Review', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
+            const SizedBox(height: 8),
+            TextField(
+              maxLines: 4,
+              style: const TextStyle(fontSize: 13),
+              decoration: InputDecoration(
+                hintText: 'Write review.....',
+                hintStyle: const TextStyle(fontSize: 12),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(10),
+                  borderSide: const BorderSide(color: AppColors.border),
                 ),
               ),
             ),
+            const SizedBox(height: 14),
+            CustomButton(text: 'Submit Review', onPressed: () => Navigator.pop(context)),
           ],
         ),
       ),

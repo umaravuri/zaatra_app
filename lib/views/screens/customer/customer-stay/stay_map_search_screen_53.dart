@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../widgets/custom_image_placeholder.dart';
-import 'property_detail_screen_62.dart';
 
 class StayMapSearchScreen extends StatelessWidget {
   const StayMapSearchScreen({Key? key}) : super(key: key);
@@ -72,12 +71,9 @@ class StayMapSearchScreen extends StatelessWidget {
             left: 20,
             right: 20,
             child: GestureDetector(
-              onTap: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(builder: (context) => const PropertyDetailScreen(propertyId: '')),
-                );
-              },
+              // Map search is not wired to the API yet (no map SDK); the pill
+              // that opens this screen is hidden on the results screen.
+              onTap: () {},
               child: Container(
                 padding: const EdgeInsets.all(14),
                 decoration: BoxDecoration(

@@ -1,288 +1,192 @@
+// Figma: 1:2506 (Fill your detail - stay), 1:2436 (Fill your detail - event hall)
 import 'package:flutter/material.dart';
 import '../../../../core/constants/app_colors.dart';
-import '../../../../services/stay_api_service.dart';
+import '../../../../models/stay/stay_booking_session.dart';
+import '../../../../services/customer_stay_service.dart';
+import '../../../widgets/custom_button.dart';
 import '../../../widgets/customer_booking_widgets.dart';
 import 'stay_booking_summary_screen.dart';
 
+/// "Fill your detail" - guest information before the booking summary.
+/// Prefilled from `GET /auth/customer/saved-details` when available.
 class StayGuestDetailsScreen extends StatefulWidget {
-  final String propertyId;
-  final String propertyTitle;
-  final String propertyAddress;
-  final String checkInIso;
-  final String checkOutIso;
-  final int roomsCount;
-  final int adultsCount;
-  final int childrenCount;
-  final bool hasPets;
-  final List<Map<String, dynamic>> selectedUnits;
-  final String roomTitle;
-  final double pricePerNight;
-  final String ratePlan;
+  /// Stay booking session. Null in the event-hall flow, which supplies its
+  /// own [nextBuilder] and carries no stay data.
+  final StayBookingSession? session;
 
-  const StayGuestDetailsScreen({
-    super.key,
-    required this.propertyId,
-    required this.propertyTitle,
-    this.propertyAddress = '',
-    required this.checkInIso,
-    required this.checkOutIso,
-    required this.roomsCount,
-    required this.adultsCount,
-    required this.childrenCount,
-    required this.hasPets,
-    required this.selectedUnits,
-    required this.roomTitle,
-    required this.pricePerNight,
-    required this.ratePlan,
-  });
+  /// Screen to open on Continue. Defaults to the stay booking summary.
+  final WidgetBuilder? nextBuilder;
+  const StayGuestDetailsScreen({super.key, this.session, this.nextBuilder});
 
   @override
   State<StayGuestDetailsScreen> createState() => _StayGuestDetailsScreenState();
 }
 
 class _StayGuestDetailsScreenState extends State<StayGuestDetailsScreen> {
-  final _formKey = GlobalKey<FormState>();
-  final _fullNameCtrl = TextEditingController();
-  final _lastNameCtrl = TextEditingController();
-  final _emailCtrl = TextEditingController();
-  final _phoneCtrl = TextEditingController();
-  final _cityCtrl = TextEditingController();
-  final _countryCtrl = TextEditingController(text: 'India');
-  final _pincodeCtrl = TextEditingController();
+  final _first = TextEditingController();
+  final _last = TextEditingController();
+  final _email = TextEditingController();
+  final _phone = TextEditingController();
+  final _pin = TextEditingController();
+  final _city = TextEditingController();
+  final _country = TextEditingController();
 
-  String _checkInTime = '12:00 PM - 2:00 PM';
-  String _purpose = 'leisure';
-  bool _saveForFutureBooking = true;
-  bool _isLoadingSaved = true;
+  bool _saveForFuture = false;
+  String _purpose = 'Leisure';
+  bool _submitted = false;
 
   @override
   void initState() {
     super.initState();
-    _loadSavedDetails();
+    final g = widget.session?.guest;
+    if (g != null) {
+      _first.text = g.firstName;
+      _last.text = g.lastName;
+      _email.text = g.email;
+      _phone.text = g.phone;
+      _pin.text = g.pincode;
+      _city.text = g.city;
+      _country.text = g.country;
+      _saveForFuture = g.saveForFutureBooking;
+      _purpose = g.purpose.isEmpty ? 'Leisure' : '{g.purpose.substring(1)}';
+    }
+    _prefill();
   }
 
-  Future<void> _loadSavedDetails() async {
-    final saved = await StayApiService.getSavedGuestDetails();
-    if (!mounted) return;
-    if (saved != null) {
-      _fullNameCtrl.text = saved.fullName;
-      _lastNameCtrl.text = saved.lastName;
-      _emailCtrl.text = saved.email;
-      _phoneCtrl.text = saved.phone;
-      _pincodeCtrl.text = saved.pincode;
-      _cityCtrl.text = saved.city;
-      if (saved.country.isNotEmpty) _countryCtrl.text = saved.country;
+  Future<void> _prefill() async {
+    final res = await CustomerStayService.getSavedDetails();
+    if (!mounted || !res.ok) return; // not signed in / nothing saved: leave blank
+    final s = res.data!;
+    void fill(TextEditingController c, String? v) {
+      if (c.text.isEmpty && v != null) c.text = v;
     }
-    setState(() => _isLoadingSaved = false);
+
+    setState(() {
+      fill(_first, s.fullName);
+      fill(_last, s.lastName);
+      fill(_email, s.email);
+      fill(_phone, s.phone);
+      fill(_pin, s.pincode);
+      fill(_city, s.city);
+      fill(_country, s.country);
+    });
   }
 
   @override
   void dispose() {
-    _fullNameCtrl.dispose();
-    _lastNameCtrl.dispose();
-    _emailCtrl.dispose();
-    _phoneCtrl.dispose();
-    _cityCtrl.dispose();
-    _countryCtrl.dispose();
-    _pincodeCtrl.dispose();
+    for (final c in [_first, _last, _email, _phone, _pin, _city, _country]) {
+      c.dispose();
+    }
     super.dispose();
+  }
+
+  String? _err(TextEditingController c, {bool required = false, bool email = false}) {
+    if (!_submitted) return null;
+    final v = c.text.trim();
+    if (required && v.isEmpty) return 'Required';
+    if (email && v.isNotEmpty && !RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(v)) {
+      return 'Enter a valid email';
+    }
+    return null;
+  }
+
+  void _next() {
+    setState(() => _submitted = true);
+    final ok = _first.text.trim().isNotEmpty &&
+        _phone.text.trim().isNotEmpty &&
+        _err(_email, email: true) == null;
+    if (!ok) return;
+
+    final session = widget.session;
+    final guest = StayGuestInput(
+      firstName: _first.text.trim(),
+      lastName: _last.text.trim(),
+      email: _email.text.trim(),
+      phone: _phone.text.trim(),
+      pincode: _pin.text.trim(),
+      city: _city.text.trim(),
+      country: _country.text.trim(),
+      purpose: _purpose.toLowerCase(),
+      saveForFutureBooking: _saveForFuture,
+    );
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: widget.nextBuilder ??
+            (_) => StayBookingSummaryScreen(session: session!.copyWith(guest: guest)),
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppColors.background,
-      appBar: CustomerAppBar(
-        title: 'Guest Details',
-        subtitle: '${widget.propertyTitle} • ${widget.roomTitle}',
-      ),
-      body: _isLoadingSaved
-          ? const Center(child: CircularProgressIndicator())
-          : Column(
-              children: [
+      backgroundColor: Colors.white,
+      appBar: bookingAppBar(context, 'Fill your detail'),
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(18, 8, 18, 24),
+        children: [
+          BookingField(
+              label: 'First name',
+              hint: 'Enter first name',
+              controller: _first,
+              errorText: _err(_first, required: true)),
+          BookingField(label: 'Last name', hint: 'Enter last name', controller: _last),
+          BookingField(
+              label: 'Email ID',
+              hint: 'name@example.com',
+              controller: _email,
+              keyboardType: TextInputType.emailAddress,
+              errorText: _err(_email, email: true)),
+          BookingField(
+              label: 'Phone Number',
+              hint: '+91 000 - 000 - 0000',
+              controller: _phone,
+              keyboardType: TextInputType.phone,
+              errorText: _err(_phone, required: true)),
+          BookingField(
+              label: 'Pin / postal code',
+              hint: 'Enter pin code',
+              controller: _pin,
+              keyboardType: TextInputType.number),
+          BookingField(label: 'City', hint: 'Enter city', controller: _city),
+          BookingField(label: 'Country / region', hint: 'Enter country or region', controller: _country),
+          Row(
+            children: [
+              Checkbox(
+                value: _saveForFuture,
+                activeColor: AppColors.primary,
+                onChanged: (v) => setState(() => _saveForFuture = v ?? false),
+              ),
+              const Text('Save for future bookings',
+                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500)),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Row(
+            children: [
+              for (final p in const ['Leisure', 'Business', 'Events'])
                 Expanded(
-                  child: Form(
-                    key: _formKey,
-                    child: ListView(
-                      padding: const EdgeInsets.all(16),
+                  child: InkWell(
+                    onTap: () => setState(() => _purpose = p),
+                    child: Row(
                       children: [
-                        _buildSectionCard(
-                          title: 'Primary Guest Information',
-                          children: [
-                            _buildField(_fullNameCtrl, 'First / Full Name', Icons.person_outline),
-                            const SizedBox(height: 12),
-                            _buildField(_lastNameCtrl, 'Last Name', Icons.person_outline),
-                            const SizedBox(height: 12),
-                            _buildField(_emailCtrl, 'Email Address', Icons.email_outlined,
-                                keyboardType: TextInputType.emailAddress),
-                            const SizedBox(height: 12),
-                            _buildField(_phoneCtrl, 'Phone Number', Icons.phone_outlined,
-                                keyboardType: TextInputType.phone),
-                            const SizedBox(height: 12),
-                            Row(
-                              children: [
-                                Expanded(child: _buildField(_cityCtrl, 'City', Icons.location_city_outlined)),
-                                const SizedBox(width: 12),
-                                Expanded(child: _buildField(_countryCtrl, 'Country', Icons.public_outlined)),
-                              ],
-                            ),
-                            const SizedBox(height: 12),
-                            _buildField(_pincodeCtrl, 'Pincode', Icons.pin_drop_outlined,
-                                keyboardType: TextInputType.number),
-                          ],
+                        Icon(
+                          _purpose == p ? Icons.radio_button_checked : Icons.radio_button_unchecked,
+                          size: 20,
+                          color: _purpose == p ? AppColors.primary : AppColors.textSecondary,
                         ),
-                        const SizedBox(height: 16),
-                        _buildSectionCard(
-                          title: 'Trip Purpose',
-                          children: [
-                            Wrap(
-                              spacing: 8,
-                              children: ['leisure', 'business', 'events'].map((p) {
-                                final selected = _purpose == p;
-                                return ChoiceChip(
-                                  label: Text(p[0].toUpperCase() + p.substring(1)),
-                                  selected: selected,
-                                  selectedColor: AppColors.primaryBackground,
-                                  labelStyle: TextStyle(
-                                    color: selected ? AppColors.primary : AppColors.textPrimary,
-                                    fontWeight: selected ? FontWeight.bold : FontWeight.normal,
-                                  ),
-                                  onSelected: (_) => setState(() => _purpose = p),
-                                );
-                              }).toList(),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 16),
-                        _buildSectionCard(
-                          title: 'Expected Check-in Time',
-                          children: [
-                            Wrap(
-                              spacing: 8,
-                              runSpacing: 8,
-                              children: [
-                                '11:00 AM - 12:00 PM',
-                                '12:00 PM - 2:00 PM',
-                                '2:00 PM - 4:00 PM',
-                                'After 4:00 PM',
-                              ].map((slot) {
-                                final selected = _checkInTime == slot;
-                                return ChoiceChip(
-                                  label: Text(slot, style: const TextStyle(fontSize: 12)),
-                                  selected: selected,
-                                  selectedColor: AppColors.primaryBackground,
-                                  labelStyle: TextStyle(
-                                    color: selected ? AppColors.primary : AppColors.textPrimary,
-                                    fontWeight: selected ? FontWeight.bold : FontWeight.normal,
-                                  ),
-                                  onSelected: (_) => setState(() => _checkInTime = slot),
-                                );
-                              }).toList(),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 8),
-                        CheckboxListTile(
-                          value: _saveForFutureBooking,
-                          onChanged: (v) => setState(() => _saveForFutureBooking = v ?? true),
-                          title: const Text('Save details for future bookings', style: TextStyle(fontSize: 13.5)),
-                          controlAffinity: ListTileControlAffinity.leading,
-                          contentPadding: EdgeInsets.zero,
-                        ),
+                        const SizedBox(width: 6),
+                        Text(p, style: const TextStyle(fontSize: 13)),
                       ],
                     ),
                   ),
                 ),
-                Container(
-                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
-                  decoration: const BoxDecoration(
-                    color: Colors.white,
-                    border: Border(top: BorderSide(color: AppColors.border)),
-                  ),
-                  child: SizedBox(
-                    width: double.infinity,
-                    child: ElevatedButton(
-                      onPressed: () {
-                        if (!_formKey.currentState!.validate()) return;
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (_) => StayBookingSummaryScreen(
-                              propertyId: widget.propertyId,
-                              propertyTitle: widget.propertyTitle,
-                              propertyAddress: widget.propertyAddress,
-                              checkInIso: widget.checkInIso,
-                              checkOutIso: widget.checkOutIso,
-                              roomsCount: widget.roomsCount,
-                              adultsCount: widget.adultsCount,
-                              childrenCount: widget.childrenCount,
-                              hasPets: widget.hasPets,
-                              selectedUnits: widget.selectedUnits,
-                              roomTitle: widget.roomTitle,
-                              ratePlan: widget.ratePlan,
-                              fullName: _fullNameCtrl.text.trim(),
-                              lastName: _lastNameCtrl.text.trim(),
-                              email: _emailCtrl.text.trim(),
-                              phone: _phoneCtrl.text.trim(),
-                              pincode: _pincodeCtrl.text.trim(),
-                              city: _cityCtrl.text.trim(),
-                              country: _countryCtrl.text.trim(),
-                              purpose: _purpose,
-                              saveForFutureBooking: _saveForFutureBooking,
-                              checkInTime: _checkInTime,
-                            ),
-                          ),
-                        );
-                      },
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: AppColors.primary,
-                        foregroundColor: Colors.white,
-                        padding: const EdgeInsets.symmetric(vertical: 14),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                      ),
-                      child: const Text('Review Booking Summary', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-    );
-  }
-
-  Widget _buildSectionCard({required String title, required List<Widget> children}) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.border),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(title, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: AppColors.textPrimary)),
-          const SizedBox(height: 12),
-          ...children,
+            ],
+          ),
+          const SizedBox(height: 28),
+          CustomButton(text: 'Continue', onPressed: _next),
         ],
-      ),
-    );
-  }
-
-  Widget _buildField(
-    TextEditingController ctrl,
-    String label,
-    IconData icon, {
-    TextInputType keyboardType = TextInputType.text,
-  }) {
-    return TextFormField(
-      controller: ctrl,
-      keyboardType: keyboardType,
-      validator: (v) => (v == null || v.trim().isEmpty) ? 'Required' : null,
-      decoration: InputDecoration(
-        labelText: label,
-        prefixIcon: Icon(icon, size: 20, color: AppColors.primary),
-        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
       ),
     );
   }

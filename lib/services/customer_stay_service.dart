@@ -1,0 +1,160 @@
+import 'package:flutter/foundation.dart';
+import '../models/stay/promotion.dart';
+import '../models/stay/property_details.dart';
+import '../models/stay/property_search_card.dart';
+import '../models/stay/saved_guest_details.dart';
+import '../models/stay/stay_availability.dart';
+import '../models/stay/stay_booking_result.dart';
+import '../models/stay/stay_booking_session.dart';
+import '../models/stay/stay_filters.dart';
+import '../models/stay/stay_json.dart';
+import '../models/stay/stay_quote.dart';
+import '../models/stay/stay_search_query.dart';
+import 'api_service.dart';
+
+/// Result of a stay API call: either [data] or an error [message].
+/// The backend returns `{success:false, message}` for validation/business
+/// errors and `{message}` for unhandled ones; both surface as [message].
+class StayResult<T> {
+  final T? data;
+  final String? message;
+  final int? statusCode;
+  const StayResult.ok(T this.data)
+      : message = null,
+        statusCode = null;
+  const StayResult.fail(this.message, {this.statusCode}) : data = null;
+  bool get ok => data != null;
+}
+
+/// Customer Stay API calls. Auth (Bearer token + identity headers) is
+/// attached by [ApiService]; a missing token is fine on the booking
+/// endpoints (they use optional auth).
+class CustomerStayService {
+  static String _msg(Map<String, dynamic> res, String fallback) =>
+      res['message']?.toString() ?? fallback;
+
+  static String _query(Map<String, String> params) => params.entries
+      .map((e) => '{Uri.encodeQueryComponent(e.value)}')
+      .join('&');
+
+  /// `GET /properties/search`
+  static Future<StayResult<PropertySearchResult>> searchProperties(
+    StaySearchQuery query, {
+    StayFilters filters = const StayFilters(),
+  }) async {
+    final params = <String, String>{
+      if (query.destination.isNotEmpty) 'destination': query.destination,
+      ...query.toDateGuestParams(),
+      if (query.travellingWithPets) 'travellingWithPets': 'true',
+      if (query.lat != null) 'lat': '${query.lat}',
+      if (query.lng != null) 'lng': '${query.lng}',
+      ...filters.toQueryParams(),
+    };
+    final res = await ApiService.get('/properties/search?${_query(params)}');
+    if (res['success'] != true) {
+      return StayResult.fail(_msg(res, 'Could not load stays.'), statusCode: res['statusCode'] as int?);
+    }
+    return StayResult.ok(PropertySearchResult.fromJson(res));
+  }
+
+  /// `GET /properties/:id` (propertyId or Mongo _id). Only `details` is used.
+  static Future<StayResult<PropertyDetails>> getPropertyDetails(String id) async {
+    final res = await ApiService.get('/properties/${Uri.encodeComponent(id)}');
+    if (res['success'] != true) {
+      return StayResult.fail(_msg(res, 'Could not load this property.'), statusCode: res['statusCode'] as int?);
+    }
+    final details = res['details'];
+    if (details is! Map) {
+      return const StayResult.fail('Property details were not returned by the server.');
+    }
+    try {
+      return StayResult.ok(PropertyDetails.fromJson(Map<String, dynamic>.from(details)));
+    } catch (e, st) {
+      debugPrint('getPropertyDetails parse error: $e\n$st\nkeys: ${details.keys}');
+      return StayResult.fail('Could not read this property ($e).');
+    }
+  }
+
+  /// `GET /properties/:id/availability`
+  static Future<StayResult<StayAvailability>> getAvailability(
+    String id,
+    StaySearchQuery query,
+  ) async {
+    final res = await ApiService.get(
+        '/properties/{_query(query.toDateGuestParams())}');
+    if (res['success'] != true) {
+      return StayResult.fail(_msg(res, 'Could not load rooms.'), statusCode: res['statusCode'] as int?);
+    }
+    return StayResult.ok(StayAvailability.fromJson(res));
+  }
+
+  /// `POST /bookings/calculate-stay`. An invalid coupon still returns 200;
+  /// read [StayQuote.couponMessage].
+  static Future<StayResult<StayQuote>> calculateStay(StayBookingSession session) async {
+    final res = await ApiService.post('/bookings/calculate-stay', session.toCalculateBody());
+    if (res['success'] != true) {
+      return StayResult.fail(_msg(res, 'Could not calculate the price.'), statusCode: res['statusCode'] as int?);
+    }
+    return StayResult.ok(StayQuote.fromResponse(res));
+  }
+
+  /// `GET /promotions`, filtered to active coupons for stays.
+  static Future<StayResult<List<Promotion>>> getStayCoupons() async {
+    final res = await ApiService.get('/promotions');
+    if (res['success'] != true) {
+      return StayResult.fail(_msg(res, 'Could not load coupons.'), statusCode: res['statusCode'] as int?);
+    }
+    final coupons = StayJson.maps(res['coupons']).map(Promotion.fromJson).where((p) => p.isForStays).toList();
+    return StayResult.ok(coupons);
+  }
+
+  /// `GET /auth/customer/saved-details`. 404 means no matching user.
+  static Future<StayResult<SavedGuestDetails>> getSavedDetails() async {
+    final res = await ApiService.get('/auth/customer/saved-details');
+    if (res['success'] != true) {
+      return StayResult.fail(_msg(res, 'Could not load saved details.'), statusCode: res['statusCode'] as int?);
+    }
+    final raw = res['savedDetails'];
+    if (raw is! Map) {
+      return const StayResult.fail('Saved details were not returned by the server.');
+    }
+    return StayResult.ok(SavedGuestDetails.fromJson(Map<String, dynamic>.from(raw)));
+  }
+
+  /// `POST /bookings/stay`, pay at property.
+  static Future<StayResult<StayBookingResult>> createStayBooking(StayBookingSession session) async {
+    final res = await ApiService.post('/bookings/stay', session.toBookingBody());
+    if (res['success'] != true) {
+      return StayResult.fail(_msg(res, 'Could not create the booking.'), statusCode: res['statusCode'] as int?);
+    }
+    return StayResult.ok(StayBookingResult.fromJson(res));
+  }
+
+  /// `POST /properties/wishlist/toggle`. Returns true when the call succeeded.
+  static Future<bool> toggleWishlist(String propertyId) async {
+    final res = await ApiService.post('/properties/wishlist/toggle', {
+      'itemId': propertyId,
+      'itemType': 'property',
+    });
+    return res['success'] == true;
+  }
+
+  /// `GET /properties/wishlist`: ids plus the full property items.
+  static Future<StayResult<WishlistResult>> getWishlist() async {
+    final res = await ApiService.get('/properties/wishlist');
+    if (res['success'] != true) {
+      return StayResult.fail(_msg(res, 'Could not load your wishlist.'), statusCode: res['statusCode'] as int?);
+    }
+    final items = StayJson.map(res['items']);
+    return StayResult.ok(WishlistResult(
+      ids: StayJson.strings(res['wishlistIds']),
+      properties: StayJson.maps(items['properties']).map(PropertySearchCard.fromJson).toList(),
+    ));
+  }
+}
+
+class WishlistResult {
+  final List<String> ids; // may include non-property ids (e.g. heritage places)
+  final List<PropertySearchCard> properties;
+  const WishlistResult({this.ids = const [], this.properties = const []});
+}

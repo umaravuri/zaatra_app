@@ -5,6 +5,7 @@ import '../../../../models/heritage_place_model.dart';
 import '../../../../models/hotel_model.dart';
 import '../../../../services/heritage_service.dart';
 import 'property_detail_screen_62.dart';
+import '../../../../models/stay/stay_search_query.dart';
 import '../customer-ride/ride_search_screen_42.dart';
 
 class HeritageDetailScreen extends StatefulWidget {
@@ -883,7 +884,10 @@ class _HeritageDetailScreenState extends State<HeritageDetailScreen> {
             Navigator.push(
               context,
               MaterialPageRoute(
-                builder: (context) => PropertyDetailScreen(propertyId: hotel.id),
+                builder: (context) => PropertyDetailScreen(
+                  propertyId: hotel.id,
+                  query: StaySearchQuery(destination: hotel.city),
+                ),
               ),
             );
           },

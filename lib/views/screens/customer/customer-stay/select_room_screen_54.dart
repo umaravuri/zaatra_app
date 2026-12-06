@@ -1,376 +1,431 @@
+// Figma: 1:4343 (Choose Stay)
 import 'package:flutter/material.dart';
 import '../../../../core/constants/app_colors.dart';
-import '../../../../models/stay_models.dart';
-import '../../../../services/stay_api_service.dart';
+import '../../../../models/stay/stay_availability.dart';
+import '../../../../models/stay/stay_booking_session.dart';
+import '../../../../models/stay/stay_quote.dart';
+import '../../../../services/customer_stay_service.dart';
 import '../../../widgets/customer_booking_widgets.dart';
 import 'stay_guest_details_screen.dart';
 
+/// "Choose your stay": recommended package plus the property's room units,
+/// each with occupancy plans. Data from `GET /properties/:id/availability`;
+/// totals from `POST /bookings/calculate-stay`.
 class SelectRoomScreen extends StatefulWidget {
-  final String propertyId;
-  final String propertyTitle;
-  final String propertyAddress;
-  final String checkInIso;
-  final String checkOutIso;
-  final int roomsCount;
-  final int adultsCount;
-  final int childrenCount;
-  final bool hasPets;
-
-  const SelectRoomScreen({
-    super.key,
-    required this.propertyId,
-    this.propertyTitle = '',
-    this.propertyAddress = '',
-    this.checkInIso = '',
-    this.checkOutIso = '',
-    this.roomsCount = 1,
-    this.adultsCount = 2,
-    this.childrenCount = 0,
-    this.hasPets = false,
-  });
+  final StayBookingSession session;
+  const SelectRoomScreen({super.key, required this.session});
 
   @override
   State<SelectRoomScreen> createState() => _SelectRoomScreenState();
 }
 
+class _Pick {
+  int rooms;
+  int guests;
+  _Pick(this.rooms, this.guests);
+}
+
 class _SelectRoomScreenState extends State<SelectRoomScreen> {
-  PropertyAvailabilityResponse? _availability;
-  bool _isLoading = true;
+  static const _months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+  StayAvailability? _availability;
+  bool _loading = true;
   String? _error;
 
-  int _selectedUnitIndex = 0;
-  int _selectedPlanIndex = 0;
-  int _roomsBooked = 1;
+  /// unitId -> chosen rooms + occupancy
+  final Map<String, _Pick> _picks = {};
+  StayQuote? _quote;
+  bool _quoting = false;
+  String? _quoteError;
+  int _quoteSeq = 0;
 
   @override
   void initState() {
     super.initState();
-    _roomsBooked = widget.roomsCount > 0 ? widget.roomsCount : 1;
-    _loadAvailability();
+    _load();
   }
 
-  Future<void> _loadAvailability() async {
+  Future<void> _load() async {
     setState(() {
-      _isLoading = true;
+      _loading = true;
       _error = null;
     });
-    try {
-      final res = await StayApiService.getPropertyAvailability(
-        widget.propertyId,
-        checkIn: widget.checkInIso,
-        checkOut: widget.checkOutIso,
-        rooms: widget.roomsCount,
-        adults: widget.adultsCount,
-        children: widget.childrenCount,
-      );
-      if (!mounted) return;
+    final res = await CustomerStayService.getAvailability(widget.session.propertyId, widget.session.query);
+    if (!mounted) return;
+    setState(() {
+      _loading = false;
+      _availability = res.data;
+      _error = res.ok ? null : res.message;
+    });
+  }
+
+  List<SelectedUnitLine> _lines() => _picks.entries
+      .map((e) => SelectedUnitLine(unitId: e.key, roomsBooked: e.value.rooms, occupancyGuests: e.value.guests))
+      .toList();
+
+  Future<void> _requote() async {
+    final lines = _lines();
+    final seq = ++_quoteSeq;
+    if (lines.isEmpty) {
       setState(() {
-        _availability = res;
-        _isLoading = false;
+        _quote = null;
+        _quoteError = null;
+        _quoting = false;
       });
-    } catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _error = e.toString();
-        _isLoading = false;
-      });
+      return;
     }
+    setState(() {
+      _quoting = true;
+      _quoteError = null;
+    });
+    final res = await CustomerStayService.calculateStay(widget.session.copyWith(selectedUnits: lines));
+    if (!mounted || seq != _quoteSeq) return;
+    setState(() {
+      _quoting = false;
+      _quote = res.data;
+      _quoteError = res.ok ? null : res.message;
+    });
+  }
+
+  void _select(StayUnit unit, OccupancyPlan plan) {
+    _picks[unit.unitId] = _Pick(_picks[unit.unitId]?.rooms ?? 1, plan.guests);
+    setState(() {});
+    _requote();
+  }
+
+  void _setRooms(StayUnit unit, int rooms) {
+    if (rooms <= 0) {
+      _picks.remove(unit.unitId);
+    } else {
+      _picks[unit.unitId]!.rooms = rooms.clamp(1, unit.availableRooms);
+    }
+    setState(() {});
+    _requote();
+  }
+
+  void _applyPackage(RecommendedPackage p) {
+    _picks
+      ..clear()
+      ..addEntries(p.selectedUnits.map((l) => MapEntry(l.unitId, _Pick(l.roomsBooked, l.occupancyGuests))));
+    setState(() {});
+    _requote();
+  }
+
+  void _goNext() {
+    final lines = _lines();
+    if (lines.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Please select a room to continue')));
+      return;
+    }
+    if (_quote == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(_quoteError ?? 'Calculating the price, please wait')),
+      );
+      return;
+    }
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => StayGuestDetailsScreen(session: widget.session.copyWith(selectedUnits: lines, quote: _quote)),
+      ),
+    );
+  }
+
+  String _fmt(DateTime d) => '${d.day} ${_months[d.month - 1].toLowerCase()}';
+
+  String _title() {
+    final q = widget.session.query;
+    if (q.checkIn != null && q.checkOut != null) {
+      return 'Choose your stay ${_fmt(q.checkIn!)} - ${_fmt(q.checkOut!)}';
+    }
+    return 'Choose your stay';
   }
 
   @override
   Widget build(BuildContext context) {
-    if (_isLoading) {
-      return Scaffold(
-        backgroundColor: AppColors.background,
-        appBar: CustomerAppBar(title: 'Choose Stay', subtitle: widget.propertyTitle),
-        body: const Center(child: CircularProgressIndicator()),
-      );
+    final totalRooms = _picks.values.fold(0, (a, p) => a + p.rooms);
+    final q = _quote;
+    String? subtitle;
+    if (_quoting) {
+      subtitle = 'Calculating price...';
+    } else if (_quoteError != null) {
+      subtitle = _quoteError;
+    } else if (q != null) {
+      subtitle = [
+        if (q.roomPriceTotal != null) '₹${q.roomPriceTotal!.round()}',
+        if (q.taxesAndCharges != null) '+ ₹${q.taxesAndCharges!.round()} Taxes and charges',
+      ].join(' ');
     }
+    return Scaffold(
+      backgroundColor: Colors.white,
+      appBar: bookingAppBar(context, _title()),
+      body: _buildBody(),
+      bottomNavigationBar: _availability == null
+          ? null
+          : PriceBreakdownBar(
+              title: totalRooms == 0 ? 'No room selected' : '$totalRooms ${totalRooms == 1 ? 'Room' : 'Rooms'}',
+              subtitle: subtitle,
+              buttonText: 'Reserve',
+              onPressed: _goNext,
+            ),
+    );
+  }
 
+  Widget _buildBody() {
+    if (_loading) return const Center(child: CircularProgressIndicator(color: AppColors.primary));
     if (_error != null || _availability == null) {
-      return Scaffold(
-        backgroundColor: AppColors.background,
-        appBar: CustomerAppBar(title: 'Choose Stay', subtitle: widget.propertyTitle),
-        body: Center(
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
           child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
+            mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(Icons.error_outline, size: 48, color: Colors.red.shade300),
+              Text(_error ?? 'Could not load rooms.',
+                  textAlign: TextAlign.center, style: const TextStyle(color: AppColors.textSecondary)),
               const SizedBox(height: 12),
-              const Text('Failed to load room availability'),
-              const SizedBox(height: 8),
-              ElevatedButton(onPressed: _loadAvailability, child: const Text('Retry')),
+              TextButton(onPressed: _load, child: const Text('Retry')),
             ],
           ),
         ),
       );
     }
-
-    final avail = _availability!;
-    final units = avail.units.where((u) => !u.isBlocked && u.availableRooms > 0).toList();
-    if (units.isEmpty) {
-      return Scaffold(
-        backgroundColor: AppColors.background,
-        appBar: CustomerAppBar(title: 'Choose Stay', subtitle: avail.title),
-        body: const Center(child: Text('No rooms available for the selected dates.')),
-      );
-    }
-
-    if (_selectedUnitIndex >= units.length) _selectedUnitIndex = 0;
-    final selectedUnit = units[_selectedUnitIndex];
-    final plans = selectedUnit.occupancyPlans;
-    if (_selectedPlanIndex >= plans.length) _selectedPlanIndex = 0;
-    final selectedPlan = plans.isNotEmpty ? plans[_selectedPlanIndex] : null;
-
-    final nightlyRate = selectedPlan?.nightlyRate ?? selectedUnit.nightlyRate;
-    final totalWithTaxes = (selectedPlan?.totalWithTaxes ?? selectedUnit.totalWithTaxes) * _roomsBooked;
-
-    return Scaffold(
-      backgroundColor: AppColors.background,
-      appBar: CustomerAppBar(
-        title: avail.headerTitle.isNotEmpty ? avail.headerTitle : 'Choose Stay',
-        subtitle: avail.title,
-      ),
-      body: Column(
-        children: [
-          Expanded(
-            child: ListView(
-              padding: const EdgeInsets.all(16),
-              children: [
-                if (avail.recommendedPackage != null) ...[
-                  Container(
-                    padding: const EdgeInsets.all(14),
-                    decoration: BoxDecoration(
-                      color: AppColors.primaryBackground,
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(color: AppColors.primary.withValues(alpha: 0.3)),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          avail.recommendedPackage!.title,
-                          style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: AppColors.primary),
-                        ),
-                        if (avail.recommendedPackage!.summaryText.isNotEmpty) ...[
-                          const SizedBox(height: 4),
-                          Text(avail.recommendedPackage!.summaryText, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
-                        ],
-                        if (avail.recommendedPackage!.totalPriceText.isNotEmpty) ...[
-                          const SizedBox(height: 4),
-                          Text(avail.recommendedPackage!.totalPriceText, style: const TextStyle(fontSize: 13, color: AppColors.textSecondary)),
-                        ],
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                ],
-
-                if (plans.isNotEmpty) ...[
-                  const Text(
-                    'Select Occupancy Plan',
-                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: AppColors.textPrimary),
-                  ),
-                  const SizedBox(height: 8),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: List.generate(plans.length, (i) {
-                      final p = plans[i];
-                      final isSelected = _selectedPlanIndex == i;
-                      return ChoiceChip(
-                        label: Text(p.label),
-                        selected: isSelected,
-                        onSelected: (_) => setState(() => _selectedPlanIndex = i),
-                        selectedColor: AppColors.primaryBackground,
-                        labelStyle: TextStyle(
-                          color: isSelected ? AppColors.primary : AppColors.textPrimary,
-                          fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
-                        ),
-                      );
-                    }),
-                  ),
-                  const SizedBox(height: 16),
-                ],
-
-                ...List.generate(units.length, (index) {
-                  final unit = units[index];
-                  final isSelected = _selectedUnitIndex == index;
-                  return GestureDetector(
-                    onTap: () {
-                      setState(() {
-                        _selectedUnitIndex = index;
-                        _selectedPlanIndex = 0;
-                        if (_roomsBooked > unit.availableRooms) {
-                          _roomsBooked = unit.availableRooms;
-                        }
-                      });
-                    },
-                    child: Container(
-                      margin: const EdgeInsets.only(bottom: 14),
-                      padding: const EdgeInsets.all(14),
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(16),
-                        border: Border.all(
-                          color: isSelected ? AppColors.primary : AppColors.border,
-                          width: isSelected ? 2 : 1,
-                        ),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              Expanded(
-                                child: Text(
-                                  unit.roomName,
-                                  style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: AppColors.textPrimary),
-                                ),
-                              ),
-                              Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                                decoration: BoxDecoration(
-                                  color: unit.bookingAcceptance == 'instant'
-                                      ? const Color(0xFFE8F5E9)
-                                      : const Color(0xFFFFF3E0),
-                                  borderRadius: BorderRadius.circular(8),
-                                ),
-                                child: Text(
-                                  unit.bookingAcceptance == 'instant' ? 'Instant' : 'Request',
-                                  style: TextStyle(
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w600,
-                                    color: unit.bookingAcceptance == 'instant'
-                                        ? const Color(0xFF2E7D32)
-                                        : const Color(0xFFE65100),
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 6),
-                          Text(
-                            'Max ${unit.maxGuests} guests • ${unit.availableRooms} available${unit.roomSize.isNotEmpty ? ' • ${unit.roomSize} ${unit.roomSizeUnit}' : ''}',
-                            style: const TextStyle(fontSize: 12.5, color: AppColors.textSecondary),
-                          ),
-                          if (unit.amenities.isNotEmpty) ...[
-                            const SizedBox(height: 8),
-                            Wrap(
-                              spacing: 6,
-                              runSpacing: 4,
-                              children: unit.amenities.take(5).map((a) => Chip(
-                                label: Text(a, style: const TextStyle(fontSize: 11)),
-                                materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                                visualDensity: VisualDensity.compact,
-                              )).toList(),
-                            ),
-                          ],
-                          const SizedBox(height: 10),
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              Text(
-                                '₹${unit.nightlyRate.toStringAsFixed(0)} / night',
-                                style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: AppColors.primary),
-                              ),
-                              if (isSelected)
-                                Row(
-                                  children: [
-                                    IconButton(
-                                      icon: const Icon(Icons.remove_circle_outline),
-                                      onPressed: _roomsBooked > 1
-                                          ? () => setState(() => _roomsBooked--)
-                                          : null,
-                                    ),
-                                    Text('$_roomsBooked', style: const TextStyle(fontWeight: FontWeight.bold)),
-                                    IconButton(
-                                      icon: const Icon(Icons.add_circle_outline),
-                                      onPressed: _roomsBooked < unit.availableRooms
-                                          ? () => setState(() => _roomsBooked++)
-                                          : null,
-                                    ),
-                                  ],
-                                ),
-                            ],
-                          ),
-                        ],
-                      ),
-                    ),
-                  );
-                }),
-              ],
+    final a = _availability!;
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+      children: [
+        if (a.recommendedPackage != null) _recommendedCard(a.recommendedPackage!),
+        if (a.units.isEmpty)
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: 32),
+            child: Center(
+              child: Text('No rooms are available for these dates.',
+                  style: TextStyle(color: AppColors.textSecondary)),
             ),
           ),
-          Container(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
-            decoration: const BoxDecoration(
-              color: Colors.white,
-              border: Border(top: BorderSide(color: AppColors.border)),
-            ),
-            child: Row(
-              children: [
-                Column(
+        for (final u in a.units) _roomCard(u),
+      ],
+    );
+  }
+
+  String _bedsText(Map<String, dynamic> beds) => beds.entries
+      .where((e) => e.value is num && (e.value as num) > 0)
+      .map((e) => '${e.value} ${e.key}')
+      .join(', ');
+
+  List<String> _specs(StayUnit u) => [
+        if (_bedsText(u.beds).isNotEmpty) _bedsText(u.beds),
+        if (u.roomSize != null) 'Size ${u.roomSize} ${u.roomSizeUnit ?? ''}'.trim(),
+        if (u.maxGuests != null) 'Up to ${u.maxGuests} guests',
+      ];
+
+  Widget _recommendedCard(RecommendedPackage p) {
+    final lines = p.selectedUnits.map((l) => '${l.roomsBooked}x ${l.unitName ?? ''}'.trim()).toList();
+    return _card(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
                   children: [
-                    Text(
-                      '₹${totalWithTaxes.toStringAsFixed(0)}',
-                      style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: AppColors.primary),
-                    ),
-                    Text(
-                      '$_roomsBooked room(s) • ${selectedUnit.nights} night(s) incl. taxes',
-                      style: const TextStyle(fontSize: 11.5, color: AppColors.textSecondary),
-                    ),
+                    if (p.title != null)
+                      Text(p.title!, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
+                    if (p.subtitle != null) ...[
+                      const SizedBox(height: 4),
+                      Text(p.subtitle!, style: const TextStyle(fontSize: 13, color: AppColors.textMuted)),
+                    ],
+                    if (lines.isNotEmpty) ...[
+                      const SizedBox(height: 8),
+                      for (final l in lines) Text(l, style: const TextStyle(fontSize: 13)),
+                    ],
                   ],
                 ),
-                const SizedBox(width: 16),
-                Expanded(
-                  child: ElevatedButton(
-                    onPressed: () {
-                      final selectedUnits = [
-                        {
-                          'unitId': selectedUnit.unitId,
-                          'roomsBooked': _roomsBooked,
-                          'occupancyGuests': selectedPlan?.guests ?? selectedUnit.maxGuests,
-                        }
-                      ];
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => StayGuestDetailsScreen(
-                            propertyId: widget.propertyId,
-                            propertyTitle: avail.title,
-                            propertyAddress: widget.propertyAddress,
-                            checkInIso: widget.checkInIso,
-                            checkOutIso: widget.checkOutIso,
-                            roomsCount: _roomsBooked,
-                            adultsCount: widget.adultsCount,
-                            childrenCount: widget.childrenCount,
-                            hasPets: widget.hasPets,
-                            selectedUnits: selectedUnits,
-                            roomTitle: selectedUnit.roomName,
-                            pricePerNight: nightlyRate,
-                            ratePlan: selectedPlan?.label ?? 'Standard Rate',
-                          ),
-                        ),
-                      );
-                    },
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: AppColors.primary,
-                      foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(vertical: 14),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                    ),
-                    child: const Text('Continue', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
-                  ),
-                ),
-              ],
+              ),
+              if (p.selectedUnits.isNotEmpty && p.selectedUnits.first.image != null)
+                BookingImage(path: p.selectedUnits.first.image!, width: 62, height: 62),
+            ],
+          ),
+          if (p.cancellationText != null) ...[
+            const SizedBox(height: 8),
+            Row(children: [
+              const Icon(Icons.cancel_outlined, size: 14),
+              const SizedBox(width: 6),
+              Expanded(child: Text(p.cancellationText!, style: const TextStyle(fontSize: 11))),
+            ]),
+          ],
+          if (p.paymentText != null) ...[
+            const SizedBox(height: 8),
+            Text(p.paymentText!, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600)),
+          ],
+          if (p.totalPriceText != null) ...[
+            const SizedBox(height: 8),
+            Text(p.totalPriceText!, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+          ],
+          const SizedBox(height: 14),
+          SizedBox(
+            width: double.infinity,
+            height: 46,
+            child: ElevatedButton(
+              onPressed: () => _applyPackage(p),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.primary,
+                foregroundColor: Colors.white,
+                elevation: 0,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+              ),
+              child: const Text('Select this package', style: TextStyle(fontSize: 15)),
             ),
           ),
         ],
       ),
+    );
+  }
+
+  Widget _roomCard(StayUnit u) {
+    final pick = _picks[u.unitId];
+    final image = u.image ?? (u.photos.isNotEmpty ? u.photos.first : null);
+    return _card(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(u.roomName, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
+                    const SizedBox(height: 6),
+                    for (final s in _specs(u))
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 2),
+                        child: Text(s, style: const TextStyle(fontSize: 11, color: AppColors.textSecondary)),
+                      ),
+                    Text(
+                      u.canBook ? '${u.availableRooms} left' : 'Not available',
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                        color: u.canBook ? const Color(0xFF2E7D32) : Colors.redAccent,
+                      ),
+                    ),
+                    if (u.bookingAcceptance == 'review_request')
+                      const Text('Host approval required',
+                          style: TextStyle(fontSize: 11, color: AppColors.textSecondary)),
+                  ],
+                ),
+              ),
+              if (image != null) BookingImage(path: image, width: 62, height: 62),
+            ],
+          ),
+          if (u.canBook && u.occupancyPlans.isNotEmpty) ...[
+            const SizedBox(height: 14),
+            Container(
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(color: const Color(0xFFF1EEFB), borderRadius: BorderRadius.circular(10)),
+              child: Column(
+                children: [
+                  for (final plan in u.occupancyPlans) _planTile(u, plan, pick?.guests == plan.guests),
+                ],
+              ),
+            ),
+          ],
+          if (pick != null) ...[
+            const SizedBox(height: 10),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                const Text('Rooms', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+                Row(
+                  children: [
+                    IconButton(
+                      icon: const Icon(Icons.remove_circle_outline),
+                      onPressed: () => _setRooms(u, pick.rooms - 1),
+                    ),
+                    Text('${pick.rooms}', style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
+                    IconButton(
+                      icon: const Icon(Icons.add_circle_outline),
+                      onPressed: pick.rooms < u.availableRooms ? () => _setRooms(u, pick.rooms + 1) : null,
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _planTile(StayUnit u, OccupancyPlan plan, bool selected) {
+    final price = plan.totalWithTaxes != null ? 'Total ₹${plan.totalWithTaxes!.round()}' : null;
+    return GestureDetector(
+      onTap: () => _select(u, plan),
+      child: Container(
+        width: double.infinity,
+        margin: const EdgeInsets.only(bottom: 8),
+        padding: const EdgeInsets.all(10),
+        decoration: BoxDecoration(
+          color: const Color(0xFFEAE5FA),
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: selected ? AppColors.primary : Colors.transparent, width: 1.5),
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _planLine(Icons.person_outline, plan.label ?? '${plan.guests} guests'),
+                  if (plan.refundableText != null) _planLine(Icons.cancel_outlined, plan.refundableText!),
+                  if (plan.paymentModeText != null) _planLine(Icons.payments_outlined, plan.paymentModeText!),
+                  if (plan.nightlyRate != null)
+                    _planLine(Icons.receipt_long_outlined, '₹${plan.nightlyRate!.round()} per night'),
+                  if (price != null)
+                    Text(price, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+                ],
+              ),
+            ),
+            Icon(
+              selected ? Icons.radio_button_checked : Icons.radio_button_unchecked,
+              size: 20,
+              color: AppColors.textPrimary,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _planLine(IconData icon, String text) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 6),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, size: 14, color: AppColors.textSecondary),
+          const SizedBox(width: 6),
+          Expanded(child: Text(text, style: const TextStyle(fontSize: 11, color: AppColors.textSecondary))),
+        ],
+      ),
+    );
+  }
+
+  Widget _card({required Widget child}) {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 14),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: const Color(0xFFE4DEF7)),
+      ),
+      child: child,
     );
   }
 }

@@ -233,7 +233,7 @@ class HeritageService {
   }) async {
     try {
       if (placeId != null && placeId.isNotEmpty) {
-        final endpoint = '/heritage/$placeId/nearby-properties?radius=$radius&limit=$limit&sort=$sort';
+        final endpoint = '/heritage/radius&limit=sort';
         final response = await ApiService.get(endpoint);
         if (response['success'] == true) {
           final data = response['data'] is Map<String, dynamic>
@@ -266,7 +266,7 @@ class HeritageService {
       debugPrint('HeritageService.getNearbyHotels (using curated fallback): $e');
     }
 
-    return getHotelsForCity(city);
+    return const <Hotel>[];
   }
 
   /// 5. Get Nearby Properties by Arbitrary GPS Coordinates
@@ -279,7 +279,7 @@ class HeritageService {
     String sort = 'distance_asc',
   }) async {
     try {
-      final endpoint = '/heritage/nearby-properties?lat=$lat&lng=$lng&radius=$radius&limit=$limit&sort=$sort';
+      final endpoint = '/heritage/nearby-properties?lat=lng&radius=limit&sort=$sort';
       final response = await ApiService.get(endpoint);
       if (response['success'] == true) {
         final data = response['data'] is Map<String, dynamic>

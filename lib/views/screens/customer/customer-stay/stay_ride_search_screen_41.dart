@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../../../core/constants/app_colors.dart';
+import '../../../../models/stay/stay_search_query.dart';
 import 'stay_search_results_screen_45.dart';
 
 class StayRideSearchScreen extends StatefulWidget {
@@ -20,22 +21,22 @@ class StayRideSearchScreen extends StatefulWidget {
 
 class _StayRideSearchScreenState extends State<StayRideSearchScreen> {
   late final TextEditingController _destinationController;
-  late DateTime _checkInDate;
-  late DateTime _checkOutDate;
+  DateTime? _checkInDate;
+  DateTime? _checkOutDate;
 
-  int _rooms = 4;
-  int _adults = 4;
-  int _childrens = 1;
+  int _rooms = 1;
+  int _adults = 2;
+  int _children = 0;
   bool _travellingWithPets = false;
 
   @override
   void initState() {
     super.initState();
     _destinationController = TextEditingController(
-      text: widget.initialDestination ?? 'Goa, India',
+      text: widget.initialDestination ?? '',
     );
-    _checkInDate = widget.initialCheckIn ?? DateTime(2026, 8, 12);
-    _checkOutDate = widget.initialCheckOut ?? DateTime(2026, 8, 15);
+    _checkInDate = widget.initialCheckIn;
+    _checkOutDate = widget.initialCheckOut;
   }
 
   @override
@@ -44,40 +45,28 @@ class _StayRideSearchScreenState extends State<StayRideSearchScreen> {
     super.dispose();
   }
 
+  static const _months = [
+    'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+    'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'
+  ];
+  static const _days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+
+  String _fmt(DateTime d) => '${_days[d.weekday - 1]} ${d.day} ${_months[d.month - 1]}';
+
   String _formatDateRange() {
-    final months = [
-      'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
-      'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'
-    ];
-    final days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-
-    final inDay = _checkInDate.day;
-    final inMonth = months[_checkInDate.month - 1];
-    final outDay = _checkOutDate.day;
-    final outMonth = months[_checkOutDate.month - 1];
-    final outWeekday = days[_checkOutDate.weekday - 1];
-
-    return '$inDay $inMonth, Aug - $outWeekday $outDay $outMonth, Aug';
-  }
-
-  String _formatDateShort(DateTime date) {
-    final months = [
-      'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
-      'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'
-    ];
-    return '${date.day} ${months[date.month - 1]}';
+    if (_checkInDate == null || _checkOutDate == null) return 'Select check-in and check-out';
+    return '${_fmt(_checkInDate!)} - ${_fmt(_checkOutDate!)}';
   }
 
   Future<void> _pickDateRange() async {
     final now = DateTime.now();
     final picked = await showDateRangePicker(
       context: context,
-      firstDate: now.isBefore(_checkInDate) ? now : _checkInDate.subtract(const Duration(days: 30)),
-      lastDate: DateTime(2028),
-      initialDateRange: DateTimeRange(
-        start: _checkInDate,
-        end: _checkOutDate,
-      ),
+      firstDate: DateTime(now.year, now.month, now.day),
+      lastDate: DateTime(now.year + 2),
+      initialDateRange: (_checkInDate != null && _checkOutDate != null)
+          ? DateTimeRange(start: _checkInDate!, end: _checkOutDate!)
+          : null,
       builder: (context, child) {
         return Theme(
           data: Theme.of(context).copyWith(
@@ -129,30 +118,32 @@ class _StayRideSearchScreenState extends State<StayRideSearchScreen> {
     );
   }
 
-  String _formatDateIso(DateTime dt) {
-    final m = dt.month.toString().padLeft(2, '0');
-    final d = dt.day.toString().padLeft(2, '0');
-    return '${dt.year}-$m-$d';
-  }
-
   void _executeSearch() {
     final dest = _destinationController.text.trim();
-    final queryCity = dest.isEmpty ? 'Goa, India' : dest;
+    if (dest.isEmpty || _checkInDate == null || _checkOutDate == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(dest.isEmpty
+              ? 'Please enter a destination'
+              : 'Please select your check-in and check-out dates'),
+        ),
+      );
+      return;
+    }
 
     Navigator.push(
       context,
       MaterialPageRoute(
         builder: (context) => StaySearchResultsScreen(
-          destinationCity: queryCity,
-          checkInDate: _formatDateShort(_checkInDate),
-          checkOutDate: _formatDateShort(_checkOutDate),
-          checkInIso: _formatDateIso(_checkInDate),
-          checkOutIso: _formatDateIso(_checkOutDate),
-          guestsSummary: '$_adults guest, $_childrens child, $_rooms room',
-          roomsCount: _rooms,
-          adultsCount: _adults,
-          childrenCount: _childrens,
-          hasPets: _travellingWithPets,
+          query: StaySearchQuery(
+            destination: dest,
+            checkIn: _checkInDate,
+            checkOut: _checkOutDate,
+            rooms: _rooms,
+            adults: _adults,
+            children: _children,
+            travellingWithPets: _travellingWithPets,
+          ),
         ),
       ),
     );
@@ -311,7 +302,7 @@ class _StayRideSearchScreenState extends State<StayRideSearchScreen> {
                                 ),
                                 const SizedBox(height: 4),
                                 Text(
-                                  '$_rooms Rooms , $_adults Adults , $_childrens childrens',
+                                  '$_rooms ${_rooms == 1 ? 'Room' : 'Rooms'}, $_adults ${_adults == 1 ? 'Adult' : 'Adults'}, $_children ${_children == 1 ? 'Child' : 'Children'}',
                                   style: const TextStyle(
                                     fontSize: 15,
                                     fontWeight: FontWeight.bold,
@@ -350,11 +341,11 @@ class _StayRideSearchScreenState extends State<StayRideSearchScreen> {
                       const SizedBox(height: 16),
                       _buildStepperRow(
                         label: "Children's",
-                        count: _childrens,
-                        onDecrement: _childrens > 0
-                            ? () => setState(() => _childrens--)
+                        count: _children,
+                        onDecrement: _children > 0
+                            ? () => setState(() => _children--)
                             : null,
-                        onIncrement: () => setState(() => _childrens++),
+                        onIncrement: () => setState(() => _children++),
                       ),
 
                       const Padding(
