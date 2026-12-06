@@ -345,97 +345,9 @@ class _DriverProfileSettingsScreenState extends State<DriverProfileSettingsScree
       }
 
       // 2. Fetch live Vehicle Info (GET /api/drivers/profile/vehicle)
-      if (!loadedFullProfile) {
-      try {
-        final vehRes = await DriverService.getVehicleInfo(phone: currentPhone);
-        if (vehRes['success'] == true) {
-          final v = vehRes['vehicleInformation'] ?? vehRes['data'] ?? vehRes;
-          if (v is Map) {
-            final vPhone = v['phone'] ?? v['phoneNumber'];
-            final bool vMatches = cleanDigits.isEmpty || vPhone == null || _matchesCurrentPhone(vPhone, cleanDigits);
-            if (vMatches) {
-              _applyVehiclePayload(v);
-            }
-          }
-        }
-      } catch (_) {}
-      }
+      // Vehicle, License, and Bank are lazy-loaded when their modals are opened.
 
-      // 3. Fetch live Driving License (GET /api/drivers/profile/license)
-      if (!loadedFullProfile) {
-      try {
-        final licRes = await DriverService.getDrivingLicenseInfo(phone: currentPhone);
-        if (licRes['success'] == true) {
-          final l = licRes['drivingLicense'] ?? licRes['licenseInformation'] ?? licRes['data'] ?? licRes;
-          if (l is Map) {
-            final lPhone = l['phone'] ?? l['phoneNumber'];
-            final bool lMatches = cleanDigits.isEmpty || lPhone == null || _matchesCurrentPhone(lPhone, cleanDigits);
-            if (lMatches) {
-              _applyLicensePayload(l);
-            }
-          }
-        }
-      } catch (_) {}
-      }
-
-      // 4. Fetch live Bank Account (GET /api/drivers/profile/bank)
-      try {
-        final bankRes = await DriverService.getBankAccountInfo(phone: currentPhone);
-        if (bankRes['success'] == true) {
-          final b = bankRes['bankInformation'] ?? bankRes['data'] ?? bankRes;
-          if (b is Map) {
-            final bPhone = b['phone'] ?? b['phoneNumber'];
-            final bool bMatches = cleanDigits.isEmpty || bPhone == null || _matchesCurrentPhone(bPhone, cleanDigits);
-            if (bMatches) {
-              if (b['accountHolder'] != null) _accountHolder = b['accountHolder'].toString();
-              if (b['bankName'] != null) _bankName = b['bankName'].toString();
-              if (b['accountNumber'] != null) _accountNumber = b['accountNumber'].toString();
-              if (b['ifscCode'] != null) _ifscCode = b['ifscCode'].toString();
-              if (b['payoutStatus'] != null) _payoutStatus = b['payoutStatus'].toString();
-            }
-          }
-        }
-      } catch (_) {}
-
-      // 5. Fetch live Dashboard Summary (GET /api/drivers/dashboard-summary)
-      try {
-        final summary = await DriverService.getDashboardSummary(phone: currentPhone);
-        if (summary['success'] == true) {
-          final summaryProfile = summary['driverProfile'] is Map ? (summary['driverProfile'] as Map) : null;
-          final sumPhone = summaryProfile?['phone'] ?? summaryProfile?['phoneNumber'] ?? summary['phone'];
-          final String? sumDriverId = summary['driverId']?.toString() ?? summaryProfile?['driverId']?.toString();
-          final bool isMadhavSeed = (sumDriverId == 'D-101' || 
-                                     summaryProfile?['name']?.toString().toLowerCase() == 'madhav') && 
-                                     cleanDigits != '7417417417';
-          final bool sumMatches = !isMadhavSeed && 
-              (cleanDigits.isEmpty || sumPhone == null || _matchesCurrentPhone(sumPhone, cleanDigits));
-
-          if (sumMatches && summaryProfile != null) {
-            if (summaryProfile['name'] != null && summaryProfile['name'].toString().isNotEmpty) {
-              _driverName = summaryProfile['name'].toString();
-            }
-            if (summaryProfile['email'] != null && summaryProfile['email'].toString().isNotEmpty) {
-              _driverEmail = summaryProfile['email'].toString();
-            }
-            if (summaryProfile['phone'] != null && summaryProfile['phone'].toString().isNotEmpty) {
-              _driverPhone = summaryProfile['phone'].toString();
-            }
-            final sumPhoto = summaryProfile['avatarUrl'] ??
-                summaryProfile['driverPhotoUrl'] ??
-                summaryProfile['driverPhoto'] ??
-                summaryProfile['avatar'] ??
-                summaryProfile['photo'];
-            if (sumPhoto != null && sumPhoto.toString().trim().isNotEmpty) {
-              _avatarUrl = sumPhoto.toString().trim();
-            }
-            if (summary['stats'] is Map && summary['stats']['ratings'] != null) {
-              _rating = summary['stats']['ratings'].toString();
-            }
-          }
-        }
-      } catch (_) {}
-
-      // 6. Fetch driver approval status if available
+      // 5. Fetch driver approval status if available
       try {
         final status = await DriverService.getDriverApprovalStatus(phone: currentPhone);
         if (status['success'] == true && status['driver'] is Map) {
@@ -1234,7 +1146,60 @@ class _DriverProfileSettingsScreenState extends State<DriverProfileSettingsScree
     return '${(bytes / 1024).toStringAsFixed(1)} KB';
   }
 
+  bool _vehicleLoaded = false;
+  bool _licenseLoaded = false;
+  bool _bankLoaded = false;
+
+  Future<void> _ensureVehicleLoaded() async {
+    if (_vehicleLoaded) return;
+    _vehicleLoaded = true;
+    try {
+      final vehRes = await DriverService.getVehicleInfo(phone: _driverPhone);
+      if (vehRes['success'] == true) {
+        final v = vehRes['vehicleInformation'] ?? vehRes['data'] ?? vehRes;
+        if (v is Map && mounted) {
+          setState(() => _applyVehiclePayload(v));
+        }
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _ensureLicenseLoaded() async {
+    if (_licenseLoaded) return;
+    _licenseLoaded = true;
+    try {
+      final licRes = await DriverService.getDrivingLicenseInfo(phone: _driverPhone);
+      if (licRes['success'] == true) {
+        final l = licRes['drivingLicense'] ?? licRes['licenseInformation'] ?? licRes['data'] ?? licRes;
+        if (l is Map && mounted) {
+          setState(() => _applyLicensePayload(l));
+        }
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _ensureBankLoaded() async {
+    if (_bankLoaded) return;
+    _bankLoaded = true;
+    try {
+      final bankRes = await DriverService.getBankAccountInfo(phone: _driverPhone);
+      if (bankRes['success'] == true) {
+        final b = bankRes['bankInformation'] ?? bankRes['data'] ?? bankRes;
+        if (b is Map && mounted) {
+          setState(() {
+            if (b['accountHolder'] != null) _accountHolder = b['accountHolder'].toString();
+            if (b['bankName'] != null) _bankName = b['bankName'].toString();
+            if (b['accountNumber'] != null) _accountNumber = b['accountNumber'].toString();
+            if (b['ifscCode'] != null) _ifscCode = b['ifscCode'].toString();
+            if (b['payoutStatus'] != null) _payoutStatus = b['payoutStatus'].toString();
+          });
+        }
+      }
+    } catch (_) {}
+  }
+
   void _showVehicleInfoModal() {
+    _ensureVehicleLoaded();
     String cleanCtrl(String v) => (v == '-' || v.toLowerCase().contains('merced') || v.toLowerCase().contains('benz')) ? '' : v;
     final nameCtrl = TextEditingController(text: cleanCtrl(_vehicleName));
     final makeCtrl = TextEditingController(text: cleanCtrl(_vehicleMake));
@@ -1639,6 +1604,7 @@ class _DriverProfileSettingsScreenState extends State<DriverProfileSettingsScree
 
   // 3. Driving License Modal (View | Edit)
   void _showDrivingLicenseModal() {
+    _ensureLicenseLoaded();
     final numberCtrl = TextEditingController(
       text: _licenseNumber == '-' ? '' : _licenseNumber,
     );
@@ -1725,11 +1691,6 @@ class _DriverProfileSettingsScreenState extends State<DriverProfileSettingsScree
                         url: _dlFrontDocumentUrl,
                         localFile: dlFrontFile,
                       ),
-                      _buildUploadedDocumentRow(
-                        title: 'Driving License (Back)',
-                        url: _dlBackDocumentUrl,
-                        localFile: dlBackFile,
-                      ),
                       const SizedBox(height: 24),
                       Row(
                         children: [
@@ -1785,23 +1746,6 @@ class _DriverProfileSettingsScreenState extends State<DriverProfileSettingsScree
                               setModalState(() {
                                 dlFrontName = 'size)';
                                 dlFrontFile = fileObj;
-                              });
-                            },
-                          );
-                        },
-                      ),
-                      _buildDocumentUploadBox(
-                        title: 'Driving License (Back)',
-                        subtitle: 'Upload rear photo of license (Max: 3 MB)',
-                        fileName: dlBackName,
-                        onPick: () {
-                          _showDocumentSourcePickerSheet(
-                            context: context,
-                            title: 'Upload DL (Back)',
-                            onSelected: (fileObj, name, size) {
-                              setModalState(() {
-                                dlBackName = 'size)';
-                                dlBackFile = fileObj;
                               });
                             },
                           );
@@ -1908,6 +1852,7 @@ class _DriverProfileSettingsScreenState extends State<DriverProfileSettingsScree
   // 4. Bank Account Modal (View | Edit)
   // ignore: unused_element
   void _showBankAccountModal() {
+    _ensureBankLoaded();
     final holderCtrl = TextEditingController(text: _accountHolder);
     final bankCtrl = TextEditingController(text: _bankName);
     final numberCtrl = TextEditingController(text: _accountNumber);

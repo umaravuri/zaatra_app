@@ -192,11 +192,6 @@ class RidePreferences {
     }
 
     final cPrefs = <String>[];
-    if (smoking) {
-      addUnique(cPrefs, 'Smoking allowed');
-    } else {
-      addUnique(cPrefs, 'No smoking');
-    }
     if (p['customerPreferences'] is List) {
       for (final cp in p['customerPreferences'] as List) {
         addUnique(cPrefs, cp);
@@ -217,6 +212,19 @@ class RidePreferences {
             addUnique(cPrefs, displayLabel);
           }
         }
+      }
+    }
+    final bool hasSmokingKey = p.containsKey('smokingAllowed') ||
+        p.containsKey('smoking') ||
+        root.containsKey('smokingAllowed') ||
+        root.containsKey('smoking') ||
+        (cpMap != null && (cpMap.containsKey('smokingAllowed') || cpMap.containsKey('smoking')));
+    final bool hasSmokingInList = cPrefs.any((e) => e.toLowerCase().contains('smok'));
+    if (hasSmokingKey && !hasSmokingInList) {
+      if (smoking) {
+        addUnique(cPrefs, 'Smoking allowed');
+      } else {
+        addUnique(cPrefs, 'No smoking');
       }
     }
     if (root['customCustomerPrefs'] is List) {
@@ -300,6 +308,19 @@ class RidePreferences {
       addUnique(projectionFeatures, f);
     }
 
+    final bool hasExplicitLuggage = summaryText.isNotEmpty ||
+        luggageObj != null ||
+        p.containsKey('luggageCount') ||
+        p.containsKey('maxLuggagePerPassenger') ||
+        p.containsKey('mediumBagCount') ||
+        root.containsKey('luggageCount') ||
+        root.containsKey('maxLuggagePerPassenger');
+    final resolvedLuggageSummary = summaryText.isNotEmpty
+        ? summaryText
+        : (hasExplicitLuggage && (luggage > 0 || mediumBag > 0)
+            ? '$luggage Standard Luggage · $mediumBag Medium Bag'
+            : '');
+
     return RidePreferences(
       autoApproval: auto,
       autoApprovalBadge: autoBadge,
@@ -309,7 +330,7 @@ class RidePreferences {
       usbCharging: usb,
       luggageCount: luggage > 0 ? luggage : 1,
       mediumBagCount: mediumBag > 0 ? mediumBag : 1,
-      luggageSummaryText: summaryText.isNotEmpty ? summaryText : '$luggage Standard Luggage · $mediumBag Medium Bag',
+      luggageSummaryText: resolvedLuggageSummary,
       driverPreferences: dPrefs,
       customerPreferences: cPrefs,
       rideFeatures: features,

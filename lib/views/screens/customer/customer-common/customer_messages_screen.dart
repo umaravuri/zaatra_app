@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../../services/ride_service.dart';
 import '../../shared/ride_messages_screen.dart';
 
 /// Customer Messages screen (Figma 88246824).
@@ -37,73 +38,32 @@ class _CustomerMessagesScreenState extends State<CustomerMessagesScreen> {
     _loadData();
   }
 
-  Future<List<Map<String, dynamic>>> _loadThreads() async {
-    return <Map<String, dynamic>>[
-      {
-        'id': 'cust_thread_1',
-        'participantName': 'Ramesh Kumar',
-        'initials': 'AR',
-        'lastMessage': 'I will reach in 5 mins.',
-        'time': '11:27 AM',
-        'unreadCount': 1,
-        'messages': const [
-          RideChatMessage(
-            text: 'Hi, are you on the way?',
-            time: '11:24 AM',
-            isMe: true,
-            isRead: true,
-          ),
-          RideChatMessage(
-            text: 'Yes, I have started the ride.',
-            time: '11:25 AM',
-            isMe: false,
-          ),
-          RideChatMessage(
-            text: 'Okay, great!',
-            time: '11:26 AM',
-            isMe: true,
-            isRead: true,
-          ),
-          RideChatMessage(
-            text: 'I will reach in 5 mins.',
-            time: '11:27 AM',
-            isMe: false,
-          ),
-        ],
-      },
-      {
-        'id': 'cust_thread_2',
-        'participantName': 'Suresh Reddy',
-        'initials': 'SR',
-        'lastMessage': 'Reached the pickup point.',
-        'time': '10:15 AM',
-        'unreadCount': 0,
-        'messages': const [
-          RideChatMessage(
-            text: 'Where should I wait?',
-            time: '10:12 AM',
-            isMe: true,
-            isRead: true,
-          ),
-          RideChatMessage(
-            text: 'Reached the pickup point.',
-            time: '10:15 AM',
-            isMe: false,
-          ),
-        ],
-      },
-    ];
-  }
-
   Future<void> _loadData() async {
     setState(() => _isLoading = true);
     try {
-      final threads = await _loadThreads();
+      final res = await RideService.getCustomerMessagesInbox();
       if (!mounted) return;
+
+      final rawMessages = res['messages'] ?? res['data'] ?? const [];
+      final rawRequests = res['requests'] ?? const [];
+
+      final messages = rawMessages is List
+          ? rawMessages
+              .whereType<Map>()
+              .map((e) => Map<String, dynamic>.from(e))
+              .toList()
+          : <Map<String, dynamic>>[];
+
+      final requests = rawRequests is List
+          ? rawRequests
+              .whereType<Map>()
+              .map((e) => Map<String, dynamic>.from(e))
+              .toList()
+          : <Map<String, dynamic>>[];
+
       setState(() {
-        _all = threads;
-        // Requests have no design or data source yet.
-        _requests = <Map<String, dynamic>>[];
+        _all = messages;
+        _requests = requests;
         _isLoading = false;
       });
     } catch (_) {

@@ -1,0 +1,113 @@
+import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:socket_io_client/socket_io_client.dart' as io;
+import 'api_service.dart';
+
+/// Manages the Socket.IO connection for real-time ride location sharing.
+class RideSocketService {
+  static io.Socket? _socket;
+  static String? _joinedRideId;
+
+  static Future<void> connectAndJoinRide({
+    required String rideId,
+    void Function(Map<String, dynamic> payload)? onLocationRequested,
+    void Function(Map<String, dynamic> payload)? onLocationTerminated,
+  }) async {
+    final prefs = await SharedPreferences.getInstance();
+    final token = prefs.getString('authToken') ?? '';
+    if (token.isEmpty) return;
+
+    final hostUrl = ApiService.baseUrl.replaceAll(RegExp(r'/api/?$'), '');
+
+    if (_socket == null) {
+      _socket = io.io(
+        hostUrl,
+        io.OptionBuilder()
+            .setTransports(['websocket', 'polling'])
+            .setAuth({'token': token})
+            .enableAutoConnect()
+            .build(),
+      );
+      _socket!.onConnect((_) {
+        debugPrint('[RideSocketService] Connected to $hostUrl');
+        _socket?.emit('join_user', {'token': token});
+        if (_joinedRideId != null && _joinedRideId!.isNotEmpty) {
+          _socket?.emit('join_ride', {'rideId': _joinedRideId});
+        }
+      });
+      _socket!.on('rooms_joined', (data) {
+        debugPrint('[RideSocketService] rooms_joined: $data');
+      });
+      _socket!.on('ride_join_denied', (data) {
+        debugPrint('[RideSocketService] ride_join_denied: $data');
+      });
+      _socket!.on('notification_new', (data) {
+        debugPrint('[RideSocketService] notification_new: $data');
+      });
+      _socket!.onConnectError((err) {
+        debugPrint('[RideSocketService] Connect error: $err');
+      });
+    }
+
+    _socket!.off('passenger:location_requested');
+    if (onLocationRequested != null) {
+      _socket!.on('passenger:location_requested', (data) {
+        debugPrint('[RideSocketService] passenger:location_requested: $data');
+        if (data is Map) {
+          onLocationRequested(Map<String, dynamic>.from(data));
+        }
+      });
+    }
+
+    _socket!.off('passenger:location_terminated');
+    _socket!.off('booking:boarded');
+    if (onLocationTerminated != null) {
+      _socket!.on('passenger:location_terminated', (data) {
+        if (data is Map) {
+          onLocationTerminated(Map<String, dynamic>.from(data));
+        }
+      });
+      _socket!.on('booking:boarded', (data) {
+        if (data is Map) {
+          onLocationTerminated(Map<String, dynamic>.from(data));
+        }
+      });
+    }
+
+    final cleanRideId = rideId.trim();
+    if (cleanRideId.isNotEmpty && _joinedRideId != cleanRideId) {
+      _joinedRideId = cleanRideId;
+      if (_socket!.connected) {
+        _socket!.emit('join_ride', {'rideId': cleanRideId});
+      } else {
+        _socket!.onConnect((_) {
+          _socket?.emit('join_ride', {'rideId': cleanRideId});
+        });
+      }
+    }
+  }
+
+  static void emitPassengerLocation({
+    required String bookingId,
+    required double lat,
+    required double lng,
+    double? heading,
+    double? accuracyMeters,
+  }) {
+    if (_socket == null || !_socket!.connected) return;
+    _socket!.emit('passenger:location_update', {
+      'bookingId': bookingId,
+      'lat': lat,
+      'lng': lng,
+      if (heading != null) 'heading': heading,
+      if (accuracyMeters != null) 'accuracyMeters': accuracyMeters,
+    });
+  }
+
+  static void disconnect() {
+    _socket?.disconnect();
+    _socket?.dispose();
+    _socket = null;
+    _joinedRideId = null;
+  }
+}

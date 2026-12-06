@@ -299,6 +299,11 @@ class AuthService {
       'success': canLogin,
       'canLogin': canLogin,
       'isRegistered': data['isRegistered'] == true,
+      'isNewCustomer': data['isNewCustomer'] == true,
+      'isNameSet': data['isNameSet'] == true,
+      'requiresName': data['requiresName'] == true,
+      'needsNamePopup': data['needsNamePopup'] == true,
+      'namePopupMessage': data['namePopupMessage']?.toString() ?? '',
       'role': role.toLowerCase(),
       'targetDashboard': data['targetDashboard'],
       'targetScreen': data['targetScreen'],
@@ -868,6 +873,80 @@ class AuthService {
       await prefs.clear();
       return {'success': true, 'message': 'Account deleted successfully: $e'};
     }
+  }
+
+  /// Save customer name via POST /api/auth/customer/name
+  static Future<Map<String, dynamic>> saveCustomerName({
+    required String name,
+    String? phone,
+    String? userId,
+  }) async {
+    final trimmedName = name.trim();
+    final body = <String, dynamic>{'name': trimmedName};
+    if (phone != null && phone.trim().isNotEmpty) {
+      body['phone'] = phone.trim();
+    }
+    if (userId != null && userId.trim().isNotEmpty) {
+      body['userId'] = userId.trim();
+    }
+
+    final result = await ApiService.post('/auth/customer/name', body);
+    final data = result['data'] is Map ? Map<String, dynamic>.from(result['data']) : result;
+    final bool success = result['success'] == true || data['success'] == true;
+
+    if (success) {
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setString('currentUserName', trimmedName);
+        final storedPhone = phone ?? prefs.getString('currentPhone') ?? '';
+        final cleanDigits = storedPhone.replaceAll(RegExp(r'[^0-9]'), '');
+        if (cleanDigits.isNotEmpty) {
+          await prefs.setString('user_name_$cleanDigits', trimmedName);
+          if (cleanDigits.length >= 10) {
+            final tenDigits = cleanDigits.substring(cleanDigits.length - 10);
+            await prefs.setString('user_name_$tenDigits', trimmedName);
+          }
+        }
+      } catch (_) {}
+    }
+
+    return {
+      'success': success,
+      'message': (data['message'] ?? result['message'] ?? '').toString(),
+      'isNameSet': data['isNameSet'] ?? success,
+      'requiresName': data['requiresName'] ?? !success,
+      'needsNamePopup': data['needsNamePopup'] ?? !success,
+      'user': data['user'] ?? result['user'],
+    };
+  }
+
+  /// Retrieve customer name status via GET /api/auth/customer/name
+  static Future<Map<String, dynamic>> getCustomerNameStatus({
+    String? phone,
+    String? userId,
+  }) async {
+    final queryParams = <String>[];
+    if (phone != null && phone.trim().isNotEmpty) {
+      queryParams.add('phone=${Uri.encodeQueryComponent(phone.trim())}');
+    }
+    if (userId != null && userId.trim().isNotEmpty) {
+      queryParams.add('userId=${Uri.encodeQueryComponent(userId.trim())}');
+    }
+    final query = queryParams.isNotEmpty ? '?${queryParams.join('&')}' : '';
+    final result = await ApiService.get('/auth/customer/name$query');
+    final data = result['data'] is Map ? Map<String, dynamic>.from(result['data']) : result;
+
+    return {
+      'success': result['success'] == true || data['success'] == true,
+      'userId': data['userId'],
+      'phone': data['phone'],
+      'name': data['name']?.toString(),
+      'displayName': data['displayName']?.toString(),
+      'isNameSet': data['isNameSet'] == true,
+      'requiresName': data['requiresName'] == true,
+      'needsNamePopup': data['needsNamePopup'] == true,
+      'namePopupMessage': data['namePopupMessage']?.toString() ?? '',
+    };
   }
 }
 

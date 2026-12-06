@@ -5,7 +5,7 @@ import '../../../../models/customer_booking_model.dart';
 /// Cancelled ride card for My Bookings > Cancelled (Figma 88246766):
 /// optional red "Auto-Cancelled" label, driver photo + details + rating,
 /// cost per seat, origin ---- destination with date and time, and View Details.
-/// Every value comes from the booking; anything missing is simply left out.
+/// Every value comes from the bookisudo apt update && sudo apt install -y adbng; anything missing is simply left out.
 class CancelledRideCard extends StatelessWidget {
   final CustomerBookingItem booking;
   final VoidCallback? onViewDetails;

@@ -346,6 +346,52 @@ class _DriverRideStartDetailsScreenState extends State<DriverRideStartDetailsScr
     return '';
   }
 
+  bool get _isLocationRequestUnlocked =>
+      _isRideStarted || !_startRideStatus.isLocked;
+
+  Future<void> _requestPassengerLocation(Map<String, dynamic> passenger) async {
+    final bookingId = (passenger['bookingId'] ?? passenger['id'] ?? '').toString().trim();
+    final name = (passenger['name'] ?? passenger['passengerName'] ?? 'Passenger').toString();
+    if (!_isLocationRequestUnlocked) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            _startRideStatus.buttonText.isNotEmpty
+                ? _startRideStatus.buttonText
+                : 'Live location requests unlock 1 hour before scheduled departure.',
+          ),
+          backgroundColor: Colors.orange.shade800,
+        ),
+      );
+      return;
+    }
+    if (_rideId.isEmpty || bookingId.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Missing ride or booking ID.')),
+      );
+      return;
+    }
+
+    final res = await RideService.requestPassengerLocation(_rideId, bookingId);
+    if (!mounted) return;
+
+    if (res['success'] == true) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(res['message']?.toString() ?? 'Live location request sent to $name.'),
+          backgroundColor: const Color(0xFF2E7D32),
+        ),
+      );
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(res['message']?.toString() ?? 'Could not request location from $name.'),
+          backgroundColor: Colors.orange.shade800,
+        ),
+      );
+    }
+  }
+
   Future<void> _callPassenger(Map<String, dynamic> passenger) async {
     final raw = (passenger['phone'] ?? _extractPhone(passenger)).toString();
     final number = raw.replaceAll(RegExp(r'[^0-9+]'), '');
@@ -808,9 +854,6 @@ class _DriverRideStartDetailsScreenState extends State<DriverRideStartDetailsScr
         duration: Duration(seconds: 2),
       ),
     );
-
-    // 2. Navigate to Screen 91 (On Trip Seats & Navigation Screen)
-    _navigateToOnTripSeatsScreen();
   }
 
   void _navigateToOnTripSeatsScreen() {
@@ -834,6 +877,14 @@ class _DriverRideStartDetailsScreenState extends State<DriverRideStartDetailsScr
           bookedSeats: _passengers.length,
           passengerList: _passengers,
           routeTimeline: _stops,
+          isRideStarted: _isRideStarted,
+          isDriverOnline: _isDriverOnline,
+          isStartRideLocked: _startRideStatus.isLocked,
+          lockedButtonText: _startRideStatus.buttonText,
+          onStartRide: () async {
+            await _startRide();
+            return _isRideStarted;
+          },
         ),
       ),
     );
@@ -1438,26 +1489,12 @@ class _DriverRideStartDetailsScreenState extends State<DriverRideStartDetailsScr
                       },
                     ),
                   ] else ...[
-                    // 3. Dynamic Start Ride / Resume Navigation Button
+                    // 3. Navigate to On-Trip Screen
                     CustomButton(
-                      text: _isRideStarted
-                          ? 'Resume Navigation 🗺️'
-                          : (!_isDriverOnline
-                              ? 'Driver Offline (Turn ON Status)'
-                              : (_startRideStatus.isLocked
-                                  ? (_startRideStatus.buttonText.isNotEmpty
-                                      ? _startRideStatus.buttonText
-                                      : 'Ride Locked (Starts 1h before)')
-                                  : 'Start Ride 🚀')),
-                      backgroundColor: _isRideStarted
-                          ? const Color(0xFF0288D1)
-                          : (!_isDriverOnline || _startRideStatus.isLocked
-                              ? const Color(0xFF9E9E9E)
-                              : AppColors.primary),
+                      text: 'Start Ride 🚀',
+                      backgroundColor: AppColors.primary,
                       textColor: Colors.white,
-                      onPressed: _isRideStarted
-                          ? _navigateToOnTripSeatsScreen
-                          : _startRide,
+                      onPressed: _navigateToOnTripSeatsScreen,
                     ),
 
                     // 6. Complete Ride Button - Only shown when ride has been started!
@@ -1593,7 +1630,11 @@ class _DriverRideStartDetailsScreenState extends State<DriverRideStartDetailsScr
                   () => _callPassenger(passenger),
                 ),
               ),
-              const SizedBox(width: 6),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
               Expanded(
                 child: isBoarded
                     ? _buildSmallButton(
@@ -1615,6 +1656,18 @@ class _DriverRideStartDetailsScreenState extends State<DriverRideStartDetailsScr
                         () => _verifyPassengerPin(index),
                       ),
               ),
+              if (!isBoarded) ...[
+                const SizedBox(width: 8),
+                Expanded(
+                  child: _buildSmallButton(
+                    'Location',
+                    _isLocationRequestUnlocked ? Icons.my_location_rounded : Icons.lock_outline_rounded,
+                    _isLocationRequestUnlocked ? const Color(0xFFE3F2FD) : Colors.grey.shade100,
+                    _isLocationRequestUnlocked ? const Color(0xFF1565C0) : Colors.grey.shade600,
+                    () => _requestPassengerLocation(passenger),
+                  ),
+                ),
+              ],
             ],
           ),
         ],

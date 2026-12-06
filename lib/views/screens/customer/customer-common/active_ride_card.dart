@@ -3,7 +3,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../models/customer_booking_model.dart';
 import '../customer-ride/live_ride_tracking_screen_106.dart';
-import '../customer-ride/ride_chat_screen.dart';
+import '../../shared/ride_messages_screen.dart';
 
 /// Customer-side "Active" ride card (Figma frame 88246764).
 ///
@@ -105,13 +105,17 @@ class ActiveRideCard extends StatelessWidget {
   }
 
   void _openChat(BuildContext context) {
+    final initials = _driverName.trim().isNotEmpty
+        ? _driverName.trim().split(' ').map((e) => e[0]).take(2).join().toUpperCase()
+        : 'DR';
     Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (_) => RideChatScreen(
+        builder: (_) => RideMessagesScreen(
           bookingId: booking.refId,
-          driverName: _driverName,
-          vehicleInfo: _driverDetails,
+          contactName: _driverName,
+          contactInitials: initials,
+          isDriver: false,
         ),
       ),
     );

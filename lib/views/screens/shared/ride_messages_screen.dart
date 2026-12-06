@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../services/driver_service.dart';
+import '../../../services/ride_service.dart';
 
 class RideChatMessage {
   final String text;
@@ -22,6 +23,8 @@ class RideChatMessage {
 
 class RideMessagesScreen extends StatefulWidget {
   final String? conversationId;
+  final String? bookingId;
+  final String? rideId;
   final String contactName;
   final String contactInitials;
   final String dateLabel;
@@ -35,9 +38,11 @@ class RideMessagesScreen extends StatefulWidget {
   const RideMessagesScreen({
     super.key,
     this.conversationId,
-    this.contactName = 'Ramesh Kumar',
-    this.contactInitials = 'AR',
-    this.dateLabel = 'Today, 23 Nov 2025',
+    this.bookingId,
+    this.rideId,
+    this.contactName = 'Chat',
+    this.contactInitials = 'CH',
+    this.dateLabel = 'Today',
     this.messagesCount = 0,
     this.requestsCount = 0,
     this.onCallTap,
@@ -56,73 +61,72 @@ class _RideMessagesScreenState extends State<RideMessagesScreen> {
   final ImagePicker _imagePicker = ImagePicker();
 
   int _selectedTabIndex = 0; // 0: Messages, 1: Requests
+  bool _isLoadingHistory = false;
 
   late List<RideChatMessage> _messages;
 
   @override
   void initState() {
     super.initState();
-    if (widget.initialMessages != null && widget.initialMessages!.isNotEmpty) {
-      _messages = List<RideChatMessage>.from(widget.initialMessages!);
-    } else {
-      _messages = [
-        const RideChatMessage(
-          text: 'Hi, are you on the way?',
-          time: '11:24 AM',
-          isMe: false,
-        ),
-        const RideChatMessage(
-          text: 'Yes, I have started the ride.',
-          time: '11:25 AM',
-          isMe: true,
-          isRead: true,
-        ),
-        const RideChatMessage(
-          text: 'Okay, great!',
-          time: '11:26 AM',
-          isMe: false,
-        ),
-        const RideChatMessage(
-          text: 'I will reach in 5 mins.',
-          time: '11:27 AM',
-          isMe: true,
-          isRead: true,
-        ),
-        const RideChatMessage(
-          text: '👍',
-          time: '11:27 AM',
-          isMe: false,
-        ),
-      ];
-    }
+    _messages = widget.initialMessages != null
+        ? List<RideChatMessage>.from(widget.initialMessages!)
+        : <RideChatMessage>[];
 
-    if (widget.isDriver &&
-        widget.conversationId != null &&
-        widget.conversationId!.isNotEmpty) {
-      _loadDriverHistory(widget.conversationId!);
-    }
+    _loadHistory();
   }
 
-  Future<void> _loadDriverHistory(String convId) async {
+  Future<void> _loadHistory() async {
+    final hasDriverConv = widget.isDriver &&
+        widget.conversationId != null &&
+        widget.conversationId!.isNotEmpty;
+    final hasBooking = !widget.isDriver &&
+        widget.bookingId != null &&
+        widget.bookingId!.isNotEmpty;
+    final hasCustomerConv = !widget.isDriver &&
+        widget.conversationId != null &&
+        widget.conversationId!.isNotEmpty;
+
+    if (!hasDriverConv && !hasBooking && !hasCustomerConv) return;
+
+    setState(() => _isLoadingHistory = true);
     try {
-      final res = await DriverService.getConversationMessages(convId);
-      if (res['success'] == true && res['messages'] is List && mounted) {
-        final list = res['messages'] as List;
-        if (list.isNotEmpty) {
-          setState(() {
-            _messages = list.map<RideChatMessage>((m) {
-              final map = m is Map ? m : <String, dynamic>{};
-              return RideChatMessage(
-                text: (map['text'] ?? map['message'] ?? map['content'] ?? '').toString(),
-                time: (map['time'] ?? map['timestamp'] ?? '').toString(),
-                isMe: map['isMe'] == true || map['sender'] == 'driver',
-                isRead: true,
-              );
-            }).toList();
-          });
-        }
+      Map<String, dynamic> res = {};
+      if (hasDriverConv) {
+        res = await DriverService.getConversationMessages(widget.conversationId!);
+      } else if (hasBooking) {
+        res = await RideService.getDriverChat(widget.bookingId!);
+      } else if (hasCustomerConv) {
+        res = await RideService.getCustomerConversation(widget.conversationId!);
       }
-    } catch (_) {}
+
+      if (!mounted) return;
+      final rawList = res['messages'] ??
+          (res['conversation'] is Map ? res['conversation']['messages'] : null);
+
+      if (res['success'] == true && rawList is List) {
+        setState(() {
+          _messages = rawList.map<RideChatMessage>((m) {
+            final map = m is Map ? m : <String, dynamic>{};
+            final sender = (map['sender'] ?? '').toString().toLowerCase();
+            final bool isMe = map['isMe'] == true ||
+                (widget.isDriver
+                    ? sender == 'driver'
+                    : (sender == 'customer' || sender == 'passenger' || sender == 'user'));
+            return RideChatMessage(
+              text: (map['text'] ?? map['message'] ?? map['content'] ?? '').toString(),
+              time: (map['formattedTime'] ?? map['time'] ?? map['timestamp'] ?? '').toString(),
+              isMe: isMe,
+              isRead: map['isRead'] == true,
+            );
+          }).toList();
+        });
+        _scrollToBottom();
+      }
+    } catch (_) {} finally {
+      if (mounted) {
+        setState(() => _isLoadingHistory = false);
+      }
+    }
   }
 
   @override
@@ -166,6 +170,42 @@ class _RideMessagesScreenState extends State<RideMessagesScreen> {
           conversationId: widget.conversationId!,
           text: text,
         );
+        sent = res['success'] == true;
+      } catch (_) {}
+
+      if (!sent && mounted) {
+        setState(() {
+          _messages.remove(newMsg);
+          _messageController.text = text;
+        });
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Message not sent. Please check your connection and try again.'),
+            backgroundColor: Colors.redAccent,
+          ),
+        );
+      }
+    } else if (!widget.isDriver) {
+      bool sent = false;
+      try {
+        Map<String, dynamic> res = {};
+        if (widget.bookingId != null && widget.bookingId!.isNotEmpty) {
+          res = await RideService.sendDriverChatMessage(
+            bookingId: widget.bookingId!,
+            text: text,
+          );
+        } else if (widget.conversationId != null && widget.conversationId!.isNotEmpty) {
+          res = await RideService.sendCustomerMessage(
+            conversationId: widget.conversationId!,
+            text: text,
+          );
+        } else if (widget.rideId != null && widget.rideId!.isNotEmpty) {
+          res = await RideService.sendRideMessage(
+            rideId: widget.rideId!,
+            text: text,
+            bookingId: widget.bookingId,
+          );
+        }
         sent = res['success'] == true;
       } catch (_) {}
 
@@ -494,7 +534,25 @@ class _RideMessagesScreenState extends State<RideMessagesScreen> {
           ),
         ),
         const SizedBox(height: 18),
-        ..._messages.map(_buildMessageBubble),
+        if (_isLoadingHistory && _messages.isEmpty)
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: 40),
+            child: Center(
+              child: CircularProgressIndicator(color: Color(0xFF4F1B9D)),
+            ),
+          )
+        else if (_messages.isEmpty)
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: 40),
+            child: Center(
+              child: Text(
+                'No messages yet. Say hello!',
+                style: TextStyle(fontSize: 13, color: Color(0xFF7A7A8C)),
+              ),
+            ),
+          )
+        else
+          ..._messages.map(_buildMessageBubble),
       ],
     );
   }

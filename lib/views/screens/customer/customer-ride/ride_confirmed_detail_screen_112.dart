@@ -6,12 +6,13 @@ import '../../../../models/customer_booking_model.dart';
 import '../../../../models/hotel_model.dart';
 import '../../../../models/ride_booking_model.dart';
 import '../../../../services/ride_service.dart';
+import '../../../../services/ride_socket_service.dart';
 import '../../../widgets/customer_location_sharing_banner.dart';
 import '../../../widgets/route_timeline_tile.dart';
 import '../../../../services/customer_location_tracking_service.dart';
 import '../customer-stay/select_room_screen_54.dart';
 import 'customer_rate_ride_sheet.dart';
-import 'ride_chat_screen.dart';
+import '../../shared/ride_messages_screen.dart';
 
 class RideConfirmedDetailScreen112 extends StatefulWidget {
   final String? bookingId;
@@ -95,12 +96,19 @@ class _RideConfirmedDetailScreen112State extends State<RideConfirmedDetailScreen
   bool get _isCompleted => _state == BookingState.completed;
   bool get _isCancelled => _state == BookingState.cancelled;
 
+  bool _canShowLiveMap = true;
+  bool _canShareLocation = true;
+  bool? _showBoardingPinFlag;
+  bool? _apiCanRateFlag;
+  String _rideId = '';
+
   /// Cancel is only valid before the ride starts, and only if the backend allows it.
   bool get _canCancel =>
       (_isUpcoming || _isPending) && (_tripPassDetails?.canCancelBooking ?? true);
-  bool get _showPin => (_isUpcoming || _isActive) && _boardingPin.isNotEmpty;
+  bool get _showPin =>
+      (_showBoardingPinFlag ?? (_isUpcoming || _isActive)) && _boardingPin.isNotEmpty;
   bool get _showDriverContact => _isUpcoming || _isActive;
-  bool get _canRate => _isCompleted && !_hasRated;
+  bool get _canRate => (_apiCanRateFlag ?? _isCompleted) && !_hasRated;
   bool get _showStopovers => _isUpcoming || _isActive;
 
   String get _stateLabel {
@@ -358,9 +366,24 @@ class _RideConfirmedDetailScreen112State extends State<RideConfirmedDetailScreen
             : <String, dynamic>{};
         if (mounted) {
           setState(() {
+            if (data['canShowLiveMap'] is bool) _canShowLiveMap = data['canShowLiveMap'] as bool;
+            if (data['canShareLocation'] is bool) _canShareLocation = data['canShareLocation'] as bool;
+            if (data['showBoardingPin'] is bool) _showBoardingPinFlag = data['showBoardingPin'] as bool;
+            if (data['alreadyReviewed'] == true) _hasRated = true;
+            final actions = data['actions'] is Map ? data['actions'] as Map : null;
+            if (data['canRate'] is bool) {
+              _apiCanRateFlag = data['canRate'] as bool;
+            } else if (actions != null && actions['rateRide'] is bool) {
+              _apiCanRateFlag = actions['rateRide'] as bool;
+            }
+            _rideId = (data['rideId'] ??
+                    (data['ride'] is Map ? (data['ride'] as Map)['rideId'] ?? (data['ride'] as Map)['id'] : null) ??
+                    '')
+                .toString();
             _parseDynamicPayload(data);
             _isLoading = false;
           });
+          _connectLocationRequestSocket();
         }
       } else {
         if (mounted) setState(() => _isLoading = false);
@@ -370,6 +393,59 @@ class _RideConfirmedDetailScreen112State extends State<RideConfirmedDetailScreen
       if (mounted) setState(() => _isLoading = false);
       _fetchRouteProperties();
     }
+  }
+
+  bool _isLocationDialogOpen = false;
+
+  void _connectLocationRequestSocket() {
+    if (_rideId.trim().isEmpty) return;
+    RideSocketService.connectAndJoinRide(
+      rideId: _rideId,
+      onLocationRequested: (payload) {
+        if (!mounted || _isLocationDialogOpen) return;
+        _isLocationDialogOpen = true;
+        final title = (payload['title'] ?? 'Live Location Request').toString();
+        final message = (payload['message'] ??
+                'Your driver is requesting your live location to find your pickup point. Would you like to share your live location?')
+            .toString();
+        final reqBookingId = (payload['bookingId'] ?? _bookingId).toString().replaceAll('#', '').trim();
+
+        showDialog<void>(
+          context: context,
+          barrierDismissible: false,
+          builder: (ctx) => AlertDialog(
+            title: Text(title),
+            content: Text(message),
+            actions: [
+              TextButton(
+                onPressed: () async {
+                  Navigator.of(ctx).pop();
+                  _isLocationDialogOpen = false;
+                  await RideService.respondToLocationRequest(reqBookingId, accept: false);
+                },
+                child: const Text('Decline'),
+              ),
+              ElevatedButton(
+                onPressed: () async {
+                  Navigator.of(ctx).pop();
+                  _isLocationDialogOpen = false;
+                  final res = await RideService.respondToLocationRequest(reqBookingId, accept: true);
+                  if (mounted && res['success'] == true) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text('Live location sharing enabled.'),
+                        backgroundColor: Color(0xFF2E7D32),
+                      ),
+                    );
+                  }
+                },
+                child: const Text('Accept'),
+              ),
+            ],
+          ),
+        );
+      },
+    );
   }
 
   void _applyTripPassDetails(TripPassDetails pass) {
@@ -611,13 +687,16 @@ class _RideConfirmedDetailScreen112State extends State<RideConfirmedDetailScreen
   }
 
   void _openChat() {
+    final name = _driverName.isNotEmpty ? _driverName : 'Driver';
+    final initials = name.trim().split(' ').map((e) => e[0]).take(2).join().toUpperCase();
     Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (_) => RideChatScreen(
+        builder: (_) => RideMessagesScreen(
           bookingId: _getEffectiveBookingId(),
-          driverName: _driverName.isNotEmpty ? _driverName : 'Driver',
-          vehicleInfo: _driverDetails,
+          contactName: name,
+          contactInitials: initials,
+          isDriver: false,
         ),
       ),
     );
@@ -864,9 +943,9 @@ class _RideConfirmedDetailScreen112State extends State<RideConfirmedDetailScreen
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const CustomerLocationSharingBanner(),
+                if (_canShareLocation) const CustomerLocationSharingBanner(),
                 // 1. Top Map View Header
-                _buildTopMapHeader(context),
+                if (_canShowLiveMap) _buildTopMapHeader(context),
 
                 if (_isLoading)
                   const LinearProgressIndicator(
@@ -1843,7 +1922,7 @@ class _RideConfirmedDetailScreen112State extends State<RideConfirmedDetailScreen
     Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (context) => SelectRoomScreen(hotel: hotel),
+        builder: (context) => SelectRoomScreen(propertyId: hotel.id),
       ),
     );
   }

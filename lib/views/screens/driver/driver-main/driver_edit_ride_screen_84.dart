@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../../../core/constants/app_colors.dart';
@@ -25,6 +26,7 @@ class DriverEditRideScreen extends StatefulWidget {
 }
 
 class _EditStopCard {
+  final String? pickupId;
   final TextEditingController locationCtrl;
   final TextEditingController priceCtrl;
   LocationPoint? resolvedLocation;
@@ -32,6 +34,7 @@ class _EditStopCard {
   String pincode;
 
   _EditStopCard({
+    this.pickupId,
     String location = '',
     int price = 0,
     this.resolvedLocation,
@@ -73,6 +76,14 @@ class _DriverEditRideScreenState extends State<DriverEditRideScreen> {
   late int _seats;
   int _bookedSeats = 0;
   late int _luggage;
+  String _luggagePolicy = '1 Medium Bag';
+  List<Map<String, dynamic>> _luggagePolicyOptions = [
+    {'key': 'no_luggage', 'label': 'No Luggage', 'luggageCount': 0},
+    {'key': '1_small_bag', 'label': '1 Small Bag', 'luggageCount': 1},
+    {'key': '1_medium_bag', 'label': '1 Medium Bag', 'luggageCount': 1},
+    {'key': '2_bags_medium', 'label': '2 Bags (Medium)', 'luggageCount': 2},
+    {'key': 'heavy_large_luggage', 'label': 'Heavy / Large Luggage', 'luggageCount': 3},
+  ];
 
   late DateTime _departureDate;
   late TimeOfDay _departureTime;
@@ -114,7 +125,9 @@ class _DriverEditRideScreenState extends State<DriverEditRideScreen> {
     // Seats & Luggage
     _seats = int.tryParse((ride['seats'] ?? 1).toString()) ?? 1;
     _bookedSeats = int.tryParse((ride['booked'] ?? ride['bookedSeats'] ?? ride['seatsBooked'] ?? 0).toString()) ?? 0;
-    _luggage = int.tryParse((ride['maxLuggagePerPassenger'] ?? ride['luggageCount'] ?? 0).toString()) ?? 0;
+    _luggage = int.tryParse((ride['maxLuggagePerPassenger'] ?? ride['luggageCount'] ?? 1).toString()) ?? 1;
+    final rawPolicy = ride['luggagePolicy']?.toString().trim() ?? '';
+    if (rawPolicy.isNotEmpty) _luggagePolicy = rawPolicy;
 
     // Route / Address controllers
     final from = (ride['from'] ?? ride['pickupLocation'] ?? '').toString();
@@ -134,6 +147,7 @@ class _DriverEditRideScreenState extends State<DriverEditRideScreen> {
           final pinVal = (p['pincode'] ?? '').toString();
           if (loc.isNotEmpty) {
             _stopCards.add(_EditStopCard(
+              pickupId: p['pickupId']?.toString(),
               location: loc,
               price: priceVal,
               time: timeVal,
@@ -403,7 +417,7 @@ class _DriverEditRideScreenState extends State<DriverEditRideScreen> {
 
   String _formatTimeOfDay(TimeOfDay time) {
     final period = time.period == DayPeriod.am ? 'AM' : 'PM';
-    final hour = time.hourOfPeriod == 0 ? 12 : time.hourOfPeriod;
+    final hour = (time.hourOfPeriod == 0 ? 12 : time.hourOfPeriod).toString().padLeft(2, '0');
     final minute = time.minute.toString().padLeft(2, '0');
     return '$hour:$minute $period';
   }
@@ -425,8 +439,152 @@ class _DriverEditRideScreenState extends State<DriverEditRideScreen> {
     super.dispose();
   }
 
+  void _selectLuggagePolicy() {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) {
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Center(
+                  child: Container(
+                    width: 44,
+                    height: 5,
+                    decoration: BoxDecoration(
+                      color: Colors.grey.shade300,
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                const Text(
+                  'Select Luggage Policy',
+                  style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold, color: AppColors.textPrimary),
+                ),
+                const SizedBox(height: 12),
+                ..._luggagePolicyOptions.map((opt) {
+                  final label = (opt['label'] ?? opt['value'] ?? '').toString();
+                  final count = (opt['luggageCount'] as num?)?.toInt() ?? 1;
+                  final isSelected = _luggagePolicy == label;
+                  return ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    dense: true,
+                    leading: Icon(
+                      Icons.luggage_rounded,
+                      color: isSelected ? AppColors.primary : AppColors.textSecondary,
+                    ),
+                    title: Text(
+                      label,
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+                        color: isSelected ? AppColors.primary : AppColors.textPrimary,
+                      ),
+                    ),
+                    trailing: isSelected ? const Icon(Icons.check_circle_rounded, color: AppColors.primary) : null,
+                    onTap: () {
+                      setState(() {
+                        _luggagePolicy = label;
+                        _luggage = count;
+                      });
+                      Navigator.pop(ctx);
+                    },
+                  );
+                }),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  String get _effectiveRideId {
+    final ride = widget.rideData ?? {};
+    return (ride['rideId'] ?? ride['id'] ?? ride['_id'] ?? '').toString().trim();
+  }
+
+  void _syncStopCardsFromList(List<dynamic> rawList) {
+    for (final c in _stopCards) {
+      c.dispose();
+    }
+    _stopCards.clear();
+    for (final raw in rawList) {
+      if (raw is! Map) continue;
+      final m = Map<String, dynamic>.from(raw);
+      final loc = (m['name'] ?? m['location'] ?? m['address'] ?? '').toString();
+      final priceVal = int.tryParse(
+            (m['finalPrice'] ?? m['price'] ?? m['calculatedPrice'] ?? 0)
+                .toString()
+                .replaceAll(RegExp(r'[^0-9]'), ''),
+          ) ??
+          0;
+      final timeVal = (m['pickupTime'] ?? m['time'] ?? '').toString();
+      final pinVal = (m['pincode'] ?? '').toString();
+      if (loc.isNotEmpty) {
+        _stopCards.add(_EditStopCard(
+          pickupId: m['pickupId']?.toString(),
+          location: loc,
+          price: priceVal,
+          time: timeVal,
+          pincode: pinVal,
+        ));
+      }
+    }
+  }
+
   // Intermediate Stop Management
   Future<void> _addStop() async {
+    final rideId = _effectiveRideId;
+    if (rideId.isNotEmpty) {
+      final picked = await showModalBottomSheet<LocationPoint>(
+        context: context,
+        isScrollControlled: true,
+        backgroundColor: Colors.white,
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        ),
+        builder: (_) => _EditRideStopSearchSheet(rideId: rideId),
+      );
+      if (picked == null || !mounted) return;
+
+      final res = await RideService.addRidePickupPoint(
+        rideId: rideId,
+        location: picked.formattedAddress.isNotEmpty ? picked.formattedAddress : picked.name,
+        placeId: picked.placeId,
+        lat: picked.latitude != 0.0 ? picked.latitude : null,
+        lng: picked.longitude != 0.0 ? picked.longitude : null,
+      );
+      if (!mounted) return;
+      if (res['success'] == true && res['intermediatePickups'] is List) {
+        setState(() {
+          _syncStopCardsFromList(res['intermediatePickups'] as List);
+        });
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(res['message']?.toString() ?? 'Pickup point added.'),
+            backgroundColor: AppColors.success,
+          ),
+        );
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(res['message']?.toString() ?? 'Could not add pickup point.'),
+            backgroundColor: Colors.redAccent,
+          ),
+        );
+      }
+      return;
+    }
+
     final picked = await LocationAutocompletePickerModal.show(
       context,
       title: 'Select Intermediate Pickup',
@@ -443,14 +601,28 @@ class _DriverEditRideScreenState extends State<DriverEditRideScreen> {
     }
   }
 
-  void _removeStop(int index) {
-    if (index >= 0 && index < _stopCards.length) {
-      setState(() {
-        _stopCards[index].dispose();
-        _stopCards.removeAt(index);
-      });
-      _recalculatePricingAndFares();
+  Future<void> _removeStop(int index) async {
+    if (index < 0 || index >= _stopCards.length) return;
+    final rideId = _effectiveRideId;
+    final pickupId = _stopCards[index].pickupId ?? '';
+    if (rideId.isNotEmpty && pickupId.isNotEmpty) {
+      final res = await RideService.removeRidePickupPoint(
+        rideId: rideId,
+        pickupId: pickupId,
+      );
+      if (!mounted) return;
+      if (res['success'] == true && res['intermediatePickups'] is List) {
+        setState(() {
+          _syncStopCardsFromList(res['intermediatePickups'] as List);
+        });
+        return;
+      }
     }
+    setState(() {
+      _stopCards[index].dispose();
+      _stopCards.removeAt(index);
+    });
+    _recalculatePricingAndFares();
   }
 
   Future<void> _pickLocationForStop(int index) async {
@@ -778,7 +950,10 @@ class _DriverEditRideScreenState extends State<DriverEditRideScreen> {
               onSurface: AppColors.textPrimary,
             ),
           ),
-          child: child!,
+          child: MediaQuery(
+            data: MediaQuery.of(context).copyWith(alwaysUse24HourFormat: false),
+            child: child!,
+          ),
         );
       },
     );
@@ -848,7 +1023,10 @@ class _DriverEditRideScreenState extends State<DriverEditRideScreen> {
               onSurface: AppColors.textPrimary,
             ),
           ),
-          child: child!,
+          child: MediaQuery(
+            data: MediaQuery.of(context).copyWith(alwaysUse24HourFormat: false),
+            child: child!,
+          ),
         );
       },
     );
@@ -1023,6 +1201,7 @@ class _DriverEditRideScreenState extends State<DriverEditRideScreen> {
       'dateDisplay': dateDisplayFormatted,
       'scheduledDate': departureDateIso,
       'seats': _seats,
+      'luggagePolicy': _luggagePolicy,
       'maxLuggagePerPassenger': _luggage,
       'autoApproval': _autoApproval,
       'autoApprovalOfPassenger': _autoApproval,
@@ -1845,14 +2024,42 @@ class _DriverEditRideScreenState extends State<DriverEditRideScreen> {
                             ),
                             const SizedBox(width: 10),
                             Expanded(
-                              child: _buildCounterTile(
-                                label: 'Luggage/pax',
-                                value: _luggage,
-                                icon: Icons.luggage_rounded,
-                                onIncrement: () => setState(() => _luggage++),
-                                onDecrement: () => setState(() {
-                                  if (_luggage > 0) _luggage--;
-                                }),
+                              child: InkWell(
+                                onTap: _selectLuggagePolicy,
+                                borderRadius: BorderRadius.circular(14),
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                                  decoration: BoxDecoration(
+                                    color: const Color(0xFFFAFAFA),
+                                    borderRadius: BorderRadius.circular(14),
+                                    border: Border.all(color: AppColors.border),
+                                  ),
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      const Text(
+                                        'Luggage Policy',
+                                        style: TextStyle(fontSize: 11, color: AppColors.textSecondary, fontWeight: FontWeight.w500),
+                                      ),
+                                      const SizedBox(height: 6),
+                                      Row(
+                                        children: [
+                                          const Icon(Icons.luggage_rounded, size: 16, color: AppColors.primary),
+                                          const SizedBox(width: 6),
+                                          Expanded(
+                                            child: Text(
+                                              _luggagePolicy,
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.textPrimary),
+                                            ),
+                                          ),
+                                          const Icon(Icons.keyboard_arrow_down_rounded, size: 18, color: AppColors.textSecondary),
+                                        ],
+                                      ),
+                                    ],
+                                  ),
+                                ),
                               ),
                             ),
                           ],
@@ -2501,6 +2708,189 @@ class _DriverEditRideScreenState extends State<DriverEditRideScreen> {
           onChanged: onChanged,
         ),
       ],
+    );
+  }
+}
+
+class _EditRideStopSearchSheet extends StatefulWidget {
+  final String rideId;
+
+  const _EditRideStopSearchSheet({required this.rideId});
+
+  @override
+  State<_EditRideStopSearchSheet> createState() => _EditRideStopSearchSheetState();
+}
+
+class _EditRideStopSearchSheetState extends State<_EditRideStopSearchSheet> {
+  final TextEditingController _searchController = TextEditingController();
+  Timer? _debounce;
+  List<Map<String, dynamic>> _suggestions = [];
+  bool _isSearching = false;
+  String? _errorText;
+
+  @override
+  void dispose() {
+    _debounce?.cancel();
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  void _runSearch(String query) {
+    _debounce?.cancel();
+    if (query.trim().length < 2) {
+      setState(() {
+        _suggestions = [];
+        _isSearching = false;
+        _errorText = null;
+      });
+      return;
+    }
+    setState(() {
+      _isSearching = true;
+      _errorText = null;
+    });
+    _debounce = Timer(const Duration(milliseconds: 350), () async {
+      final res = await RideService.searchStopsAlongRideRoute(
+        rideId: widget.rideId,
+        query: query,
+      );
+      if (!mounted) return;
+      setState(() {
+        _isSearching = false;
+        if (res['success'] == true && res['suggestions'] is List) {
+          _suggestions = List<Map<String, dynamic>>.from(
+            (res['suggestions'] as List)
+                .whereType<Map>()
+                .map((e) => Map<String, dynamic>.from(e)),
+          );
+        } else {
+          _suggestions = [];
+          _errorText = res['message']?.toString();
+        }
+      });
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
+    final screenHeight = MediaQuery.sizeOf(context).height;
+
+    return Padding(
+      padding: EdgeInsets.only(
+        left: 20,
+        right: 20,
+        top: 16,
+        bottom: bottomInset + 20,
+      ),
+      child: SizedBox(
+        height: screenHeight * 0.65,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Center(
+              child: Container(
+                width: 44,
+                height: 5,
+                decoration: BoxDecoration(
+                  color: Colors.grey.shade300,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+              ),
+            ),
+            const SizedBox(height: 14),
+            const Text(
+              'Search On-Route Pickup Stop',
+              style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold, color: AppColors.textPrimary),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _searchController,
+              autofocus: true,
+              onChanged: _runSearch,
+              decoration: InputDecoration(
+                hintText: 'Search stops along your route...',
+                prefixIcon: const Icon(Icons.search_rounded, color: AppColors.primary),
+                suffixIcon: _isSearching
+                    ? const Padding(
+                        padding: EdgeInsets.all(12),
+                        child: SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2, color: AppColors.primary),
+                        ),
+                      )
+                    : null,
+                filled: true,
+                fillColor: const Color(0xFFF6F6F9),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(14),
+                  borderSide: BorderSide.none,
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+            if (_errorText != null && _errorText!.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Text(_errorText!, style: const TextStyle(color: Colors.redAccent, fontSize: 12)),
+              ),
+            Expanded(
+              child: _suggestions.isEmpty
+                  ? Center(
+                      child: Text(
+                        _searchController.text.trim().length < 2
+                            ? 'Type at least 2 characters to search stops on your route'
+                            : (_isSearching ? 'Searching stops...' : 'No stops found on route'),
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(fontSize: 13, color: AppColors.textSecondary),
+                      ),
+                    )
+                  : ListView.separated(
+                      itemCount: _suggestions.length,
+                      separatorBuilder: (_, __) => const Divider(height: 1),
+                      itemBuilder: (_, idx) {
+                        final s = _suggestions[idx];
+                        final name = (s['name'] ?? '').toString();
+                        final addr = (s['address'] ?? name).toString();
+                        final dist = (s['distanceToSelectedRouteKm'] as num?)?.toDouble();
+                        return ListTile(
+                          contentPadding: EdgeInsets.zero,
+                          leading: Container(
+                            padding: const EdgeInsets.all(8),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFF0EDFC),
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: const Icon(Icons.add_location_alt_rounded, color: AppColors.primary, size: 20),
+                          ),
+                          title: Text(name, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
+                          subtitle: Text(
+                            dist != null ? '$addr • ${dist.toStringAsFixed(2)} km from route' : addr,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                          ),
+                          onTap: () {
+                            FocusManager.instance.primaryFocus?.unfocus();
+                            Navigator.pop(
+                              context,
+                              LocationPoint(
+                                name: name,
+                                formattedAddress: addr,
+                                latitude: (s['lat'] as num?)?.toDouble() ?? 0.0,
+                                longitude: (s['lng'] as num?)?.toDouble() ?? 0.0,
+                                placeId: s['placeId']?.toString(),
+                              ),
+                            );
+                          },
+                        );
+                      },
+                    ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

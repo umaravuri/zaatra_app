@@ -16,6 +16,8 @@ class RouteMapWebView extends StatefulWidget {
   final LocationPoint? destPoint;
   final List<CandidateRoute> candidateRoutes;
   final String? rideId;
+  final String? draftId;
+  final int draftRefreshKey;
   final double height;
   final double borderRadius;
   final bool showNavigationOverlay;
@@ -32,6 +34,8 @@ class RouteMapWebView extends StatefulWidget {
     this.destPoint,
     this.candidateRoutes = const [],
     this.rideId,
+    this.draftId,
+    this.draftRefreshKey = 0,
     this.height = 200,
     this.borderRadius = 16,
     this.showNavigationOverlay = false,
@@ -60,6 +64,9 @@ class _RouteMapWebViewState extends State<RouteMapWebView> {
 
   String _buildMapUrl() {
     const bypassParam = 'tunnel_skip_anti_phishing_page=true';
+    if (widget.draftId != null && widget.draftId!.isNotEmpty) {
+      return '${ApiService.baseUrl}/rides/route-draft/${Uri.encodeComponent(widget.draftId!)}/map?$bypassParam&v=${widget.draftRefreshKey}';
+    }
     if (widget.rideId != null && widget.rideId!.isNotEmpty) {
       return '${ApiService.baseUrl}/rides/${widget.rideId}/map-view?selectedRoute=${widget.selectedRouteIndex}&$bypassParam';
     }
@@ -428,8 +435,12 @@ class _RouteMapWebViewState extends State<RouteMapWebView> {
           ),
         );
 
-      // Primary: load fully self-contained Google Maps HTML locally (Zero DevTunnel calls)
-      controller.loadHtmlString(_generateLocalMapHtml(), baseUrl: 'https://maps.googleapis.com');
+      if (widget.draftId != null && widget.draftId!.isNotEmpty) {
+        controller.loadRequest(Uri.parse(_currentUrl));
+      } else {
+        // Primary: load fully self-contained Google Maps HTML locally (Zero DevTunnel calls)
+        controller.loadHtmlString(_generateLocalMapHtml(), baseUrl: 'https://maps.googleapis.com');
+      }
 
       _controller = controller;
     } catch (e) {
@@ -637,6 +648,15 @@ class _RouteMapWebViewState extends State<RouteMapWebView> {
   @override
   void didUpdateWidget(covariant RouteMapWebView oldWidget) {
     super.didUpdateWidget(oldWidget);
+
+    if (widget.draftId != null && widget.draftId!.isNotEmpty) {
+      if (oldWidget.draftId != widget.draftId ||
+          oldWidget.draftRefreshKey != widget.draftRefreshKey) {
+        _currentUrl = _buildMapUrl();
+        _controller?.loadRequest(Uri.parse(_currentUrl));
+      }
+      return;
+    }
 
     if (widget.candidateRoutes.isNotEmpty) {
       if (oldWidget.candidateRoutes != widget.candidateRoutes) {

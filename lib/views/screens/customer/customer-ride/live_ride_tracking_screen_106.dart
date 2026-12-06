@@ -7,7 +7,7 @@ import '../../../../services/ride_service.dart';
 import '../../../widgets/custom_image_placeholder.dart';
 import '../customer-stay/select_room_screen_54.dart';
 import 'customer_rate_ride_sheet.dart';
-import 'ride_chat_screen.dart';
+import '../../shared/ride_messages_screen.dart';
 import '../../../widgets/customer_location_sharing_banner.dart';
 import '../../../../services/customer_location_tracking_service.dart';
 
@@ -180,14 +180,18 @@ class _LiveRideTrackingScreenState extends State<LiveRideTrackingScreen> {
 
   void _openChat(BuildContext context, String driverName, String vehicleInfo) {
     final session = _session;
+    final initials = driverName.trim().isNotEmpty
+        ? driverName.trim().split(' ').map((e) => e[0]).take(2).join().toUpperCase()
+        : 'DR';
     Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (_) => RideChatScreen(
+        builder: (_) => RideMessagesScreen(
           bookingId: _effectiveBookingId,
           rideId: session.rideId.isNotEmpty ? session.rideId : null,
-          driverName: driverName,
-          vehicleInfo: vehicleInfo,
+          contactName: driverName,
+          contactInitials: initials,
+          isDriver: false,
         ),
       ),
     );
@@ -238,7 +242,7 @@ class _LiveRideTrackingScreenState extends State<LiveRideTrackingScreen> {
     Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (context) => SelectRoomScreen(hotel: hotel),
+        builder: (context) => SelectRoomScreen(propertyId: hotel.id),
       ),
     );
   }

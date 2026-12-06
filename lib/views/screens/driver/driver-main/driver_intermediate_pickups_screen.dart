@@ -1,9 +1,8 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
-import 'package:geolocator/geolocator.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../models/intermediate_pickup_model.dart';
 import '../../../../models/place_location_model.dart';
-import '../../../../models/ride_booking_model.dart';
 import '../../../../services/ride_service.dart';
 import '../../../widgets/custom_button.dart';
 import '../../../widgets/location_autocomplete_picker_modal.dart';
@@ -22,6 +21,8 @@ import 'driver_route_preview_screen_32.dart';
 /// 6. Sticky "Next" button forwarding to DriverRoutePreviewScreen.
 class DriverIntermediatePickupsScreen extends StatefulWidget {
   final String? rideId;
+  final String? draftId;
+  final Map<String, dynamic>? draftData;
   final LocationPoint? pickup;
   final LocationPoint? destination;
   final RouteResult? route;
@@ -40,6 +41,8 @@ class DriverIntermediatePickupsScreen extends StatefulWidget {
   const DriverIntermediatePickupsScreen({
     super.key,
     this.rideId,
+    this.draftId,
+    this.draftData,
     this.pickup,
     this.destination,
     this.route,
@@ -62,6 +65,7 @@ class DriverIntermediatePickupsScreen extends StatefulWidget {
 }
 
 class _SelectablePickupPoint {
+  final String? pickupId;
   final String name;
   String? landmark;
   String? pincode;
@@ -75,8 +79,10 @@ class _SelectablePickupPoint {
   String? amountText;
   String? etaTime;
   bool isOffCorridor;
+  int? stopNumber;
 
   _SelectablePickupPoint({
+    this.pickupId,
     required this.name,
     this.landmark,
     this.pincode,
@@ -90,6 +96,7 @@ class _SelectablePickupPoint {
     this.amountText,
     this.etaTime,
     this.isOffCorridor = false,
+    this.stopNumber,
   });
 }
 
@@ -115,295 +122,170 @@ class _DriverIntermediatePickupsScreenState
     extends State<DriverIntermediatePickupsScreen> {
   // Starts empty: the driver adds their desired pickup points explicitly
   final List<_SelectablePickupPoint> _pickupPoints = [];
+  Map<String, dynamic>? _draftData;
+  bool _isUpdatingPickup = false;
 
-  // ── Corridor Validation ─────────────────────────────────────────────────────
-  /// Checks whether a selected stop point lies reasonably within the main travel
-  /// corridor between pickup and destination using geodesic distance bounds.
-  bool _isPointOnCorridor(LocationPoint stop) {
-    if (widget.pickup == null || widget.destination == null) return true;
-
-    final oLat = widget.pickup!.latitude;
-    final oLng = widget.pickup!.longitude;
-    final dLat = widget.destination!.latitude;
-    final dLng = widget.destination!.longitude;
-    final sLat = stop.latitude;
-    final sLng = stop.longitude;
-
-    // If coordinates are missing (e.g. manual fallback entry), permit through
-    if (oLat == 0.0 || dLat == 0.0 || sLat == 0.0) return true;
-
-    // 1. Direct distance between Origin and Destination
-    final directDistMeters = Geolocator.distanceBetween(oLat, oLng, dLat, dLng);
-    // 2. Distance from Origin to Stop
-    final originToStopMeters = Geolocator.distanceBetween(oLat, oLng, sLat, sLng);
-    // 3. Distance from Stop to Destination
-    final stopToDestMeters = Geolocator.distanceBetween(sLat, sLng, dLat, dLng);
-
-    final totalViaStop = originToStopMeters + stopToDestMeters;
-
-    // Allowable detour: up to 35% of direct route distance, capped between 25km and 65km
-    final maxAllowedDetourMeters = (directDistMeters * 0.35).clamp(25000.0, 65000.0);
-
-    return totalViaStop <= (directDistMeters + maxAllowedDetourMeters);
+  @override
+  void initState() {
+    super.initState();
+    if (widget.draftData != null) {
+      _syncPickupsFromDraftData(widget.draftData!);
+    } else if (widget.draftId != null && widget.draftId!.isNotEmpty) {
+      _refreshDraftState();
+    }
   }
 
+  Future<void> _refreshDraftState() async {
+    final draftId = widget.draftId;
+    if (draftId == null || draftId.isEmpty) return;
+    final res = await RideService.getRouteDraft(draftId);
+    if (!mounted) return;
+    if (res['success'] == true && res['data'] is Map) {
+      setState(() {
+        _syncPickupsFromDraftData(Map<String, dynamic>.from(res['data'] as Map));
+      });
+    }
+  }
 
-  // ── Off-Corridor Warning Dialog ─────────────────────────────────────────────
-  Future<bool> _showOffCorridorDialog(LocationPoint stop) async {
-    final originName = widget.pickup?.name ?? 'Pickup';
-    final destName = widget.destination?.name ?? 'Destination';
+  void _syncPickupsFromDraftData(Map<String, dynamic> data) {
+    _draftData = data;
+    final list = data['intermediatePickups'];
+    if (list is! List) return;
 
-    return await showDialog<bool>(
-          context: context,
-          builder: (ctx) => AlertDialog(
-            shape:
-                RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-            title: const Row(
-              children: [
-                Icon(Icons.warning_amber_rounded, color: Colors.orange, size: 28),
-                SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    'Off Main Corridor',
-                    style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
-                  ),
-                ),
-              ],
-            ),
-            content: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  '"${stop.name}" does not fall on the travel corridor between $originName and $destName.',
-                  style: const TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.bold,
-                    color: AppColors.textPrimary,
-                  ),
-                ),
-                const SizedBox(height: 10),
-                const Text(
-                  'Adding this point would require a major detour in the opposite or divergent direction. Please pick a town or stop along your highway route.',
-                  style: TextStyle(
-                    fontSize: 13,
-                    color: AppColors.textSecondary,
-                    height: 1.4,
-                  ),
-                ),
-              ],
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(ctx, false),
-                child: const Text(
-                  'Cancel & Pick Another',
-                  style: TextStyle(color: Colors.grey, fontWeight: FontWeight.bold),
-                ),
-              ),
-              ElevatedButton(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.primary,
-                  shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(10)),
-                ),
-                onPressed: () => Navigator.pop(ctx, true),
-                child: const Text(
-                  'Add Anyway',
-                  style:
-                      TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+    _pickupPoints.clear();
+    for (final raw in list) {
+      if (raw is! Map) continue;
+      final m = Map<String, dynamic>.from(raw);
+      final name = (m['name'] ?? m['location'] ?? 'Stop').toString();
+      final locStr = (m['location'] ?? m['address'] ?? name).toString();
+      final lat = (m['lat'] as num?)?.toDouble() ?? 0.0;
+      final lng = (m['lng'] as num?)?.toDouble() ?? 0.0;
+      final finalPrice = (m['finalPrice'] as num?)?.toDouble() ??
+          (m['calculatedPrice'] as num?)?.toDouble() ??
+          (m['price'] as num?)?.toDouble();
+
+      _pickupPoints.add(
+        _SelectablePickupPoint(
+          pickupId: m['pickupId']?.toString(),
+          name: name,
+          locationPoint: LocationPoint(
+            name: name,
+            formattedAddress: locStr,
+            latitude: lat,
+            longitude: lng,
+            placeId: m['placeId']?.toString(),
+          ),
+          isSelected: true,
+          price: finalPrice,
+          priceToDestination: finalPrice,
+          distanceFromOriginKm: (m['distanceFromOriginKm'] as num?)?.toDouble(),
+          distanceToDestinationKm: (m['distanceToDestinationKm'] as num?)?.toDouble(),
+          amountText: m['amountText']?.toString(),
+          etaTime: m['pickupTime']?.toString(),
+          stopNumber: (m['order'] as num?)?.toInt(),
+        ),
+      );
+    }
+    _pickupPoints.sort((a, b) {
+      final sa = a.stopNumber ?? 999999;
+      final sb = b.stopNumber ?? 999999;
+      return sa.compareTo(sb);
+    });
+  }
+
+  Future<_RouteDraftStopSearchResult?> _showRouteDraftStopSearchModal(String draftId) {
+    return showModalBottomSheet<_RouteDraftStopSearchResult>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (_) => _RouteDraftStopSearchSheet(draftId: draftId),
+    );
+  }
+
+  Future<void> _submitDraftPickupPoint(LocationPoint picked) async {
+    final draftId = widget.draftId;
+    if (draftId == null || draftId.isEmpty) return;
+
+    setState(() => _isUpdatingPickup = true);
+    final res = await RideService.addRouteDraftPickupPoints(
+      draftId: draftId,
+      location: picked.formattedAddress.isNotEmpty ? picked.formattedAddress : picked.name,
+      placeId: picked.placeId ?? '',
+      lat: picked.latitude != 0.0 ? picked.latitude : null,
+      lng: picked.longitude != 0.0 ? picked.longitude : null,
+    );
+    if (!mounted) return;
+    setState(() => _isUpdatingPickup = false);
+
+    if (res['success'] == true && res['data'] is Map) {
+      setState(() {
+        _syncPickupsFromDraftData(Map<String, dynamic>.from(res['data'] as Map));
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(res['message']?.toString() ?? 'Pickup point added along selected route.'),
+          backgroundColor: const Color(0xFF2E7D32),
+          duration: const Duration(seconds: 2),
+        ),
+      );
+    } else {
+      final msg = res['message']?.toString() ??
+          'The selected pickup point is not available on your chosen route.';
+      showDialog(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+          title: const Row(
+            children: [
+              Icon(Icons.warning_amber_rounded, color: Colors.orange, size: 24),
+              SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'Pickup Validation',
+                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 17),
                 ),
               ),
             ],
           ),
-        ) ??
-        false;
-  }
-
-  // ── Add Pickup Point Handler ────────────────────────────────────────────────
-  
-  // ── Calculate Intermediate Fares from Backend API (POST /api/rides/calculate-intermediate-fares) ──
-  Future<void> _fetchIntermediateFaresFromApi() async {
-    final activePoints = _pickupPoints.where((p) => p.isSelected).toList();
-    if (activePoints.isEmpty) return;
-
-    final fromText = widget.pickup?.formattedAddress.isNotEmpty == true
-        ? widget.pickup!.formattedAddress
-        : (widget.pickup?.name ?? widget.route?.startAddress ?? '');
-    final toText = widget.destination?.formattedAddress.isNotEmpty == true
-        ? widget.destination!.formattedAddress
-        : (widget.destination?.name ?? widget.route?.endAddress ?? '');
-    final depTime = widget.time ?? '07:00 PM';
-    final rateKm = widget.basePricePerKm ?? 10.0;
-    final seatCount = int.tryParse((widget.seats ?? '3').replaceAll(RegExp(r'[^0-9]'), '')) ?? 3;
-    final totalFare = widget.pricePerSeat ??
-        double.tryParse(widget.fare?.replaceAll(RegExp(r'[^0-9.]'), '') ?? '') ??
-        0.0;
-
-    final stopsPayload = activePoints.map((p) {
-      final loc = p.locationPoint?.formattedAddress.isNotEmpty == true
-          ? p.locationPoint!.formattedAddress
-          : p.name;
-      return {
-        'location': loc,
-        'name': p.name,
-        'latitude': p.locationPoint?.latitude ?? 0.0,
-        'longitude': p.locationPoint?.longitude ?? 0.0,
-        'time': p.etaTime ?? '',
-        if (p.price != null && p.price! > 0) 'price': p.price,
-      };
-    }).toList();
-
-    try {
-      final res = await RideService.calculateIntermediateFares(
-        pickupLocation: fromText,
-        destinationLocation: toText,
-        departureTime: depTime,
-        ratePerKm: rateKm,
-        seats: seatCount,
-        price: totalFare > 0 ? totalFare : null,
-        intermediatePickups: stopsPayload,
+          content: Text(msg, style: const TextStyle(fontSize: 13, color: AppColors.textPrimary)),
+          actions: [
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(backgroundColor: AppColors.primary),
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('OK', style: TextStyle(color: Colors.white)),
+            ),
+          ],
+        ),
       );
-
-      if (mounted && res['success'] == true) {
-        final faresList = RideService.extractIntermediateFares(res);
-        if (faresList.isNotEmpty) {
-          setState(() {
-            for (int i = 0; i < activePoints.length; i++) {
-              final pt = activePoints[i];
-              Map<String, dynamic>? match;
-              final foundIdx = faresList.indexWhere((f) {
-                final loc = (f['location'] ?? f['name'] ?? f['address'] ?? '').toString().trim().toLowerCase();
-                final pName = pt.name.trim().toLowerCase();
-                return loc.contains(pName) || pName.contains(loc);
-              });
-              if (foundIdx >= 0) {
-                match = faresList[foundIdx];
-              } else if (i < faresList.length) {
-                match = faresList[i];
-              }
-
-              if (match != null) {
-                double? parseNum(dynamic val) {
-                  if (val == null) return null;
-                  return double.tryParse(val.toString().replaceAll(RegExp(r'[^0-9.]'), ''));
-                }
-
-                final parsedToDest = parseNum(
-                  match['priceToDestination'] ??
-                      match['suggestedPriceToDestination'] ??
-                      match['price'] ??
-                      match['suggestedPrice'] ??
-                      match['fare'],
-                );
-                if (parsedToDest != null && parsedToDest > 0) {
-                  pt.price = parsedToDest;
-                  pt.priceToDestination = parsedToDest;
-                }
-                final parsedFromOrigin = parseNum(
-                  match['priceFromOrigin'] ?? match['suggestedPriceFromOrigin'],
-                );
-                if (parsedFromOrigin != null && parsedFromOrigin > 0) {
-                  pt.priceFromOrigin = parsedFromOrigin;
-                }
-                final distFrom = parseNum(match['distanceFromOriginKm']);
-                if (distFrom != null) pt.distanceFromOriginKm = distFrom;
-                final distTo = parseNum(match['distanceToDestinationKm']);
-                if (distTo != null) pt.distanceToDestinationKm = distTo;
-                if (match['amountText'] != null && match['amountText'].toString().isNotEmpty) {
-                  pt.amountText = match['amountText'].toString();
-                }
-
-                // Bind time/ETA, landmark, and pincode returned by backend
-                final timeVal = match['time'] ?? match['calculatedTime'];
-                if (timeVal != null && timeVal.toString().isNotEmpty) {
-                  pt.etaTime = timeVal.toString();
-                }
-                if (match['landmark'] != null && match['landmark'].toString().isNotEmpty) {
-                  pt.landmark = match['landmark'].toString();
-                }
-                if (match['pincode'] != null && match['pincode'].toString().isNotEmpty) {
-                  pt.pincode = match['pincode'].toString();
-                }
-              }
-            }
-          });
-        }
-      }
-    } catch (e) {
-      debugPrint('Error calculating intermediate fares: $e');
     }
   }
 
   Future<void> _onAddPickupPoint() async {
-    final picked = await LocationAutocompletePickerModal.show(
-      context,
-      title: 'Add Pickup Point',
-      hintText: 'Search city, area, or landmark along route...',
-    );
-
-    if (picked == null || !mounted) return;
-
-    // Validate whether the point falls on the main corridor via Backend 2.4.0
-    final totalFare = widget.pricePerSeat ??
-        double.tryParse(widget.fare?.replaceAll(RegExp(r'[^0-9.]'), '') ?? '') ??
-        0.0;
-
-    bool isOnCorridor = true;
-    double? calculatedFare;
-    bool isDetour = false;
-
-    if (widget.pickup != null && widget.destination != null) {
-      final res = await RideService.validateCorridorStop(
-        rideId: widget.rideId ?? 'ride_preview',
-        origin: widget.pickup!,
-        destination: widget.destination!,
-        stop: picked,
-        fullRideFare: totalFare,
+    if (widget.draftId == null || widget.draftId!.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Route draft not ready. Please go back and select a route.'),
+          backgroundColor: Colors.redAccent,
+        ),
       );
-      if (res['success'] == true && res['data'] != null) {
-        final val = CorridorValidationResult.fromJson(res);
-        isOnCorridor = val.isOnCorridor;
-        if (val.driverCustomFare != null && val.driverCustomFare! > 0) {
-          calculatedFare = val.driverCustomFare;
-        } else if (val.recommendedFarePerSeat > 0) {
-          calculatedFare = val.recommendedFarePerSeat;
-        }
-      }
-    } else {
-      isOnCorridor = _isPointOnCorridor(picked);
+      return;
     }
 
-    bool shouldAdd = true;
-
-    if (!isOnCorridor) {
-      final override = await _showOffCorridorDialog(picked);
-      if (!override) return;
-      shouldAdd = true;
-      isDetour = true;
+    final res = await _showRouteDraftStopSearchModal(widget.draftId!);
+    if (!mounted || res == null) return;
+    LocationPoint? picked = res.point;
+    if (res.useFallback) {
+      picked = await LocationAutocompletePickerModal.show(
+        context,
+        title: 'Add Pickup Point',
+        initialQuery: res.fallbackQuery,
+      );
     }
-
-    if (shouldAdd && mounted) {
-
-      setState(() {
-        final existingIndex = _pickupPoints.indexWhere((p) =>
-            p.name.trim().toLowerCase() == picked.name.trim().toLowerCase());
-        if (existingIndex < 0) {
-          _pickupPoints.add(
-            _SelectablePickupPoint(
-              name: picked.name,
-              locationPoint: picked,
-              isSelected: true,
-              price: calculatedFare,
-              isOffCorridor: isDetour,
-            ),
-          );
-        } else {
-          _pickupPoints[existingIndex].isSelected = true;
-          _pickupPoints[existingIndex].isOffCorridor = isDetour;
-        }
-      });
-      await _fetchIntermediateFaresFromApi();
+    if (picked != null && mounted) {
+      await _submitDraftPickupPoint(picked);
     }
   }
 
@@ -448,6 +330,26 @@ class _DriverIntermediatePickupsScreenState
           ],
         ),
         actions: [
+          if (widget.draftId != null &&
+              widget.draftId!.isNotEmpty &&
+              point.pickupId != null &&
+              point.pickupId!.isNotEmpty)
+            TextButton(
+              onPressed: () async {
+                Navigator.pop(ctx);
+                final res = await RideService.updateRouteDraftPickupPrice(
+                  draftId: widget.draftId!,
+                  pickupId: point.pickupId!,
+                  resetToCalculated: true,
+                );
+                if (mounted && res['success'] == true && res['data'] is Map) {
+                  setState(() {
+                    _syncPickupsFromDraftData(Map<String, dynamic>.from(res['data'] as Map));
+                  });
+                }
+              },
+              child: const Text('Reset', style: TextStyle(color: AppColors.primary)),
+            ),
           TextButton(
             onPressed: () => Navigator.pop(ctx),
             child: const Text('Cancel', style: TextStyle(color: Colors.grey)),
@@ -457,23 +359,38 @@ class _DriverIntermediatePickupsScreenState
               backgroundColor: AppColors.primary,
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
             ),
-            onPressed: () {
+            onPressed: () async {
               final newP = double.tryParse(controller.text.trim());
-              if (newP != null && newP > 0) {
+              Navigator.pop(ctx);
+              if (newP == null || newP < 0) return;
+
+              if (widget.draftId != null &&
+                  widget.draftId!.isNotEmpty &&
+                  point.pickupId != null &&
+                  point.pickupId!.isNotEmpty) {
+                final res = await RideService.updateRouteDraftPickupPrice(
+                  draftId: widget.draftId!,
+                  pickupId: point.pickupId!,
+                  finalPrice: newP,
+                );
+                if (!mounted) return;
+                if (res['success'] == true && res['data'] is Map) {
+                  setState(() {
+                    _syncPickupsFromDraftData(Map<String, dynamic>.from(res['data'] as Map));
+                  });
+                } else {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text(res['message']?.toString() ?? 'Failed to update price'),
+                      backgroundColor: Colors.redAccent,
+                    ),
+                  );
+                }
+              } else if (newP > 0) {
                 setState(() {
                   point.price = newP;
                 });
-                final rId = widget.rideId ?? '';
-                if (rId.isNotEmpty) {
-                  final idx = _pickupPoints.indexOf(point);
-                  RideService.updateStopPrice(
-                    rideId: rId,
-                    stopIndex: idx >= 0 ? idx : 0,
-                    price: newP,
-                  );
-                }
               }
-              Navigator.pop(ctx);
             },
             child: const Text('Save Fare', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
           ),
@@ -482,14 +399,24 @@ class _DriverIntermediatePickupsScreenState
     );
   }
 
+  String _formatTimeAligned(String raw) {
+    final trimmed = raw.trim();
+    final match = RegExp(r'^(\d{1,2}):(\d{2})\s*(AM|PM|am|pm)?$').firstMatch(trimmed);
+    if (match == null) return trimmed;
+    final h = match.group(1)!.padLeft(2, '0');
+    final m = match.group(2)!;
+    final p = match.group(3)?.toUpperCase();
+    return p != null ? '$h:$m $p' : '$h:$m';
+  }
+
   // ── Route Plan Calculation ──────────────────────────────────────────────────
   List<_RoutePlanItem> _buildRoutePlan() {
     final items = <_RoutePlanItem>[];
 
     // 1. Departure Start Point
     final startTimeStr = (widget.time != null && widget.time!.isNotEmpty)
-        ? widget.time!
-        : '9 : 00';
+        ? _formatTimeAligned(widget.time!)
+        : '09:00 AM';
     final pickupName = widget.pickup?.name.isNotEmpty == true
         ? widget.pickup!.name
         : (widget.route?.startAddress.isNotEmpty == true
@@ -554,11 +481,13 @@ class _DriverIntermediatePickupsScreenState
     }
 
     // 3. Destination Final Point
+    final draftArrival = _draftData?['arrivalTime']?.toString();
     final finalArrivalMinutes = (startHour * 60 + startMinute) + totalMinutes;
     final finalH = (finalArrivalMinutes ~/ 60) % 24;
     final finalM = finalArrivalMinutes % 60;
-    final destTimeStr =
-        '${finalH.toString().padLeft(2, '0')} : ${finalM.toString().padLeft(2, '0')}';
+    final destTimeStr = (draftArrival != null && draftArrival.isNotEmpty)
+        ? draftArrival
+        : '${finalH.toString().padLeft(2, '0')} : ${finalM.toString().padLeft(2, '0')}';
 
     final destName = widget.destination?.name.isNotEmpty == true
         ? widget.destination!.name
@@ -605,6 +534,8 @@ class _DriverIntermediatePickupsScreenState
       context,
       MaterialPageRoute(
         builder: (context) => DriverRoutePreviewScreen(
+          draftId: widget.draftId,
+          draftData: _draftData,
           pickup: widget.pickup,
           destination: widget.destination,
           route: widget.route,
@@ -667,7 +598,23 @@ class _DriverIntermediatePickupsScreenState
         backgroundColor: Colors.white,
       ),
       body: SafeArea(
-        child: Column(
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 0,
+              child: IgnorePointer(
+                child: Image.asset(
+                  'assets/images/image 31.png',
+                  fit: BoxFit.fitWidth,
+                  alignment: Alignment.bottomCenter,
+                  errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+                ),
+              ),
+            ),
+            Column(
           children: [
             Expanded(
               child: SingleChildScrollView(
@@ -744,6 +691,8 @@ class _DriverIntermediatePickupsScreenState
 
             // ── 5. Sticky Bottom Action Button ────────────────────────────────
             _buildBottomBar(),
+          ],
+        ),
           ],
         ),
       ),
@@ -857,6 +806,8 @@ class _DriverIntermediatePickupsScreenState
           border: Border.all(color: Colors.grey.shade300, width: 1),
         ),
         child: RouteMapWebView(
+          draftId: widget.draftId,
+          draftRefreshKey: _pickupPoints.length,
           pickup: widget.pickup?.name ?? 'Pickup',
           destination: widget.destination?.name ?? 'Destination',
           pickupPoint: widget.pickup,
@@ -1085,12 +1036,33 @@ class _DriverIntermediatePickupsScreenState
               color: Color(0xFFE53935),
             ),
             tooltip: 'Remove stop',
-            onPressed: () {
-              setState(() {
-                _pickupPoints.remove(point);
-              });
-              _fetchIntermediateFaresFromApi();
-            },
+            onPressed: _isUpdatingPickup
+                ? null
+                : () async {
+                    if (widget.draftId != null &&
+                        widget.draftId!.isNotEmpty &&
+                        point.pickupId != null &&
+                        point.pickupId!.isNotEmpty) {
+                      setState(() => _isUpdatingPickup = true);
+                      final res = await RideService.removeRouteDraftPickupPoint(
+                        draftId: widget.draftId!,
+                        pickupId: point.pickupId!,
+                      );
+                      if (!mounted) return;
+                      setState(() {
+                        _isUpdatingPickup = false;
+                        if (res['success'] == true && res['data'] is Map) {
+                          _syncPickupsFromDraftData(Map<String, dynamic>.from(res['data'] as Map));
+                        } else {
+                          _pickupPoints.remove(point);
+                        }
+                      });
+                    } else {
+                      setState(() {
+                        _pickupPoints.remove(point);
+                      });
+                    }
+                  },
           ),
         ],
       ),
@@ -1150,11 +1122,12 @@ class _DriverIntermediatePickupsScreenState
               children: [
                 // Time column
                 SizedBox(
-                  width: 64,
+                  width: 72,
                   child: Text(
-                    item.time,
+                    _formatTimeAligned(item.time),
+                    maxLines: 1,
                     style: const TextStyle(
-                      fontSize: 14,
+                      fontSize: 13,
                       fontWeight: FontWeight.w500,
                       color: Colors.black,
                     ),
@@ -1267,6 +1240,229 @@ class _DriverIntermediatePickupsScreenState
       child: CustomButton(
         text: 'Next',
         onPressed: _handleNext,
+      ),
+    );
+  }
+}
+
+class _RouteDraftStopSearchResult {
+  final LocationPoint? point;
+  final bool useFallback;
+  final String fallbackQuery;
+
+  const _RouteDraftStopSearchResult({
+    this.point,
+    this.useFallback = false,
+    this.fallbackQuery = '',
+  });
+}
+
+class _RouteDraftStopSearchSheet extends StatefulWidget {
+  final String draftId;
+
+  const _RouteDraftStopSearchSheet({required this.draftId});
+
+  @override
+  State<_RouteDraftStopSearchSheet> createState() => _RouteDraftStopSearchSheetState();
+}
+
+class _RouteDraftStopSearchSheetState extends State<_RouteDraftStopSearchSheet> {
+  final TextEditingController _searchController = TextEditingController();
+  Timer? _debounce;
+  List<Map<String, dynamic>> _suggestions = [];
+  bool _isSearching = false;
+  String? _errorText;
+
+  @override
+  void dispose() {
+    _debounce?.cancel();
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  void _runSearch(String query) {
+    _debounce?.cancel();
+    if (query.trim().length < 2) {
+      setState(() {
+        _suggestions = [];
+        _isSearching = false;
+        _errorText = null;
+      });
+      return;
+    }
+    setState(() {
+      _isSearching = true;
+      _errorText = null;
+    });
+    _debounce = Timer(const Duration(milliseconds: 350), () async {
+      final res = await RideService.searchRouteDraftStops(
+        draftId: widget.draftId,
+        query: query,
+      );
+      if (!mounted) return;
+      setState(() {
+        _isSearching = false;
+        if (res['success'] == true && res['suggestions'] is List) {
+          _suggestions = List<Map<String, dynamic>>.from(
+            (res['suggestions'] as List)
+                .whereType<Map>()
+                .map((e) => Map<String, dynamic>.from(e)),
+          );
+        } else {
+          _suggestions = [];
+          _errorText = res['message']?.toString();
+        }
+      });
+    });
+  }
+
+  void _selectStop(Map<String, dynamic> s) {
+    FocusManager.instance.primaryFocus?.unfocus();
+    final name = (s['name'] ?? '').toString();
+    final addr = (s['address'] ?? name).toString();
+    Navigator.pop(
+      context,
+      _RouteDraftStopSearchResult(
+        point: LocationPoint(
+          name: name,
+          formattedAddress: addr,
+          latitude: (s['lat'] as num?)?.toDouble() ?? 0.0,
+          longitude: (s['lng'] as num?)?.toDouble() ?? 0.0,
+          placeId: s['placeId']?.toString(),
+        ),
+      ),
+    );
+  }
+
+  void _openFallback() {
+    FocusManager.instance.primaryFocus?.unfocus();
+    Navigator.pop(
+      context,
+      _RouteDraftStopSearchResult(
+        useFallback: true,
+        fallbackQuery: _searchController.text.trim(),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
+    final screenHeight = MediaQuery.sizeOf(context).height;
+
+    return Padding(
+      padding: EdgeInsets.only(
+        left: 20,
+        right: 20,
+        top: 16,
+        bottom: bottomInset + 20,
+      ),
+      child: SizedBox(
+        height: screenHeight * 0.65,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Center(
+              child: Container(
+                width: 44,
+                height: 5,
+                decoration: BoxDecoration(
+                  color: Colors.grey.shade300,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+              ),
+            ),
+            const SizedBox(height: 14),
+            const Text(
+              'Add Pickup Point Along Route',
+              style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold, color: AppColors.textPrimary),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _searchController,
+              autofocus: true,
+              onChanged: _runSearch,
+              decoration: InputDecoration(
+                hintText: 'Search stops along your selected route...',
+                prefixIcon: const Icon(Icons.search_rounded, color: AppColors.primary),
+                suffixIcon: _isSearching
+                    ? const Padding(
+                        padding: EdgeInsets.all(12),
+                        child: SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2, color: AppColors.primary),
+                        ),
+                      )
+                    : null,
+                filled: true,
+                fillColor: const Color(0xFFF6F6F9),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(14),
+                  borderSide: BorderSide.none,
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+            if (_errorText != null && _errorText!.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Text(_errorText!, style: const TextStyle(color: Colors.redAccent, fontSize: 12)),
+              ),
+            Expanded(
+              child: _suggestions.isEmpty
+                  ? Center(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            _searchController.text.trim().length < 2
+                                ? 'Type at least 2 characters to search stops on your route'
+                                : (_isSearching ? 'Searching stops...' : 'No stops found on route'),
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(fontSize: 13, color: AppColors.textSecondary),
+                          ),
+                          const SizedBox(height: 14),
+                          TextButton.icon(
+                            onPressed: _openFallback,
+                            icon: const Icon(Icons.map_outlined, size: 18),
+                            label: const Text('Search all locations instead'),
+                          ),
+                        ],
+                      ),
+                    )
+                  : ListView.separated(
+                      itemCount: _suggestions.length,
+                      separatorBuilder: (_, __) => const Divider(height: 1),
+                      itemBuilder: (_, idx) {
+                        final s = _suggestions[idx];
+                        final name = (s['name'] ?? '').toString();
+                        final addr = (s['address'] ?? name).toString();
+                        final dist = (s['distanceToSelectedRouteKm'] as num?)?.toDouble();
+                        return ListTile(
+                          contentPadding: EdgeInsets.zero,
+                          leading: Container(
+                            padding: const EdgeInsets.all(8),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFF0EDFC),
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: const Icon(Icons.add_location_alt_rounded, color: AppColors.primary, size: 20),
+                          ),
+                          title: Text(name, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
+                          subtitle: Text(
+                            dist != null ? '$addr • ${dist.toStringAsFixed(2)} km from route' : addr,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                          ),
+                          onTap: () => _selectStop(s),
+                        );
+                      },
+                    ),
+            ),
+          ],
+        ),
       ),
     );
   }

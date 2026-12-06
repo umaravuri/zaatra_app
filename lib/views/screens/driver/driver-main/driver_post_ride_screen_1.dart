@@ -53,7 +53,7 @@ class _DriverPostRideScreenState extends State<DriverPostRideScreen> {
   TimeOfDay _departureTime = const TimeOfDay(hour: 6, minute: 0);
 
   String _formatTimeOfDay(TimeOfDay time) {
-    final hour = time.hourOfPeriod == 0 ? 12 : time.hourOfPeriod;
+    final hour = (time.hourOfPeriod == 0 ? 12 : time.hourOfPeriod).toString().padLeft(2, '0');
     final minute = time.minute.toString().padLeft(2, '0');
     final period = time.period == DayPeriod.am ? 'AM' : 'PM';
     return '$hour:$minute $period';

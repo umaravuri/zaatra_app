@@ -6,7 +6,6 @@ import '../../../../core/constants/app_colors.dart';
 import '../../../../models/place_location_model.dart';
 import '../../../../services/api_service.dart';
 import '../../../../services/auth_service.dart';
-import '../../../../services/google_maps_service.dart';
 import '../../../../services/ride_service.dart';
 import '../../../widgets/custom_button.dart';
 import '../../../widgets/location_autocomplete_picker_modal.dart';
@@ -27,6 +26,16 @@ class _DriverMyRideScreenState extends State<DriverMyRideScreen> {
   RouteResult? _routeResult;
   bool _isLoadingRoute = false;
   int _selectedRouteIndex = 0;
+  String? _draftId;
+  bool _isSavingDraft = false;
+  List<Map<String, dynamic>> _routeOptions = [];
+  List<String> _luggageOptions = [
+    'No Luggage',
+    '1 Small Bag',
+    '1 Medium Bag',
+    '2 Bags (Medium)',
+    'Heavy / Large Luggage',
+  ];
 
   final GlobalKey _dateFieldKey = GlobalKey();
   DateTime? _selectedDateTime;
@@ -35,7 +44,7 @@ class _DriverMyRideScreenState extends State<DriverMyRideScreen> {
   String? _seats;
   
   // Pricing State
-  static const double _defaultRatePerKm = 10.0;
+  static const double _defaultRatePerKm = 2.0;
   final TextEditingController _pricePerSeatController = TextEditingController();
   double _calculatedPricePerSeat = 0;
   double _tripDistanceKm = 0;
@@ -86,39 +95,33 @@ class _DriverMyRideScreenState extends State<DriverMyRideScreen> {
     super.dispose();
   }
 
-  Future<void> _recalculateBackendPrice() async {
-    if (_tripDistanceKm <= 0) {
-      if (mounted) {
-        setState(() {
-          _calculatedPricePerSeat = 0;
-        });
-      }
-      return;
+  String _formatDepartsDate() {
+    final dt = _selectedDateTime ?? DateTime.now();
+    final y = dt.year.toString().padLeft(4, '0');
+    final m = dt.month.toString().padLeft(2, '0');
+    final d = dt.day.toString().padLeft(2, '0');
+    return '$y-$m-$d';
+  }
+
+  int _parseSeatsCount() {
+    if (_seats == null) return 3;
+    return int.tryParse(_seats!.replaceAll(RegExp(r'[^0-9]'), '')) ?? 3;
+  }
+
+  void _applySelectedRoutePricing(int index) {
+    if (index >= 0 && index < _routeOptions.length) {
+      final opt = _routeOptions[index];
+      final calcBase = (opt['calculatedBasePrice'] as num?)?.toDouble() ??
+          (_tripDistanceKm * _defaultRatePerKm).roundToDouble();
+      _calculatedPricePerSeat = calcBase;
+    } else if (_tripDistanceKm > 0) {
+      _calculatedPricePerSeat = (_tripDistanceKm * _defaultRatePerKm).roundToDouble();
+    } else {
+      _calculatedPricePerSeat = 0;
     }
-
-    setState(() {
-      _isCalculatingPrice = true;
-    });
-
-    final res = await RideService.calculatePricePerSeat(
-      distanceKm: _tripDistanceKm,
-      basePricePerKm: _defaultRatePerKm,
-      from: _pickupLocation?.name,
-      to: _destLocation?.name,
-    );
-
-    if (!mounted) return;
-    setState(() {
-      _isCalculatingPrice = false;
-      if (res['success'] == true && res['pricePerSeat'] != null) {
-        _calculatedPricePerSeat = (res['pricePerSeat'] as num).toDouble();
-      } else {
-        _calculatedPricePerSeat = (_tripDistanceKm * _defaultRatePerKm).roundToDouble();
-      }
-      if (!_hasManuallyEditedPrice && _calculatedPricePerSeat > 0) {
-        _pricePerSeatController.text = _calculatedPricePerSeat.toStringAsFixed(0);
-      }
-    });
+    if (!_hasManuallyEditedPrice && _calculatedPricePerSeat > 0) {
+      _pricePerSeatController.text = _calculatedPricePerSeat.toStringAsFixed(0);
+    }
   }
 
   void _onRouteSelected(int index) {
@@ -131,64 +134,138 @@ class _DriverMyRideScreenState extends State<DriverMyRideScreen> {
       } else {
         _tripDistanceKm = double.tryParse(r.distanceText.replaceAll(RegExp(r'[^0-9.]'), '')) ?? 0.0;
       }
+      _applySelectedRoutePricing(index);
     });
-    if (_tripDistanceKm > 0) {
-      _recalculateBackendPrice();
-    }
   }
 
-  Future<void> _fetchDirections() async {
+  Future<void> _fetchRouteOptions() async {
     if (_pickupLocation == null || _destLocation == null) return;
 
     setState(() {
       _isLoadingRoute = true;
+      _isCalculatingPrice = true;
     });
 
-    RouteResult? result;
-    if (_pickupLocation!.latitude != 0.0 && _destLocation!.latitude != 0.0) {
-      result = await GoogleMapsService.getDirections(
-        originLat: _pickupLocation!.latitude,
-        originLng: _pickupLocation!.longitude,
-        destLat: _destLocation!.latitude,
-        destLng: _destLocation!.longitude,
-      );
-    }
+    final fromStr = _pickupLocation!.formattedAddress.isNotEmpty
+        ? _pickupLocation!.formattedAddress
+        : _pickupLocation!.name;
+    final toStr = _destLocation!.formattedAddress.isNotEmpty
+        ? _destLocation!.formattedAddress
+        : _destLocation!.name;
+    final enteredPrice = double.tryParse(_pricePerSeatController.text.trim());
 
-    if (result == null || result.candidateRoutes.isEmpty) {
-      final fromStr = _pickupLocation!.formattedAddress.isNotEmpty ? _pickupLocation!.formattedAddress : _pickupLocation!.name;
-      final toStr = _destLocation!.formattedAddress.isNotEmpty ? _destLocation!.formattedAddress : _destLocation!.name;
-      result = await GoogleMapsService.getDirectionsByAddress(
-        origin: fromStr,
-        destination: toStr,
-      );
-    }
+    final res = await RideService.getRouteOptions(
+      pickupLocation: fromStr,
+      destinationLocation: toStr,
+      pickupPlaceId: _pickupLocation!.placeId ?? '',
+      destinationPlaceId: _destLocation!.placeId ?? '',
+      departs: _selectedDateTime != null ? _formatDepartsDate() : null,
+      departureTime: _time,
+      seats: _seats != null ? _parseSeatsCount() : null,
+      pricePerSeat: (_hasManuallyEditedPrice && enteredPrice != null && enteredPrice > 0)
+          ? enteredPrice
+          : null,
+      luggagePolicy: _luggage,
+    );
 
     if (!mounted) return;
+
+    if (res['success'] != true) {
+      setState(() {
+        _isLoadingRoute = false;
+        _isCalculatingPrice = false;
+      });
+      final msg = res['message']?.toString() ?? 'Could not fetch route options.';
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(msg), backgroundColor: Colors.redAccent),
+      );
+      return;
+    }
+
+    // Update resolved pickup/destination coordinates if returned
+    if (res['pickup'] is Map) {
+      final p = res['pickup'] as Map;
+      _pickupLocation = LocationPoint(
+        name: (p['name'] ?? _pickupLocation!.name).toString(),
+        formattedAddress: (p['address'] ?? _pickupLocation!.formattedAddress).toString(),
+        latitude: (p['lat'] as num?)?.toDouble() ?? _pickupLocation!.latitude,
+        longitude: (p['lng'] as num?)?.toDouble() ?? _pickupLocation!.longitude,
+        placeId: (p['placeId'] ?? _pickupLocation!.placeId)?.toString(),
+      );
+    }
+    if (res['destination'] is Map) {
+      final d = res['destination'] as Map;
+      _destLocation = LocationPoint(
+        name: (d['name'] ?? _destLocation!.name).toString(),
+        formattedAddress: (d['address'] ?? _destLocation!.formattedAddress).toString(),
+        latitude: (d['lat'] as num?)?.toDouble() ?? _destLocation!.latitude,
+        longitude: (d['lng'] as num?)?.toDouble() ?? _destLocation!.longitude,
+        placeId: (d['placeId'] ?? _destLocation!.placeId)?.toString(),
+      );
+    }
+
+    if (res['luggagePolicy'] is Map && res['luggagePolicy']['labels'] is List) {
+      final labels = List<String>.from(res['luggagePolicy']['labels'].map((e) => e.toString()));
+      if (labels.isNotEmpty) {
+        _luggageOptions = labels;
+      }
+    }
+
+    final rawOptions = res['routeOptions'] is List
+        ? List<Map<String, dynamic>>.from(
+            (res['routeOptions'] as List).whereType<Map>().map((e) => Map<String, dynamic>.from(e)),
+          )
+        : <Map<String, dynamic>>[];
+
+    final candidates = <CandidateRoute>[];
+    for (int i = 0; i < rawOptions.length; i++) {
+      final o = rawOptions[i];
+      final distKm = (o['distanceKm'] as num?)?.toDouble() ?? 0.0;
+      final summary = (o['summary'] ?? o['routeName'] ?? 'Route ${i + 1}').toString();
+      candidates.add(
+        CandidateRoute(
+          routeIndex: (o['routeIndex'] as num?)?.toInt() ?? i,
+          summary: summary,
+          name: (o['routeName'] ?? 'Route ${i + 1}: $summary').toString(),
+          distanceText: (o['distanceText'] ?? '${distKm.toStringAsFixed(1)} km').toString(),
+          distanceMeters: (distKm * 1000).round(),
+          durationText: (o['durationText'] ?? '0 mins').toString(),
+          durationSeconds: (o['durationSeconds'] as num?)?.toInt() ?? 0,
+          overviewPolyline: (o['overviewPolyline'] ?? '').toString(),
+          isRecommended: o['isRecommended'] == true || i == 0,
+        ),
+      );
+    }
+
+    RouteResult? parsedRoute;
+    if (candidates.isNotEmpty) {
+      final first = candidates[0];
+      parsedRoute = RouteResult(
+        distanceText: first.distanceText,
+        distanceMeters: first.distanceMeters,
+        durationText: first.durationText,
+        durationSeconds: first.durationSeconds,
+        overviewPolyline: first.overviewPolyline,
+        startAddress: _pickupLocation!.formattedAddress,
+        endAddress: _destLocation!.formattedAddress,
+        candidateRoutes: candidates,
+      );
+    }
+
     setState(() {
       _isLoadingRoute = false;
-      if (result != null) {
-        _routeResult = result;
-        if (_selectedRouteIndex >= result.candidateRoutes.length) {
-          _selectedRouteIndex = 0;
-        }
-
-        final activeCandidate = (result.candidateRoutes.isNotEmpty && _selectedRouteIndex < result.candidateRoutes.length)
-            ? result.candidateRoutes[_selectedRouteIndex]
-            : null;
-
-        if (activeCandidate != null && activeCandidate.distanceMeters > 0) {
-          _tripDistanceKm = (activeCandidate.distanceMeters / 1000.0);
-        } else if (result.distanceMeters > 0) {
-          _tripDistanceKm = (result.distanceMeters / 1000.0);
-        } else {
-          _tripDistanceKm = double.tryParse(result.distanceText.replaceAll(RegExp(r'[^0-9.]'), '')) ?? 0.0;
-        }
+      _isCalculatingPrice = false;
+      _routeOptions = rawOptions;
+      _routeResult = parsedRoute;
+      if (_selectedRouteIndex >= candidates.length) {
+        _selectedRouteIndex = 0;
+      }
+      if (candidates.isNotEmpty) {
+        final active = candidates[_selectedRouteIndex];
+        _tripDistanceKm = active.distanceMeters / 1000.0;
+        _applySelectedRoutePricing(_selectedRouteIndex);
       }
     });
-
-    if (result != null && _tripDistanceKm > 0) {
-      _recalculateBackendPrice();
-    }
   }
 
   Future<void> _selectPickup() async {
@@ -201,8 +278,9 @@ class _DriverMyRideScreenState extends State<DriverMyRideScreen> {
     if (picked != null && mounted) {
       setState(() {
         _pickupLocation = picked;
+        _hasManuallyEditedPrice = false;
       });
-      _fetchDirections();
+      _fetchRouteOptions();
     }
   }
 
@@ -216,8 +294,9 @@ class _DriverMyRideScreenState extends State<DriverMyRideScreen> {
     if (picked != null && mounted) {
       setState(() {
         _destLocation = picked;
+        _hasManuallyEditedPrice = false;
       });
-      _fetchDirections();
+      _fetchRouteOptions();
     }
   }
 
@@ -247,7 +326,10 @@ class _DriverMyRideScreenState extends State<DriverMyRideScreen> {
               onSurface: AppColors.textPrimary,
             ),
           ),
-          child: child!,
+          child: MediaQuery(
+            data: MediaQuery.of(context).copyWith(alwaysUse24HourFormat: false),
+            child: child!,
+          ),
         );
       },
     );
@@ -329,7 +411,10 @@ class _DriverMyRideScreenState extends State<DriverMyRideScreen> {
               onSurface: AppColors.textPrimary,
             ),
           ),
-          child: child!,
+          child: MediaQuery(
+            data: MediaQuery.of(context).copyWith(alwaysUse24HourFormat: false),
+            child: child!,
+          ),
         );
       },
     );
@@ -341,7 +426,7 @@ class _DriverMyRideScreenState extends State<DriverMyRideScreen> {
         if (mounted) await _selectTime(this.context);
         return;
       }
-      final hour = picked.hourOfPeriod == 0 ? 12 : picked.hourOfPeriod;
+      final hour = (picked.hourOfPeriod == 0 ? 12 : picked.hourOfPeriod).toString().padLeft(2, '0');
       final minute = picked.minute.toString().padLeft(2, '0');
       final period = picked.period == DayPeriod.am ? 'AM' : 'PM';
       setState(() {
@@ -428,7 +513,7 @@ class _DriverMyRideScreenState extends State<DriverMyRideScreen> {
   }
 
   void _selectLuggage(BuildContext context) {
-    final options = ['No Luggage', '1 Small Bag', '1 Medium Bag', '2 Bags (Medium)', 'Heavy / Large Luggage'];
+    final options = _luggageOptions;
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -825,7 +910,8 @@ class _DriverMyRideScreenState extends State<DriverMyRideScreen> {
                   // Next Button
                   CustomButton(
                     text: 'Next',
-                    onPressed: _handleNext,
+                    isLoading: _isSavingDraft,
+                    onPressed: _isSavingDraft ? null : _handleNext,
                   ),
                 ],
               ),
@@ -1098,7 +1184,8 @@ class _DriverMyRideScreenState extends State<DriverMyRideScreen> {
     );
   }
 
-  void _navigateToIntermediatePickups() {
+  Future<void> _navigateToIntermediatePickups() async {
+    if (_isSavingDraft) return;
     final enteredPrice = double.tryParse(_pricePerSeatController.text.trim()) ?? 0;
     final finalPricePerSeat = enteredPrice > 0
         ? enteredPrice
@@ -1109,10 +1196,69 @@ class _DriverMyRideScreenState extends State<DriverMyRideScreen> {
         ? (finalPricePerSeat / _tripDistanceKm)
         : _defaultRatePerKm;
 
+    final selectedRouteId = (_selectedRouteIndex >= 0 && _selectedRouteIndex < _routeOptions.length)
+        ? (_routeOptions[_selectedRouteIndex]['routeId']?.toString() ?? 'route-${_selectedRouteIndex + 1}')
+        : 'route-${_selectedRouteIndex + 1}';
+
+    setState(() => _isSavingDraft = true);
+
+    String? driverId;
+    String? driverName;
+    String? driverPhone;
+    try {
+      final user = await AuthService.getCurrentUser();
+      final prefs = await SharedPreferences.getInstance();
+      driverId = (user?['driverId'] ?? user?['userId'] ?? user?['_id'] ?? user?['id'])?.toString();
+      driverName = (user?['name'] ?? user?['fullName'] ?? prefs.getString('driver_name'))?.toString();
+      driverPhone = (user?['phone'] ?? prefs.getString('currentPhone'))?.toString();
+    } catch (_) {}
+
+    final pickupAddr = _pickupLocation!.formattedAddress.isNotEmpty
+        ? _pickupLocation!.formattedAddress
+        : _pickupLocation!.name;
+    final destAddr = _destLocation!.formattedAddress.isNotEmpty
+        ? _destLocation!.formattedAddress
+        : _destLocation!.name;
+
+    final draftRes = await RideService.saveRouteDraft(
+      draftId: _draftId ?? '',
+      pickupLocation: pickupAddr,
+      destinationLocation: destAddr,
+      selectedRouteIndex: _selectedRouteIndex,
+      selectedRouteId: selectedRouteId,
+      departs: _formatDepartsDate(),
+      departureTime: _time ?? '06:00 PM',
+      seats: _parseSeatsCount(),
+      pricePerSeat: finalPricePerSeat,
+      luggagePolicy: _luggage,
+      driverId: driverId,
+      driverName: driverName,
+      driverPhone: driverPhone,
+    );
+
+    if (!mounted) return;
+    setState(() => _isSavingDraft = false);
+
+    if (draftRes['success'] != true || draftRes['data'] is! Map) {
+      final msg = draftRes['message']?.toString() ?? 'Failed to save route draft. Please try again.';
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(msg), backgroundColor: Colors.redAccent),
+      );
+      return;
+    }
+
+    final draftData = Map<String, dynamic>.from(draftRes['data'] as Map);
+    final savedDraftId = draftData['draftId']?.toString() ?? '';
+    setState(() {
+      _draftId = savedDraftId;
+    });
+
     Navigator.push(
       context,
       MaterialPageRoute(
         builder: (context) => DriverIntermediatePickupsScreen(
+          draftId: savedDraftId,
+          draftData: draftData,
           pickup: _pickupLocation,
           destination: _destLocation,
           route: _routeResult,

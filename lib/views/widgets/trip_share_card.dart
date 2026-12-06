@@ -25,6 +25,7 @@ class TripShareCardData {
   final String statusLabel; // "On The Way", "Completed", ...
   final Color statusColor;
   final List<TripShareSeat> seats;
+  final String sharedAt;
 
   const TripShareCardData({
     required this.driverName,
@@ -35,6 +36,7 @@ class TripShareCardData {
     required this.statusLabel,
     this.statusColor = const Color(0xFF1B7F2A),
     this.seats = const [],
+    this.sharedAt = '',
   });
 }
 
@@ -120,6 +122,17 @@ class TripShareCard extends StatelessWidget {
               if (data.stops.isNotEmpty) ...[
                 const SizedBox(height: 16),
                 _timeline(),
+              ],
+              if (data.sharedAt.isNotEmpty) ...[
+                const SizedBox(height: 14),
+                Text(
+                  data.sharedAt,
+                  style: const TextStyle(
+                    fontSize: 11,
+                    color: Colors.white70,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
               ],
             ],
           ),

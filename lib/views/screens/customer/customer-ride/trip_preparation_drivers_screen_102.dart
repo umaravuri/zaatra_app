@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../models/ride_booking_model.dart';
 import '../../../../services/api_service.dart';
+import '../../../../services/native_share_service.dart';
 import '../../../../services/ride_service.dart';
 import 'driver_booking_detail_screen_104.dart';
 import 'select_boarding_point_screen_105.dart';
@@ -524,14 +525,7 @@ class _TripPreparationDriversScreenState extends State<TripPreparationDriversScr
                                           children: [
                                             InkWell(
                                               borderRadius: BorderRadius.circular(20),
-                                              onTap: () {
-                                                ScaffoldMessenger.of(context).showSnackBar(
-                                                  const SnackBar(
-                                                    content: Text('Feature coming soon'),
-                                                    duration: Duration(seconds: 2),
-                                                  ),
-                                                );
-                                              },
+                                              onTap: () => _shareDriverDetailsScreenshot(driver),
                                               child: Padding(
                                                 padding: const EdgeInsets.all(2),
                                                 child: Image.asset(
@@ -1353,5 +1347,95 @@ class _TripPreparationDriversScreenState extends State<TripPreparationDriversScr
         ],
       ),
     );
+  }
+
+  Future<void> _shareDriverDetailsScreenshot(RideDriver driver) async {
+    final shareKey = GlobalKey();
+    final overlay = Overlay.of(context);
+    final entry = OverlayEntry(
+      builder: (_) => Positioned(
+        left: -2000,
+        top: 0,
+        child: Material(
+          color: Colors.white,
+          child: RepaintBoundary(
+            key: shareKey,
+            child: Container(
+              width: 360,
+              padding: const EdgeInsets.all(20),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(18),
+                border: Border.all(color: AppColors.border),
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      CircleAvatar(
+                        radius: 24,
+                        backgroundColor: const Color(0xFFE9E2F8),
+                        child: Text(
+                          driver.name.isNotEmpty ? driver.name[0].toUpperCase() : 'D',
+                          style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: AppColors.primary),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              driver.name,
+                              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: AppColors.textPrimary),
+                            ),
+                            Text(
+                              '★ ${driver.rating.toStringAsFixed(1)}',
+                              style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Text(
+                        '₹ ${driver.pricePerSeat.toStringAsFixed(0)}',
+                        style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: AppColors.primary),
+                      ),
+                    ],
+                  ),
+                  const Divider(height: 24),
+                  Text(
+                    'From: ${driver.pickupPoint}',
+                    style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.textPrimary),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    'To: ${driver.destinationPoint}',
+                    style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.textPrimary),
+                  ),
+                  const SizedBox(height: 10),
+                  Text(
+                    'Departure: ${driver.departureTime} • Seats: ${driver.seatsAvailable}',
+                    style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    overlay.insert(entry);
+    try {
+      await WidgetsBinding.instance.endOfFrame;
+      await NativeShareService.captureAndShareWidget(
+        key: shareKey,
+        text: 'Ride with ${driver.name} (${driver.pickupPoint} to ${driver.destinationPoint}) on Zaatra',
+      );
+    } finally {
+      entry.remove();
+    }
   }
 }

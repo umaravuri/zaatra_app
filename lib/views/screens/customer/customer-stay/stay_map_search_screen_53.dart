@@ -75,7 +75,7 @@ class StayMapSearchScreen extends StatelessWidget {
               onTap: () {
                 Navigator.push(
                   context,
-                  MaterialPageRoute(builder: (context) => const PropertyDetailScreen()),
+                  MaterialPageRoute(builder: (context) => const PropertyDetailScreen(propertyId: '')),
                 );
               },
               child: Container(

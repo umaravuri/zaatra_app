@@ -2,12 +2,14 @@ import 'package:flutter/material.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../models/intermediate_pickup_model.dart';
 import '../../../../models/place_location_model.dart';
-import '../../../../services/google_maps_service.dart';
+import '../../../../services/ride_service.dart';
 import '../../../widgets/custom_button.dart';
 import '../../../widgets/route_map_webview.dart';
 import 'driver_customer_preferences_screen_93.dart';
 
 class DriverRoutePreviewScreen extends StatefulWidget {
+  final String? draftId;
+  final Map<String, dynamic>? draftData;
   final LocationPoint? pickup;
   final LocationPoint? destination;
   final RouteResult? route;
@@ -27,6 +29,8 @@ class DriverRoutePreviewScreen extends StatefulWidget {
 
   const DriverRoutePreviewScreen({
     super.key,
+    this.draftId,
+    this.draftData,
     this.pickup,
     this.destination,
     this.route,
@@ -54,6 +58,8 @@ class _DriverRoutePreviewScreenState extends State<DriverRoutePreviewScreen> {
   late LocationPoint _destination;
   RouteResult? _routeResult;
   bool _isLoadingRoute = false;
+  Map<String, dynamic>? _draftData;
+  List<IntermediatePickupModel> _intermediatePickups = [];
 
   @override
   void initState() {
@@ -75,29 +81,99 @@ class _DriverRoutePreviewScreenState extends State<DriverRoutePreviewScreen> {
         );
 
     _routeResult = widget.route;
+    _intermediatePickups = List<IntermediatePickupModel>.from(widget.intermediatePickups ?? const []);
+    _draftData = widget.draftData;
 
-    if (_routeResult == null && _pickup.latitude != 0.0 && _destination.latitude != 0.0) {
-      _fetchDirections();
+    if (_draftData != null) {
+      _applyDraftData(_draftData!);
+    }
+
+    if (widget.draftId != null && widget.draftId!.isNotEmpty) {
+      _fetchLiveDraftState();
     }
   }
 
-  Future<void> _fetchDirections() async {
-    setState(() {
-      _isLoadingRoute = true;
-    });
+  void _applyDraftData(Map<String, dynamic> data) {
+    _draftData = data;
+    if (data['pickup'] is Map) {
+      final p = data['pickup'] as Map;
+      _pickup = LocationPoint(
+        name: (p['name'] ?? _pickup.name).toString(),
+        formattedAddress: (p['address'] ?? _pickup.formattedAddress).toString(),
+        latitude: (p['lat'] as num?)?.toDouble() ?? _pickup.latitude,
+        longitude: (p['lng'] as num?)?.toDouble() ?? _pickup.longitude,
+        placeId: (p['placeId'] ?? _pickup.placeId)?.toString(),
+      );
+    }
+    if (data['destination'] is Map) {
+      final d = data['destination'] as Map;
+      _destination = LocationPoint(
+        name: (d['name'] ?? _destination.name).toString(),
+        formattedAddress: (d['address'] ?? _destination.formattedAddress).toString(),
+        latitude: (d['lat'] as num?)?.toDouble() ?? _destination.latitude,
+        longitude: (d['lng'] as num?)?.toDouble() ?? _destination.longitude,
+        placeId: (d['placeId'] ?? _destination.placeId)?.toString(),
+      );
+    }
+    if (data['selectedRoute'] is Map) {
+      final sr = data['selectedRoute'] as Map;
+      final distKm = (sr['distanceKm'] as num?)?.toDouble() ?? 0.0;
+      final candidate = CandidateRoute(
+        routeIndex: (sr['routeIndex'] as num?)?.toInt() ?? 0,
+        summary: (sr['summary'] ?? sr['routeName'] ?? 'Selected Route').toString(),
+        name: (sr['routeName'] ?? sr['summary'] ?? 'Selected Route').toString(),
+        distanceText: (sr['distanceText'] ?? '${distKm.toStringAsFixed(1)} km').toString(),
+        distanceMeters: (distKm * 1000).round(),
+        durationText: (sr['durationText'] ?? '0 mins').toString(),
+        durationSeconds: (sr['durationSeconds'] as num?)?.toInt() ?? 0,
+        overviewPolyline: (sr['overviewPolyline'] ?? '').toString(),
+        isRecommended: true,
+      );
+      _routeResult = RouteResult(
+        distanceText: candidate.distanceText,
+        distanceMeters: candidate.distanceMeters,
+        durationText: candidate.durationText,
+        durationSeconds: candidate.durationSeconds,
+        overviewPolyline: candidate.overviewPolyline,
+        startAddress: _pickup.formattedAddress,
+        endAddress: _destination.formattedAddress,
+        candidateRoutes: [candidate],
+      );
+    }
+    if (data['intermediatePickups'] is List) {
+      final list = data['intermediatePickups'] as List;
+      _intermediatePickups = list.whereType<Map>().map((raw) {
+        final m = Map<String, dynamic>.from(raw);
+        final priceVal = (m['finalPrice'] ?? m['calculatedPrice'] ?? m['price'] ?? 0).toString();
+        return IntermediatePickupModel(
+          location: (m['name'] ?? m['location'] ?? '').toString(),
+          pinCode: (m['pincode'] ?? '').toString(),
+          landmark: (m['landmark'] ?? '').toString(),
+          time: (m['pickupTime'] ?? '').toString(),
+          price: priceVal,
+          locationPoint: LocationPoint(
+            name: (m['name'] ?? m['location'] ?? '').toString(),
+            formattedAddress: (m['location'] ?? m['address'] ?? '').toString(),
+            latitude: (m['lat'] as num?)?.toDouble() ?? 0.0,
+            longitude: (m['lng'] as num?)?.toDouble() ?? 0.0,
+            placeId: m['placeId']?.toString(),
+          ),
+        );
+      }).toList();
+    }
+  }
 
-    final result = await GoogleMapsService.getDirections(
-      originLat: _pickup.latitude,
-      originLng: _pickup.longitude,
-      destLat: _destination.latitude,
-      destLng: _destination.longitude,
-    );
+  Future<void> _fetchLiveDraftState() async {
+    final draftId = widget.draftId;
+    if (draftId == null || draftId.isEmpty) return;
 
+    setState(() => _isLoadingRoute = true);
+    final res = await RideService.getRouteDraft(draftId);
     if (!mounted) return;
     setState(() {
       _isLoadingRoute = false;
-      if (result != null) {
-        _routeResult = result;
+      if (res['success'] == true && res['data'] is Map) {
+        _applyDraftData(Map<String, dynamic>.from(res['data'] as Map));
       }
     });
   }
@@ -118,7 +194,7 @@ class _DriverRoutePreviewScreenState extends State<DriverRoutePreviewScreen> {
     }
 
     // Build intermediate pickups array
-    final List<Map<String, dynamic>> dynamicIntermediatePickups = (widget.intermediatePickups ?? []).map((p) {
+    final List<Map<String, dynamic>> dynamicIntermediatePickups = _intermediatePickups.map((p) {
       return {
         'location': p.location,
         'pincode': p.pinCode,
@@ -137,7 +213,7 @@ class _DriverRoutePreviewScreenState extends State<DriverRoutePreviewScreen> {
       'type': 'start',
     });
 
-    for (final p in (widget.intermediatePickups ?? [])) {
+    for (final p in _intermediatePickups) {
       routePlan.add({
         'location': p.location,
         'pincode': p.pinCode,
@@ -150,7 +226,7 @@ class _DriverRoutePreviewScreenState extends State<DriverRoutePreviewScreen> {
     routePlan.add({
       'location': _destination.formattedAddress.isNotEmpty ? _destination.formattedAddress : _destination.name,
       'pincode': '',
-      'time': '',
+      'time': _draftData?['arrivalTime']?.toString() ?? '',
       'type': 'destination',
     });
 
@@ -158,6 +234,7 @@ class _DriverRoutePreviewScreenState extends State<DriverRoutePreviewScreen> {
     final displayDuration = _routeResult?.durationText ?? '--';
 
     final ridePayload = <String, dynamic>{
+      if (widget.draftId != null && widget.draftId!.isNotEmpty) 'draftId': widget.draftId,
       'from': _pickup.formattedAddress.isNotEmpty ? _pickup.formattedAddress : _pickup.name,
       'pickupLocation': _pickup.name,
       'pickupPincode': '',
@@ -172,7 +249,7 @@ class _DriverRoutePreviewScreenState extends State<DriverRoutePreviewScreen> {
       'booked': 0,
       'price': widget.pricePerSeat ?? parsedFare,
       'pricePerSeat': widget.pricePerSeat ?? parsedFare,
-      'basePricePerKm': widget.basePricePerKm ?? 10.0,
+      'basePricePerKm': widget.basePricePerKm ?? 2.0,
       'offerDoorstepPickupDrop': widget.offerDoorstepPickupDrop ?? false,
       'detourRadiusKm': widget.detourRadiusKm ?? 0.0,
       'detourRatePerKm': widget.detourRatePerKm ?? 0.0,
@@ -181,7 +258,7 @@ class _DriverRoutePreviewScreenState extends State<DriverRoutePreviewScreen> {
       'date': widget.selectedDateTime?.toIso8601String() ?? widget.date ?? DateTime.now().add(const Duration(days: 1)).toIso8601String(),
       'departureDate': widget.date ?? (widget.selectedDateTime != null ? '${widget.selectedDateTime!.month}-${widget.selectedDateTime!.year}' : ''),
       'departureTime': widget.time ?? '',
-      'arrivalTime': '',
+      'arrivalTime': _draftData?['arrivalTime']?.toString() ?? '',
       'intermediatePickups': dynamicIntermediatePickups,
       'routePlan': routePlan,
     };
@@ -189,7 +266,10 @@ class _DriverRoutePreviewScreenState extends State<DriverRoutePreviewScreen> {
     Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (context) => DriverCustomerPreferencesScreen(rideDetails: ridePayload),
+        builder: (context) => DriverCustomerPreferencesScreen(
+          draftId: widget.draftId,
+          rideDetails: ridePayload,
+        ),
       ),
     );
   }
@@ -264,8 +344,8 @@ class _DriverRoutePreviewScreenState extends State<DriverRoutePreviewScreen> {
                   const SizedBox(height: 12),
 
                   // Intermediate Pickups Badges (if any)
-                  if (widget.intermediatePickups != null && widget.intermediatePickups!.isNotEmpty) ...[
-                    ...widget.intermediatePickups!.map((stop) => Container(
+                  if (_intermediatePickups.isNotEmpty) ...[
+                    ..._intermediatePickups.map((stop) => Container(
                           margin: const EdgeInsets.only(bottom: 12),
                           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
                           decoration: BoxDecoration(
@@ -344,6 +424,7 @@ class _DriverRoutePreviewScreenState extends State<DriverRoutePreviewScreen> {
                         // Live Interactive Google Map WebView
                         Positioned.fill(
                           child: RouteMapWebView(
+                            draftId: widget.draftId,
                             pickup: _pickup.name,
                             destination: _destination.name,
                             pickupPoint: _pickup,

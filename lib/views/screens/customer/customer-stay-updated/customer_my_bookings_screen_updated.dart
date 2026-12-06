@@ -4,7 +4,7 @@ import '../../../../models/customer_booking_model.dart';
 import '../../../../models/ride_booking_model.dart';
 import '../../../../services/booking_service.dart';
 import '../customer-ride/ride_awaiting_confirmation_screen.dart';
-import '../customer-ride/ride_chat_screen.dart';
+import '../../shared/ride_messages_screen.dart';
 import '../customer-ride/ride_confirmed_detail_screen_112.dart';
 
 class CustomerMyBookingsScreenUpdated extends StatefulWidget {
@@ -726,13 +726,16 @@ class _CustomerMyBookingsScreenUpdatedState
               height: 44,
               child: ElevatedButton.icon(
                 onPressed: () {
+                  final name = item.driverName.isNotEmpty ? item.driverName : 'Driver';
+                  final initials = name.trim().split(' ').map((e) => e[0]).take(2).join().toUpperCase();
                   Navigator.push(
                     context,
                     MaterialPageRoute(
-                      builder: (context) => RideChatScreen(
+                      builder: (context) => RideMessagesScreen(
                         bookingId: item.bookingId,
-                        driverName: item.driverName.isNotEmpty ? item.driverName : 'Driver',
-                        vehicleInfo: item.vehicleSubtitle,
+                        contactName: name,
+                        contactInitials: initials,
+                        isDriver: false,
                       ),
                     ),
                   );

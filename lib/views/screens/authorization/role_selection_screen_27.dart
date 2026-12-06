@@ -13,6 +13,7 @@ import '../host_updated/host_dashboard_screen.dart';
 import '../host_updated/host_draft_router.dart';
 import '../host_updated/host_screen_5_property_type.dart';
 import '../../../models/host_updated_property_draft_model.dart';
+import '../../widgets/customer_name_popup.dart';
 
 class RoleSelectionScreen extends StatefulWidget {
   static const String routeName = AppRoutes.roleSelection;
@@ -37,7 +38,7 @@ class RoleSelectionScreen extends StatefulWidget {
 
 class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
   // Default selected role is 'customer' matching 27.png
-  String _selectedRole = 'customer';
+  String? _selectedRole;
   bool _isLoading = false;
   String? _loadingRole;
 
@@ -138,11 +139,29 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
         _loadingRole = null;
       });
 
+      final bool needsNamePopup =
+          selectResult['needsNamePopup'] == true || selectResult['requiresName'] == true;
+      String? resolvedUserName;
+
+      if (needsNamePopup) {
+        final rawUser = selectResult['user'] is Map
+            ? (selectResult['user'] as Map<String, dynamic>)
+            : null;
+        final userId = rawUser?['userId']?.toString() ?? rawUser?['id']?.toString();
+        resolvedUserName = await showCustomerNamePopup(
+          context,
+          initialMessage: selectResult['namePopupMessage']?.toString(),
+          phone: phone,
+          userId: userId,
+        );
+        if (!mounted) return;
+      }
+
       Navigator.pushAndRemoveUntil(
         context,
         MaterialPageRoute(
           settings: const RouteSettings(name: AppRoutes.customerHome),
-          builder: (context) => const CustomerHomeScreen(),
+          builder: (context) => CustomerHomeScreen(userName: resolvedUserName),
         ),
         (route) => false,
       );
@@ -543,7 +562,7 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
                     subtitle: 'book a stay and rides',
                     iconAsset: 'assets/images/role_customer_icon.png',
                     isSelected: _selectedRole == 'customer',
-                    isLoadingThis: _isLoading && _loadingRole == 'customer',
+                    isLoadingThis: false,
                     onTap: () {
                       setState(() {
                         _selectedRole = 'customer';
@@ -560,7 +579,7 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
                     subtitle: 'List your properties',
                     iconAsset: 'assets/images/role_host_icon.png',
                     isSelected: _selectedRole == 'host',
-                    isLoadingThis: _isLoading && _loadingRole == 'host',
+                    isLoadingThis: false,
                     onTap: () {
                       setState(() {
                         _selectedRole = 'host';
@@ -577,7 +596,7 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
                     subtitle: 'Offer rides and earns',
                     iconAsset: 'assets/images/role_driver_icon.png',
                     isSelected: _selectedRole == 'driver',
-                    isLoadingThis: _isLoading && _loadingRole == 'driver',
+                    isLoadingThis: false,
                     onTap: () {
                       setState(() {
                         _selectedRole = 'driver';
@@ -592,7 +611,7 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
                     width: double.infinity,
                     height: 52,
                     child: ElevatedButton(
-                      onPressed: _isLoading ? null : () => _handleRoleSelection(_selectedRole),
+                      onPressed: (_isLoading || _selectedRole == null) ? null : () => _handleRoleSelection(_selectedRole!),
                       style: ElevatedButton.styleFrom(
                         backgroundColor: const Color(0xFF5A36A8),
                         disabledBackgroundColor: const Color(0xFF5A36A8).withValues(alpha: 0.6),

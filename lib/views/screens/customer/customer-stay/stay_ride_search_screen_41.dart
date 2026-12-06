@@ -129,6 +129,12 @@ class _StayRideSearchScreenState extends State<StayRideSearchScreen> {
     );
   }
 
+  String _formatDateIso(DateTime dt) {
+    final m = dt.month.toString().padLeft(2, '0');
+    final d = dt.day.toString().padLeft(2, '0');
+    return '${dt.year}-$m-$d';
+  }
+
   void _executeSearch() {
     final dest = _destinationController.text.trim();
     final queryCity = dest.isEmpty ? 'Goa, India' : dest;
@@ -140,6 +146,8 @@ class _StayRideSearchScreenState extends State<StayRideSearchScreen> {
           destinationCity: queryCity,
           checkInDate: _formatDateShort(_checkInDate),
           checkOutDate: _formatDateShort(_checkOutDate),
+          checkInIso: _formatDateIso(_checkInDate),
+          checkOutIso: _formatDateIso(_checkOutDate),
           guestsSummary: '$_adults guest, $_childrens child, $_rooms room',
           roomsCount: _rooms,
           adultsCount: _adults,

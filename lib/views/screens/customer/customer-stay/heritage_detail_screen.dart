@@ -883,7 +883,7 @@ class _HeritageDetailScreenState extends State<HeritageDetailScreen> {
             Navigator.push(
               context,
               MaterialPageRoute(
-                builder: (context) => PropertyDetailScreen(hotel: hotel),
+                builder: (context) => PropertyDetailScreen(propertyId: hotel.id),
               ),
             );
           },

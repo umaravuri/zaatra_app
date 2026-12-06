@@ -1,8 +1,10 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../services/ride_service.dart';
 import '../../../widgets/custom_button.dart';
+import '../../../widgets/route_map_webview.dart';
 import 'driver_trip_shared_screen_94.dart';
 
 class DriverOnTripSeatsScreen extends StatefulWidget {
@@ -16,6 +18,11 @@ class DriverOnTripSeatsScreen extends StatefulWidget {
   final int bookedSeats;
   final List<dynamic>? passengerList;
   final List<Map<String, dynamic>>? routeTimeline;
+  final bool isRideStarted;
+  final bool isDriverOnline;
+  final bool isStartRideLocked;
+  final String lockedButtonText;
+  final Future<bool> Function()? onStartRide;
 
   const DriverOnTripSeatsScreen({
     super.key,
@@ -29,6 +36,11 @@ class DriverOnTripSeatsScreen extends StatefulWidget {
     this.bookedSeats = 3,
     this.passengerList,
     this.routeTimeline,
+    this.isRideStarted = false,
+    this.isDriverOnline = true,
+    this.isStartRideLocked = false,
+    this.lockedButtonText = '',
+    this.onStartRide,
   });
 
   @override
@@ -36,8 +48,91 @@ class DriverOnTripSeatsScreen extends StatefulWidget {
 }
 
 class _DriverOnTripSeatsScreenState extends State<DriverOnTripSeatsScreen> {
+  late bool _isRideStarted;
+  bool _isStartingRide = false;
   bool _hasStartedNavigation = false;
   bool _isNavigating = false;
+  Timer? _liveLocationTimer;
+  List<Map<String, dynamic>> _passengerLiveMarkers = [];
+  Map<String, dynamic>? _driverLocation;
+
+  @override
+  void initState() {
+    super.initState();
+    _isRideStarted = widget.isRideStarted;
+    _hydrateOnTripScreen();
+    _liveLocationTimer = Timer.periodic(const Duration(seconds: 5), (_) {
+      if (mounted && _isRideStarted) {
+        _refreshLiveLocations();
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _liveLocationTimer?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _hydrateOnTripScreen() async {
+    final res = await RideService.getOnTripScreen(widget.rideId);
+    if (!mounted || res['success'] != true) return;
+    final mapData = res['map'] is Map ? res['map'] as Map : null;
+    if (mapData != null) {
+      final rawMarkers = mapData['passengerLiveMarkers'];
+      final markers = <Map<String, dynamic>>[];
+      if (rawMarkers is List) {
+        for (final m in rawMarkers) {
+          if (m is Map) markers.add(Map<String, dynamic>.from(m));
+        }
+      }
+      setState(() {
+        _passengerLiveMarkers = markers;
+        if (mapData['driverLocation'] is Map) {
+          _driverLocation = Map<String, dynamic>.from(mapData['driverLocation'] as Map);
+        }
+      });
+    }
+  }
+
+  Future<void> _refreshLiveLocations() async {
+    if (widget.rideId.trim().isEmpty) return;
+    final res = await RideService.getLiveLocations(widget.rideId);
+    if (!mounted || res['success'] != true) return;
+    final rawPassengers = res['passengers'];
+    final markers = <Map<String, dynamic>>[];
+    if (rawPassengers is List) {
+      for (final m in rawPassengers) {
+        if (m is Map) markers.add(Map<String, dynamic>.from(m));
+      }
+    }
+    setState(() {
+      _passengerLiveMarkers = markers;
+      if (res['driverLocation'] is Map) {
+        _driverLocation = Map<String, dynamic>.from(res['driverLocation'] as Map);
+      }
+    });
+  }
+
+  Future<void> _handleStartRide() async {
+    if (_isStartingRide) return;
+    setState(() => _isStartingRide = true);
+    try {
+      final started = widget.onStartRide != null ? await widget.onStartRide!() : true;
+      if (mounted) {
+        setState(() {
+          _isStartingRide = false;
+          if (started) {
+            _isRideStarted = true;
+          }
+        });
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() => _isStartingRide = false);
+      }
+    }
+  }
 
   void _openShareTrip() {
     Navigator.push(
@@ -204,21 +299,12 @@ class _DriverOnTripSeatsScreenState extends State<DriverOnTripSeatsScreen> {
                         const SizedBox(height: 16),
 
                         // Map Container inside Card matching 91.png
-                        Container(
+                        RouteMapWebView(
+                          pickup: widget.origin,
+                          destination: widget.destination,
                           height: 220,
-                          width: double.infinity,
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFE8DEF8),
-                            borderRadius: BorderRadius.circular(16),
-                            border: Border.all(color: AppColors.border),
-                          ),
-                          child: Center(
-                            child: Container(
-                              padding: const EdgeInsets.all(8),
-                              decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
-                              child: const Icon(Icons.directions_car_filled_rounded, color: AppColors.primary, size: 24),
-                            ),
-                          ),
+                          borderRadius: 16,
+                          interactive: true,
                         ),
 
                         const SizedBox(height: 16),
@@ -264,14 +350,87 @@ class _DriverOnTripSeatsScreenState extends State<DriverOnTripSeatsScreen> {
 
                   const SizedBox(height: 32),
 
-                  // Start Navigation / Resume Navigation Button
+                  if (_passengerLiveMarkers.isNotEmpty) ...[
+                    Container(
+                      padding: const EdgeInsets.all(14),
+                      margin: const EdgeInsets.only(bottom: 16),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFE3F2FD),
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: const Color(0xFF90CAF9)),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Row(
+                            children: [
+                              Icon(Icons.my_location_rounded, color: Color(0xFF1565C0), size: 18),
+                              SizedBox(width: 8),
+                              Text(
+                                'Live Passenger Locations',
+                                style: TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 13,
+                                  color: Color(0xFF0D47A1),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 8),
+                          for (final m in _passengerLiveMarkers)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 6),
+                              child: Row(
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      '${m['markerLabel'] ?? m['passengerName'] ?? 'Passenger'}'
+                                      '${m['distanceToDriverKm'] != null ? ' (${m['distanceToDriverKm']} km)' : ''}',
+                                      style: const TextStyle(fontSize: 12, color: Color(0xFF1565C0)),
+                                    ),
+                                  ),
+                                  if (m['lat'] is num && m['lng'] is num)
+                                    TextButton(
+                                      onPressed: () {
+                                        final uri = Uri.parse(
+                                          'https://www.google.com/maps/search/?api=1&query=${m['lat']},${m['lng']}',
+                                        );
+                                        launchUrl(uri, mode: LaunchMode.externalApplication);
+                                      },
+                                      child: const Text('Open Map', style: TextStyle(fontSize: 12)),
+                                    ),
+                                ],
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ],
+
+                  // Start Ride -> Start Navigation / Resume Navigation Button
                   CustomButton(
-                    text: _isNavigating
-                        ? 'Launching Navigation...'
-                        : (_hasStartedNavigation ? 'Resume Navigation 🗺️' : 'Start Navigation 🗺️'),
-                    backgroundColor: _hasStartedNavigation ? const Color(0xFF0288D1) : AppColors.primary,
+                    text: !_isRideStarted
+                        ? (_isStartingRide
+                            ? 'Starting Ride...'
+                            : (!widget.isDriverOnline
+                                ? 'Driver Offline (Turn ON Status)'
+                                : (widget.isStartRideLocked
+                                    ? (widget.lockedButtonText.isNotEmpty
+                                        ? widget.lockedButtonText
+                                        : 'Ride Locked (Starts 1h before)')
+                                    : 'Start Ride 🚀')))
+                        : (_isNavigating
+                            ? 'Launching Navigation...'
+                            : (_hasStartedNavigation ? 'Resume Navigation 🗺️' : 'Start Navigation 🗺️')),
+                    backgroundColor: !_isRideStarted
+                        ? (!widget.isDriverOnline || widget.isStartRideLocked
+                            ? const Color(0xFF9E9E9E)
+                            : AppColors.primary)
+                        : (_hasStartedNavigation ? const Color(0xFF0288D1) : AppColors.primary),
                     textColor: Colors.white,
-                    onPressed: _isNavigating ? () {} : _launchNavigation,
+                    onPressed: !_isRideStarted
+                        ? (_isStartingRide ? () {} : _handleStartRide)
+                        : (_isNavigating ? () {} : _launchNavigation),
                   ),
                 ],
               ),

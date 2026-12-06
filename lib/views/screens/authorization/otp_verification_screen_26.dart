@@ -335,7 +335,17 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
                     ),
                   ),
 
-                  const SizedBox(height: 32),
+                  const SizedBox(height: 24),
+
+                  Center(
+                    child: Image.asset(
+                      'assets/images/zaatra_logo.png',
+                      height: 56,
+                      fit: BoxFit.contain,
+                    ),
+                  ),
+
+                  const SizedBox(height: 20),
 
                   // Title: "Verify Your Number"
                   const Text(

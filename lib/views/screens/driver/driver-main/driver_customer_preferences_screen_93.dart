@@ -13,10 +13,12 @@ import 'driver_ride_management_screen_98.dart';
 import 'driver_ride_start_details_screen_88.dart';
 
 class DriverCustomerPreferencesScreen extends StatefulWidget {
+  final String? draftId;
   final Map<String, dynamic>? rideDetails;
 
   const DriverCustomerPreferencesScreen({
     super.key,
+    this.draftId,
     this.rideDetails,
   });
 
@@ -293,17 +295,21 @@ class _DriverCustomerPreferencesScreenState extends State<DriverCustomerPreferen
               if (v['vehicleName'] != null && v['vehicleName'].toString().isNotEmpty) {
                 vehicle = v['vehicleName'].toString();
               }
-              if (v['vehicleMake'] != null && v['vehicleMake'].toString().isNotEmpty) {
-                vehicleMake = v['vehicleMake'].toString();
+              final mk = v['makeBrand'] ?? v['vehicleMake'];
+              if (mk != null && mk.toString().isNotEmpty) {
+                vehicleMake = mk.toString();
               }
-              if (v['vehicleModel'] != null && v['vehicleModel'].toString().isNotEmpty) {
-                vehicleModel = v['vehicleModel'].toString();
+              final md = v['model'] ?? v['vehicleModel'];
+              if (md != null && md.toString().isNotEmpty) {
+                vehicleModel = md.toString();
               }
-              if (v['vehicleType'] != null && v['vehicleType'].toString().isNotEmpty) {
-                vehicleType = v['vehicleType'].toString();
+              final tp = v['type'] ?? v['vehicleType'];
+              if (tp != null && tp.toString().isNotEmpty) {
+                vehicleType = tp.toString();
               }
-              if (v['vehicleNumberPlate'] != null && v['vehicleNumberPlate'].toString().isNotEmpty) {
-                vehiclePlate = v['vehicleNumberPlate'].toString();
+              final pl = v['numberPlate'] ?? v['vehicleNumberPlate'];
+              if (pl != null && pl.toString().isNotEmpty) {
+                vehiclePlate = pl.toString();
               }
               if (v['fuelType'] != null && v['fuelType'].toString().isNotEmpty) {
                 fuelType = v['fuelType'].toString();
@@ -552,14 +558,45 @@ class _DriverCustomerPreferencesScreenState extends State<DriverCustomerPreferen
         'routeOption': widget.rideDetails?['routeName'] ?? '',
       };
 
-      final response = await RideService.createRide(ridePayload);
+      final resolvedDraftId = widget.draftId ?? widget.rideDetails?['draftId']?.toString();
+      final Map<String, dynamic> response;
+
+      if (resolvedDraftId != null && resolvedDraftId.isNotEmpty) {
+        final draftPublishPayload = <String, dynamic>{
+          if (driverId.isNotEmpty) 'driverId': driverId,
+          'driverName': driverName,
+          if (phone.isNotEmpty) 'driverPhone': phone,
+          'bookingMode': _isInstantBooking ? 'instant_booking' : 'review_request',
+          'rideType': _isDoorToDoor ? 'door_to_door' : 'shared_ride',
+          'acceptDoorToDoor': _isDoorToDoor,
+          'wholeCarPrice': wholeCarPrice,
+          'smoking': smokingAllowed ? 'allowed' : 'not_allowed',
+          'ac': ac,
+          'usbCharging': usbCharging,
+          'wifi': wifi,
+          'saveForFutureRide': _saveForFuture,
+          'driverPreferences': ridePayload['driverPreferences'],
+          'customerPreferences': ridePayload['customerPreferences'],
+          'rideFeatures': ridePayload['rideFeatures'],
+        };
+        response = await RideService.publishRouteDraft(
+          draftId: resolvedDraftId,
+          payload: draftPublishPayload,
+        );
+      } else {
+        response = await RideService.createRide(ridePayload);
+      }
 
       if (!mounted) return;
       setState(() => _isPublishing = false);
 
       if (response['success'] == true) {
         // Dispatch APIs 3 & 4: Register Custom Preferences / Features to the created ride ID
-        final createdRideId = response['rideId'] ??
+        final rideObj = response['ride'] is Map ? response['ride'] as Map : null;
+        final createdRideId = rideObj?['rideId'] ??
+            rideObj?['id'] ??
+            rideObj?['_id'] ??
+            response['rideId'] ??
             response['id'] ??
             (response['data'] is Map
                 ? (response['data']['rideId'] ?? response['data']['id'] ?? response['data']['_id'])
@@ -580,6 +617,10 @@ class _DriverCustomerPreferencesScreenState extends State<DriverCustomerPreferen
               'ac': ac,
               'usbCharging': usbCharging,
               'wifi': wifi,
+              'saveForFutureRide': _saveForFuture,
+              'driverPreferences': ridePayload['driverPreferences'],
+              'customerPreferences': ridePayload['customerPreferences'],
+              'rideFeatures': ridePayload['rideFeatures'],
             },
           );
 
@@ -898,7 +939,16 @@ class _DriverCustomerPreferencesScreenState extends State<DriverCustomerPreferen
             notAllowedIcon: Icons.block_rounded,
             isCustom: true,
             onChanged: (allowed) => setState(() => item.enabled = allowed),
-            onDelete: () => setState(() => section.items.removeAt(i)),
+            onDelete: () {
+              final existingRideId = widget.rideDetails?['rideId']?.toString();
+              if (existingRideId != null && existingRideId.isNotEmpty) {
+                RideService.deleteCustomPreference(
+                  rideId: existingRideId,
+                  customId: item.id.isNotEmpty ? item.id : item.key,
+                );
+              }
+              setState(() => section.items.removeAt(i));
+            },
           ),
         ));
       } else if (item.type == PreferenceItemType.counter && !item.isCustom) {
@@ -909,7 +959,18 @@ class _DriverCustomerPreferencesScreenState extends State<DriverCustomerPreferen
             count: item.count,
             isCustom: item.isCustom,
             onChanged: (newCount) => setState(() => item.count = newCount),
-            onDelete: item.isCustom ? () => setState(() => section.items.removeAt(i)) : null,
+            onDelete: item.isCustom
+                ? () {
+                    final existingRideId = widget.rideDetails?['rideId']?.toString();
+                    if (existingRideId != null && existingRideId.isNotEmpty) {
+                      RideService.deleteCustomPreference(
+                        rideId: existingRideId,
+                        customId: item.id.isNotEmpty ? item.id : item.key,
+                      );
+                    }
+                    setState(() => section.items.removeAt(i));
+                  }
+                : null,
           ),
         ));
       } else {
@@ -930,7 +991,18 @@ class _DriverCustomerPreferencesScreenState extends State<DriverCustomerPreferen
             icon: itemIcon,
             isCustom: item.isCustom,
             onChanged: (val) => setState(() => item.enabled = val ?? false),
-            onDelete: item.isCustom ? () => setState(() => section.items.removeAt(i)) : null,
+            onDelete: item.isCustom
+                ? () {
+                    final existingRideId = widget.rideDetails?['rideId']?.toString();
+                    if (existingRideId != null && existingRideId.isNotEmpty) {
+                      RideService.deleteCustomPreference(
+                        rideId: existingRideId,
+                        customId: item.id.isNotEmpty ? item.id : item.key,
+                      );
+                    }
+                    setState(() => section.items.removeAt(i));
+                  }
+                : null,
           ),
         ));
       }

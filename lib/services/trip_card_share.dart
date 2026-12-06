@@ -19,6 +19,20 @@ class TripCardShare {
 
   static String _shortPlace(dynamic v) => (v ?? '').toString().split(',').first.trim();
 
+  static String formatSharedTimestamp([DateTime? now]) {
+    final dt = now ?? DateTime.now();
+    const months = [
+      'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+      'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+    ];
+    final hour12 = (dt.hour % 12 == 0 ? 12 : dt.hour % 12).toString().padLeft(2, '0');
+    final min = dt.minute.toString().padLeft(2, '0');
+    final period = dt.hour >= 12 ? 'PM' : 'AM';
+    final day = dt.day.toString().padLeft(2, '0');
+    final month = months[dt.month - 1];
+    return 'Shared on $hour12:$min $period, $day $month ${dt.year}';
+  }
+
   /// Maps the loose timeline / seat maps the driver screens hold into card data.
   /// Anything unknown stays empty so the card leaves it out.
   static TripShareCardData buildData({
@@ -58,6 +72,7 @@ class TripCardShare {
       estimatedArrival: eta,
       statusLabel: statusLabel,
       statusColor: statusColor,
+      sharedAt: formatSharedTimestamp(),
       seats: seatList,
     );
   }

@@ -10,6 +10,8 @@ import '../../../../services/customer_location_tracking_service.dart';
 import '../../../../services/customer_notification_service.dart';
 import '../../../../services/google_maps_service.dart';
 import '../../../../services/heritage_service.dart';
+import '../../../../services/ride_service.dart';
+import '../../../../services/ride_socket_service.dart';
 import '../customer-stay/property_detail_screen_62.dart';
 import '../customer-ride/ride_search_map_screen_44.dart';
 import '../customer-stay/stay_search_results_screen_45.dart';
@@ -24,6 +26,7 @@ import '../customer-stay/heritage_detail_screen.dart';
 import '../customer-stay/city_detail_screen.dart';
 import '../customer-event/event_search_screen.dart';
 import '../../../widgets/customer_location_sharing_banner.dart';
+import '../../../widgets/customer_name_popup.dart';
 
 class CustomerHomeScreen extends StatefulWidget {
   static const String routeName = AppRoutes.customerHome;
@@ -55,9 +58,91 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
         ? widget.userName!.trim()
         : '';
     _loadUserName();
+    _checkCustomerNameStatus();
+    _connectCustomerLocationSocket();
     _loadFeaturedHeritagePlace();
     _initCurrentLocation();
     _checkUnreadNotifications();
+  }
+
+  bool _isLocationPopupOpen = false;
+
+  void _connectCustomerLocationSocket() {
+    RideSocketService.connectAndJoinRide(
+      rideId: '',
+      onLocationRequested: (payload) {
+        if (!mounted || _isLocationPopupOpen) return;
+        _isLocationPopupOpen = true;
+        final title = (payload['title'] ?? 'Live Location Request').toString();
+        final message = (payload['message'] ??
+                'Your driver is requesting your live location to find your pickup point. Would you like to share your live location?')
+            .toString();
+        final reqBookingId = (payload['bookingId'] ?? '').toString().replaceAll('#', '').trim();
+        if (reqBookingId.isEmpty) {
+          _isLocationPopupOpen = false;
+          return;
+        }
+        showDialog<void>(
+          context: context,
+          barrierDismissible: false,
+          builder: (ctx) => AlertDialog(
+            title: Text(title),
+            content: Text(message),
+            actions: [
+              TextButton(
+                onPressed: () async {
+                  Navigator.of(ctx).pop();
+                  _isLocationPopupOpen = false;
+                  await RideService.respondToLocationRequest(reqBookingId, accept: false);
+                },
+                child: const Text('Decline'),
+              ),
+              ElevatedButton(
+                onPressed: () async {
+                  Navigator.of(ctx).pop();
+                  _isLocationPopupOpen = false;
+                  final res = await RideService.respondToLocationRequest(reqBookingId, accept: true);
+                  if (mounted && res['success'] == true) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text('Live location sharing enabled.'),
+                        backgroundColor: Color(0xFF2E7D32),
+                      ),
+                    );
+                  }
+                },
+                child: const Text('Accept'),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Future<void> _checkCustomerNameStatus() async {
+    try {
+      final status = await AuthService.getCustomerNameStatus();
+      if (!mounted) return;
+      final bool needsPopup =
+          status['needsNamePopup'] == true || status['requiresName'] == true;
+      if (needsPopup) {
+        WidgetsBinding.instance.addPostFrameCallback((_) async {
+          if (!mounted) return;
+          final savedName = await showCustomerNamePopup(
+            context,
+            initialMessage: status['namePopupMessage']?.toString(),
+            phone: status['phone']?.toString(),
+            userId: status['userId']?.toString(),
+          );
+          if (mounted && savedName != null && savedName.isNotEmpty) {
+            setState(() {
+              _displayName = savedName;
+            });
+          }
+        });
+      }
+    } catch (_) {}
   }
 
   Future<void> _checkUnreadNotifications() async {
@@ -722,7 +807,7 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
         final targetHotel = item.hotelRef ?? mockHotels.first;
         Navigator.push(
           context,
-          MaterialPageRoute(builder: (context) => PropertyDetailScreen(hotel: targetHotel)),
+          MaterialPageRoute(builder: (context) => PropertyDetailScreen(propertyId: targetHotel.id)),
         );
       },
       child: Container(

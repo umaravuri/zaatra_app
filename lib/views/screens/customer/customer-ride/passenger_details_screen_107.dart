@@ -367,10 +367,15 @@ class _PassengerDetailsScreenState extends State<PassengerDetailsScreen> {
         session.driver.isWholeCarOnly;
     final totalVehicleSeats = session.driver.totalSeats > 0 ? session.driver.totalSeats : 4;
     final chargedSeats = isDoorToDoor ? totalVehicleSeats : _seatsCount;
-    final carPrice = (session.driver.wholeCarPrice > (session.driver.pricePerSeat * 1.5))
-        ? session.driver.wholeCarPrice
-        : (session.driver.pricePerSeat * totalVehicleSeats);
-    final seatFare = isDoorToDoor ? carPrice : (session.driver.pricePerSeat * _seatsCount);
+    final double effectiveUnitPrice = session.totalAmount > 0
+        ? (session.totalAmount / (session.seatsCount > 0 ? session.seatsCount : 1))
+        : session.driver.pricePerSeat;
+    final carPrice = session.totalAmount > 0
+        ? (effectiveUnitPrice * totalVehicleSeats)
+        : ((session.driver.wholeCarPrice > (session.driver.pricePerSeat * 1.5))
+            ? session.driver.wholeCarPrice
+            : (session.driver.pricePerSeat * totalVehicleSeats));
+    final seatFare = isDoorToDoor ? carPrice : (effectiveUnitPrice * _seatsCount);
     final totalFare = seatFare + session.detourCharge;
 
     return Scaffold(
@@ -601,7 +606,7 @@ class _PassengerDetailsScreenState extends State<PassengerDetailsScreen> {
                               _buildFareRow(
                                 isDoorToDoor
                                     ? 'Entire Vehicle Booking (${chargedSeats} Seats Reserved)'
-                                    : 'Seat Fare (${_seatsCount}x ₹${session.driver.pricePerSeat.toStringAsFixed(0)})',
+                                    : 'Seat Fare (${_seatsCount}x ₹${effectiveUnitPrice.toStringAsFixed(0)})',
                                 '₹${seatFare.toStringAsFixed(0)}',
                               ),
                               if (isDoorToDoor) ...[

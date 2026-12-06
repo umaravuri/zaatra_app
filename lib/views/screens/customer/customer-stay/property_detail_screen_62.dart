@@ -1,13 +1,29 @@
 import 'package:flutter/material.dart';
 import '../../../../core/constants/app_colors.dart';
-import '../../../../models/hotel_model.dart';
+import '../../../../models/stay_models.dart';
+import '../../../../services/stay_api_service.dart';
 import 'select_room_screen_54.dart';
 import 'stay_host_chat_screen.dart';
 
 class PropertyDetailScreen extends StatefulWidget {
-  final Hotel? hotel;
+  final String propertyId;
+  final String checkInIso;
+  final String checkOutIso;
+  final int roomsCount;
+  final int adultsCount;
+  final int childrenCount;
+  final bool hasPets;
 
-  const PropertyDetailScreen({super.key, this.hotel});
+  const PropertyDetailScreen({
+    super.key,
+    required this.propertyId,
+    this.checkInIso = '',
+    this.checkOutIso = '',
+    this.roomsCount = 1,
+    this.adultsCount = 2,
+    this.childrenCount = 0,
+    this.hasPets = false,
+  });
 
   @override
   State<PropertyDetailScreen> createState() => _PropertyDetailScreenState();
@@ -19,49 +35,79 @@ class _PropertyDetailScreenState extends State<PropertyDetailScreen> {
   bool _isDescriptionExpanded = false;
   int _testimonialIndex = 0;
 
-  Hotel get _activeHotel => widget.hotel ?? mockHotels[0];
+  PropertyDetailsModel? _details;
+  bool _isLoading = true;
+  String? _error;
 
-  late final List<String> _galleryImages;
+  List<String> get _galleryImages {
+    final d = _details;
+    if (d == null) return [];
+    if (d.photos.isNotEmpty) return d.photos;
+    if (d.coverImage.isNotEmpty) return [d.coverImage];
+    return [];
+  }
 
   @override
   void initState() {
     super.initState();
-    final hotel = _activeHotel;
-    _galleryImages = [
-      hotel.image,
-      'assets/images/Rectangle 127.png',
-      'assets/images/Rectangle 128.png',
-      'assets/images/Rectangle 108.png',
-    ];
+    _loadDetails();
   }
 
-  final List<Map<String, String>> _testimonials = [
-    {
-      'name': 'Rohan Sharma',
-      'stay': 'Stayed in July 2026',
-      'rating': '5.0',
-      'comment':
-          'Amazing location right next to the sea! The hospitality was top-notch, food was delicious, and the rooms were pristine and spacious.',
-    },
-    {
-      'name': 'Ananya Iyer',
-      'stay': 'Stayed in June 2026',
-      'rating': '4.8',
-      'comment':
-          'Exceptional amenities. The private pool and sunset views made our vacation unforgettable. The host was very responsive and helpful.',
-    },
-    {
-      'name': 'Vikram Reddy',
-      'stay': 'Stayed in May 2026',
-      'rating': '4.9',
-      'comment':
-          'Great value for money. Very peaceful environment, perfectly suited for family vacations. Would definitely book again!',
-    },
-  ];
+  Future<void> _loadDetails() async {
+    setState(() {
+      _isLoading = true;
+      _error = null;
+    });
+    try {
+      final details = await StayApiService.getPropertyDetails(
+        widget.propertyId,
+        checkIn: widget.checkInIso,
+        checkOut: widget.checkOutIso,
+        rooms: widget.roomsCount,
+        adults: widget.adultsCount,
+        children: widget.childrenCount,
+      );
+      if (!mounted) return;
+      setState(() {
+        _details = details;
+        _isLoading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _error = e.toString();
+        _isLoading = false;
+      });
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
-    final hotel = _activeHotel;
+    if (_isLoading) {
+      return const Scaffold(
+        backgroundColor: Colors.white,
+        body: Center(child: CircularProgressIndicator()),
+      );
+    }
+    if (_error != null || _details == null) {
+      return Scaffold(
+        backgroundColor: Colors.white,
+        appBar: AppBar(title: const Text('Property Details')),
+        body: Center(
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(Icons.error_outline, size: 48, color: Colors.red.shade300),
+              const SizedBox(height: 12),
+              const Text('Failed to load property details'),
+              const SizedBox(height: 8),
+              ElevatedButton(onPressed: _loadDetails, child: const Text('Retry')),
+            ],
+          ),
+        ),
+      );
+    }
+    final details = _details!;
 
     return Scaffold(
       backgroundColor: Colors.white,
@@ -74,7 +120,7 @@ class _PropertyDetailScreenState extends State<PropertyDetailScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     // 1. Multi-Photo Hero Gallery matching Stay.png
-                    _buildGallerySection(hotel),
+                    _buildGallerySection(details),
 
                     Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 20.0, vertical: 16.0),
@@ -87,7 +133,7 @@ class _PropertyDetailScreenState extends State<PropertyDetailScreen> {
                             children: [
                               Expanded(
                                 child: Text(
-                                  hotel.title,
+                                  details.title,
                                   style: const TextStyle(
                                     fontSize: 22,
                                     fontWeight: FontWeight.bold,
@@ -103,7 +149,7 @@ class _PropertyDetailScreenState extends State<PropertyDetailScreen> {
                                   borderRadius: BorderRadius.circular(12),
                                 ),
                                 child: Text(
-                                  hotel.type,
+                                  details.type,
                                   style: const TextStyle(
                                     fontSize: 12,
                                     fontWeight: FontWeight.bold,
@@ -122,7 +168,7 @@ class _PropertyDetailScreenState extends State<PropertyDetailScreen> {
                               const Icon(Icons.star_rounded, color: Color(0xFFFFB800), size: 18),
                               const SizedBox(width: 4),
                               Text(
-                                '${hotel.rating}',
+                                '${details.overallRating}',
                                 style: const TextStyle(
                                   fontSize: 14,
                                   fontWeight: FontWeight.bold,
@@ -130,7 +176,7 @@ class _PropertyDetailScreenState extends State<PropertyDetailScreen> {
                                 ),
                               ),
                               Text(
-                                ' (${hotel.reviewCount} Reviews) . Very good',
+                                ' (${details.totalReviews} Reviews) · ${details.ratingLabel}',
                                 style: const TextStyle(
                                   fontSize: 13,
                                   color: AppColors.textSecondary,
@@ -145,7 +191,7 @@ class _PropertyDetailScreenState extends State<PropertyDetailScreen> {
                               const SizedBox(width: 4),
                               Expanded(
                                 child: Text(
-                                  '(${hotel.distanceFormatted ?? "2.5 KMs Away"})',
+                                  details.address,
                                   style: const TextStyle(
                                     fontSize: 12.5,
                                     color: AppColors.textSecondary,
@@ -160,7 +206,7 @@ class _PropertyDetailScreenState extends State<PropertyDetailScreen> {
                           const SizedBox(height: 18),
 
                           // 4. Reservation Selector Card matching Stay.png
-                          _buildReservationCard(hotel),
+                          _buildReservationCard(details),
 
                           const SizedBox(height: 22),
 
@@ -175,7 +221,7 @@ class _PropertyDetailScreenState extends State<PropertyDetailScreen> {
                           ),
                           const SizedBox(height: 8),
                           Text(
-                            hotel.description,
+                            details.about,
                             maxLines: _isDescriptionExpanded ? null : 3,
                             overflow: _isDescriptionExpanded ? null : TextOverflow.ellipsis,
                             style: const TextStyle(
@@ -221,12 +267,12 @@ class _PropertyDetailScreenState extends State<PropertyDetailScreen> {
                           const SizedBox(height: 24),
 
                           // 9. FAQ Accordion & Host Message Card
-                          _buildFaqSection(context, hotel),
+                          _buildFaqSection(context, details),
 
                           const SizedBox(height: 24),
 
                           // 10. Location Preview
-                          _buildLocationPreview(hotel),
+                          _buildLocationPreview(details),
 
                           const SizedBox(height: 24),
 
@@ -266,7 +312,7 @@ class _PropertyDetailScreenState extends State<PropertyDetailScreen> {
                           fit: BoxFit.scaleDown,
                           alignment: Alignment.centerLeft,
                           child: Text(
-                            '₹${hotel.basePrice.toStringAsFixed(0)}',
+                            '₹${details.basePrice.toStringAsFixed(0)}',
                             style: const TextStyle(
                               fontSize: 19,
                               fontWeight: FontWeight.bold,
@@ -290,7 +336,17 @@ class _PropertyDetailScreenState extends State<PropertyDetailScreen> {
                           Navigator.push(
                             context,
                             MaterialPageRoute(
-                              builder: (context) => SelectRoomScreen(hotel: hotel),
+                              builder: (context) => SelectRoomScreen(
+                              propertyId: widget.propertyId,
+                              propertyTitle: details.title,
+                              propertyAddress: details.address,
+                              checkInIso: widget.checkInIso,
+                              checkOutIso: widget.checkOutIso,
+                              roomsCount: widget.roomsCount,
+                              adultsCount: widget.adultsCount,
+                              childrenCount: widget.childrenCount,
+                              hasPets: widget.hasPets,
+                            ),
                             ),
                           );
                         },
@@ -322,7 +378,7 @@ class _PropertyDetailScreenState extends State<PropertyDetailScreen> {
   }
 
   // 1. Gallery Section with 4-thumbnail strip matching Stay.png
-  Widget _buildGallerySection(Hotel hotel) {
+  Widget _buildGallerySection(PropertyDetailsModel details) {
     return Column(
       children: [
         Stack(
@@ -331,13 +387,25 @@ class _PropertyDetailScreenState extends State<PropertyDetailScreen> {
               height: 240,
               width: double.infinity,
               color: const Color(0xFFF3EDF7),
-              child: Image.asset(
-                _galleryImages[_selectedImageIndex],
-                fit: BoxFit.cover,
-                errorBuilder: (_, __, ___) => const Center(
-                  child: Icon(Icons.hotel_rounded, size: 64, color: AppColors.primary),
-                ),
-              ),
+              child: _galleryImages.isEmpty
+                  ? const Center(
+                      child: Icon(Icons.hotel_rounded, size: 64, color: AppColors.primary),
+                    )
+                  : (_galleryImages[_selectedImageIndex.clamp(0, _galleryImages.length - 1)].startsWith('http')
+                      ? Image.network(
+                          _galleryImages[_selectedImageIndex.clamp(0, _galleryImages.length - 1)],
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, __, ___) => const Center(
+                            child: Icon(Icons.hotel_rounded, size: 64, color: AppColors.primary),
+                          ),
+                        )
+                      : Image.asset(
+                          _galleryImages[_selectedImageIndex.clamp(0, _galleryImages.length - 1)],
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, __, ___) => const Center(
+                            child: Icon(Icons.hotel_rounded, size: 64, color: AppColors.primary),
+                          ),
+                        )),
             ),
             // Floating Top Controls
             Positioned(
@@ -401,39 +469,49 @@ class _PropertyDetailScreenState extends State<PropertyDetailScreen> {
 
         const SizedBox(height: 8),
 
-        // 4 Thumbnails strip
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 20.0),
-          child: Row(
-            children: List.generate(4, (index) {
-              final isLast = index == 3;
-              final isSelected = _selectedImageIndex == index;
+        // Thumbnails strip
+        if (_galleryImages.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 20.0),
+            child: Row(
+              children: List.generate(_galleryImages.length.clamp(0, 4), (index) {
+                final count = _galleryImages.length.clamp(0, 4);
+                final isLast = index == count - 1 && _galleryImages.length > 4;
+                final isSelected = _selectedImageIndex == index;
 
-              return Expanded(
-                child: GestureDetector(
-                  onTap: () => setState(() => _selectedImageIndex = index),
-                  child: Container(
-                    height: 64,
-                    margin: EdgeInsets.only(right: index == 3 ? 0 : 8),
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(
-                        color: isSelected ? AppColors.primary : Colors.transparent,
-                        width: 2,
+                return Expanded(
+                  child: GestureDetector(
+                    onTap: () => setState(() => _selectedImageIndex = index),
+                    child: Container(
+                      height: 64,
+                      margin: EdgeInsets.only(right: index == count - 1 ? 0 : 8),
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(
+                          color: isSelected ? AppColors.primary : Colors.transparent,
+                          width: 2,
+                        ),
                       ),
-                    ),
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(8),
-                      child: Stack(
-                        fit: StackFit.expand,
-                        children: [
-                          Image.asset(
-                            _galleryImages[index],
-                            fit: BoxFit.cover,
-                            errorBuilder: (_, __, ___) => const Center(
-                              child: Icon(Icons.image, color: Colors.grey, size: 20),
-                            ),
-                          ),
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(8),
+                        child: Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            _galleryImages[index].startsWith('http')
+                                ? Image.network(
+                                    _galleryImages[index],
+                                    fit: BoxFit.cover,
+                                    errorBuilder: (_, __, ___) => const Center(
+                                      child: Icon(Icons.image, color: Colors.grey, size: 20),
+                                    ),
+                                  )
+                                : Image.asset(
+                                    _galleryImages[index],
+                                    fit: BoxFit.cover,
+                                    errorBuilder: (_, __, ___) => const Center(
+                                      child: Icon(Icons.image, color: Colors.grey, size: 20),
+                                    ),
+                                  ),
                           if (isLast)
                             Container(
                               color: Colors.black.withValues(alpha: 0.48),
@@ -462,7 +540,7 @@ class _PropertyDetailScreenState extends State<PropertyDetailScreen> {
   }
 
   // 4. Reservation Selector Card matching Stay.png
-  Widget _buildReservationCard(Hotel hotel) {
+  Widget _buildReservationCard(PropertyDetailsModel details) {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
@@ -521,7 +599,7 @@ class _PropertyDetailScreenState extends State<PropertyDetailScreen> {
             child: Divider(height: 1, color: Color(0xFFEAE3F7)),
           ),
           Text(
-            'Price for 1 Night , 4 Adults: ₹${hotel.basePrice.toStringAsFixed(0)} + ₹270 Taxes & Charges',
+            details.priceDisplayText.isNotEmpty ? details.priceDisplayText : '₹${details.basePrice.toStringAsFixed(0)} + ₹${details.taxesAndCharges.toStringAsFixed(0)} Taxes & Charges',
             style: const TextStyle(
               fontSize: 12,
               fontWeight: FontWeight.w500,
@@ -674,7 +752,9 @@ class _PropertyDetailScreenState extends State<PropertyDetailScreen> {
 
   // 8. What Our Guests Say (Testimonials Slider)
   Widget _buildTestimonialsSection() {
-    final t = _testimonials[_testimonialIndex];
+    final reviews = _details?.reviews ?? [];
+    if (reviews.isEmpty) return const SizedBox.shrink();
+    final t = reviews[_testimonialIndex % reviews.length];
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -726,11 +806,11 @@ class _PropertyDetailScreenState extends State<PropertyDetailScreen> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            t['name']!,
+                            t.guestName,
                             style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.bold),
                           ),
                           Text(
-                            t['stay']!,
+                            t.createdAt,
                             style: const TextStyle(fontSize: 11, color: AppColors.textSecondary),
                           ),
                         ],
@@ -747,7 +827,7 @@ class _PropertyDetailScreenState extends State<PropertyDetailScreen> {
               ),
               const SizedBox(height: 12),
               Text(
-                '“${t['comment']!}”',
+                '“${t.comment}”',
                 style: const TextStyle(
                   fontSize: 13,
                   color: AppColors.textSecondary,
@@ -760,7 +840,7 @@ class _PropertyDetailScreenState extends State<PropertyDetailScreen> {
               Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: List.generate(
-                  _testimonials.length,
+                  reviews.length,
                   (dot) => GestureDetector(
                     onTap: () => setState(() => _testimonialIndex = dot),
                     child: Container(
@@ -783,7 +863,7 @@ class _PropertyDetailScreenState extends State<PropertyDetailScreen> {
   }
 
   // 9. FAQ Accordion & Host Messaging Card
-  Widget _buildFaqSection(BuildContext context, Hotel hotel) {
+  Widget _buildFaqSection(BuildContext context, PropertyDetailsModel details) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -854,7 +934,11 @@ class _PropertyDetailScreenState extends State<PropertyDetailScreen> {
                           Navigator.push(
                             context,
                             MaterialPageRoute(
-                              builder: (context) => StayHostChatScreen(hotel: hotel),
+                              builder: (context) => StayHostChatScreen(
+                              propertyId: widget.propertyId,
+                              propertyTitle: details.title,
+                              propertyLocation: details.address,
+                            ),
                             ),
                           );
                         },
@@ -901,7 +985,11 @@ class _PropertyDetailScreenState extends State<PropertyDetailScreen> {
                       Navigator.push(
                         context,
                         MaterialPageRoute(
-                          builder: (context) => StayHostChatScreen(hotel: hotel),
+                          builder: (context) => StayHostChatScreen(
+                              propertyId: widget.propertyId,
+                              propertyTitle: details.title,
+                              propertyLocation: details.address,
+                            ),
                         ),
                       );
                     },
@@ -950,7 +1038,7 @@ class _PropertyDetailScreenState extends State<PropertyDetailScreen> {
   }
 
   // 10. Location Preview
-  Widget _buildLocationPreview(Hotel hotel) {
+  Widget _buildLocationPreview(PropertyDetailsModel details) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -960,7 +1048,7 @@ class _PropertyDetailScreenState extends State<PropertyDetailScreen> {
         ),
         const SizedBox(height: 6),
         Text(
-          hotel.location,
+          details.address,
           style: const TextStyle(fontSize: 13, color: AppColors.textSecondary),
         ),
         const SizedBox(height: 10),

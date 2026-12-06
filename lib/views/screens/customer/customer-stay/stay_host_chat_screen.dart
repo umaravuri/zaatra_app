@@ -1,15 +1,19 @@
 import 'package:flutter/material.dart';
 import '../../../../core/constants/app_colors.dart';
-import '../../../../models/hotel_model.dart';
+import '../../../../services/stay_api_service.dart';
 import '../../../widgets/chat_window_widgets.dart';
 import 'stay_request_change_screen.dart';
 
 class StayHostChatScreen extends StatefulWidget {
-  final Hotel? hotel;
+  final String propertyId;
+  final String propertyTitle;
+  final String propertyLocation;
 
   const StayHostChatScreen({
     super.key,
-    this.hotel,
+    required this.propertyId,
+    required this.propertyTitle,
+    this.propertyLocation = '',
   });
 
   @override
@@ -20,33 +24,49 @@ class _StayHostChatScreenState extends State<StayHostChatScreen> {
   final TextEditingController _messageController = TextEditingController();
   final ScrollController _scrollController = ScrollController();
 
-  final List<Map<String, dynamic>> _messages = [
-    {
-      'isMe': true,
-      'text': 'We stay coming from long distance can you decrease cost',
-      'time': '10:31 AM',
-    },
-    {
-      'isMe': false,
-      'text': 'We are giving, if you change rooms we will give here.',
-      'time': '10:31 AM',
-    },
-  ];
+  final List<Map<String, dynamic>> _messages = [];
+  bool _isSending = false;
 
-  Hotel get _activeHotel => widget.hotel ?? mockHotels[0];
-
-  void _sendMessage() {
+  Future<void> _sendMessage() async {
     final text = _messageController.text.trim();
-    if (text.isEmpty) return;
+    if (text.isEmpty || _isSending) return;
 
     setState(() {
+      _isSending = true;
       _messages.add({
         'isMe': true,
         'text': text,
-        'time': '10:35 AM',
+        'time': 'Just now',
       });
       _messageController.clear();
     });
+
+    try {
+      final res = await StayApiService.messageHost(
+        widget.propertyId,
+        message: text,
+        customerName: 'Guest',
+        customerPhone: '',
+      );
+      if (mounted) {
+        final reply = (res['message'] ?? 'Your question has been sent to the host.').toString();
+        setState(() {
+          _messages.add({
+            'isMe': false,
+            'text': reply,
+            'time': 'Just now',
+          });
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Failed to send message: $e')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isSending = false);
+    }
 
     Future.delayed(const Duration(milliseconds: 100), () {
       if (_scrollController.hasClients) {
@@ -68,15 +88,13 @@ class _StayHostChatScreenState extends State<StayHostChatScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final hotel = _activeHotel;
-
     return Scaffold(
       backgroundColor: Colors.white,
       body: SafeArea(
         child: Column(
           children: [
             ChatWindowHeader(
-              contactName: hotel.title,
+              contactName: widget.propertyTitle,
               messagesCount: _messages.length,
             ),
             Expanded(
@@ -95,8 +113,8 @@ class _StayHostChatScreenState extends State<StayHostChatScreen> {
                       isMe: isMe,
                       text: text,
                       time: time,
-                      senderInitials: hotel.title.trim().isNotEmpty
-                          ? hotel.title.trim()[0].toUpperCase()
+                      senderInitials: widget.propertyTitle.trim().isNotEmpty
+                          ? widget.propertyTitle.trim()[0].toUpperCase()
                           : 'H',
                       attachmentPath: msg['attachmentPath']?.toString(),
                       attachmentName: msg['attachmentName']?.toString(),
@@ -106,7 +124,7 @@ class _StayHostChatScreenState extends State<StayHostChatScreen> {
                   const SizedBox(height: 8),
 
                   // Host Counter-Offer Card
-                  _buildCounterOfferCard(context, hotel),
+                  _buildCounterOfferCard(context, widget.propertyTitle),
                 ],
               ),
             ),
@@ -141,7 +159,7 @@ class _StayHostChatScreenState extends State<StayHostChatScreen> {
     );
   }
 
-  Widget _buildCounterOfferCard(BuildContext context, Hotel hotel) {
+  Widget _buildCounterOfferCard(BuildContext context, String propertyTitle) {
     return Container(
       margin: const EdgeInsets.only(top: 8, bottom: 16),
       padding: const EdgeInsets.all(16),
@@ -221,7 +239,7 @@ class _StayHostChatScreenState extends State<StayHostChatScreen> {
                     Navigator.push(
                       context,
                       MaterialPageRoute(
-                        builder: (_) => StayRequestChangeScreen(hotel: hotel),
+                        builder: (_) => const StayRequestChangeScreen(),
                       ),
                     );
                   },

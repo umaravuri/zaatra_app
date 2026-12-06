@@ -223,9 +223,27 @@ class RideService {
   }
 
   /// Select Boarding Point API: GET /api/rides/:id/boarding-points
-  static Future<Map<String, dynamic>> getBoardingPoints(String rideId) async {
+  static Future<Map<String, dynamic>> getBoardingPoints(
+    String rideId, {
+    String? boardingPointId,
+    int? stopNumber,
+    String? location,
+  }) async {
     try {
-      final response = await ApiService.get('/rides/$rideId/boarding-points');
+      final params = <String, String>{};
+      if (boardingPointId != null && boardingPointId.isNotEmpty) {
+        params['boardingPointId'] = boardingPointId;
+      }
+      if (stopNumber != null) {
+        params['stopNumber'] = stopNumber.toString();
+      }
+      if (location != null && location.isNotEmpty) {
+        params['location'] = location;
+      }
+      final query = params.isNotEmpty
+          ? '?${Uri(queryParameters: params).query}'
+          : '';
+      final response = await ApiService.get('/rides/$rideId/boarding-points$query');
       return response;
     } catch (e) {
       return {
@@ -792,6 +810,374 @@ class RideService {
     }
   }
 
+  /// Delete Custom Feature / Baggage / Preference: DELETE /api/rides/:id/preferences/custom/:customId
+  static Future<Map<String, dynamic>> deleteCustomPreference({
+    required String rideId,
+    required String customId,
+  }) async {
+    try {
+      final cleanId = rideId.trim().replaceAll('#', '');
+      final cleanCustomId = Uri.encodeComponent(customId.trim());
+      return await ApiService.delete('/rides/$cleanId/preferences/custom/$cleanCustomId');
+    } catch (e) {
+      return {
+        'success': false,
+        'message': 'Failed to remove custom preference: $e',
+      };
+    }
+  }
+
+  /// Step 1A: Discover Available Routes & Pricing
+  /// POST /api/rides/route-options
+  static Future<Map<String, dynamic>> getRouteOptions({
+    required String pickupLocation,
+    required String destinationLocation,
+    String pickupPlaceId = '',
+    String destinationPlaceId = '',
+    String? departs,
+    String? departureTime,
+    int? seats,
+    double? pricePerSeat,
+    String? luggagePolicy,
+  }) async {
+    try {
+      final payload = <String, dynamic>{
+        'pickupLocation': pickupLocation,
+        'destinationLocation': destinationLocation,
+        'pickupPlaceId': pickupPlaceId,
+        'destinationPlaceId': destinationPlaceId,
+        if (departs != null && departs.isNotEmpty) 'departs': departs,
+        if (departureTime != null && departureTime.isNotEmpty) 'departureTime': departureTime,
+        if (seats != null) 'seats': seats,
+        if (pricePerSeat != null && pricePerSeat > 0) 'pricePerSeat': pricePerSeat,
+        if (luggagePolicy != null && luggagePolicy.isNotEmpty) 'luggagePolicy': luggagePolicy,
+      };
+      return await ApiService.post('/rides/route-options', payload);
+    } catch (e) {
+      return {
+        'success': false,
+        'message': 'Failed to fetch route options: $e',
+      };
+    }
+  }
+
+  /// Step 1B: Persist Selected Route Draft
+  /// POST /api/rides/route-draft
+  static Future<Map<String, dynamic>> saveRouteDraft({
+    String draftId = '',
+    required String pickupLocation,
+    required String destinationLocation,
+    required int selectedRouteIndex,
+    required String selectedRouteId,
+    required String departs,
+    required String departureTime,
+    required int seats,
+    required double pricePerSeat,
+    required String luggagePolicy,
+    String? driverId,
+    String? driverName,
+    String? driverPhone,
+  }) async {
+    try {
+      final payload = <String, dynamic>{
+        'draftId': draftId,
+        'pickupLocation': pickupLocation,
+        'destinationLocation': destinationLocation,
+        'selectedRouteIndex': selectedRouteIndex,
+        'selectedRouteId': selectedRouteId,
+        'departs': departs,
+        'departureTime': departureTime,
+        'seats': seats,
+        'pricePerSeat': pricePerSeat,
+        'luggagePolicy': luggagePolicy,
+        if (driverId != null && driverId.isNotEmpty) 'driverId': driverId,
+        if (driverName != null && driverName.isNotEmpty) 'driverName': driverName,
+        if (driverPhone != null && driverPhone.isNotEmpty) 'driverPhone': driverPhone,
+      };
+      return await ApiService.post('/rides/route-draft', payload);
+    } catch (e) {
+      return {
+        'success': false,
+        'message': 'Failed to save route draft: $e',
+      };
+    }
+  }
+
+  /// Step 2A / Step 3B: Fetch Live Draft State
+  /// GET /api/rides/route-draft/:draftId
+  static Future<Map<String, dynamic>> getRouteDraft(String draftId) async {
+    try {
+      final cleanId = Uri.encodeComponent(draftId.trim());
+      return await ApiService.get('/rides/route-draft/$cleanId');
+    } catch (e) {
+      return {
+        'success': false,
+        'message': 'Failed to fetch route draft: $e',
+      };
+    }
+  }
+
+  /// Step 3A: Interactive Route Draft Map WebView URL
+  /// GET /api/rides/route-draft/:draftId/map
+  static String getRouteDraftMapUrl(String draftId) {
+    final cleanId = Uri.encodeComponent(draftId.trim());
+    return '${ApiService.baseUrl}/rides/route-draft/$cleanId/map';
+  }
+
+  /// Step 2B: Search Candidate Stops Along Selected Route
+  /// GET /api/rides/route-draft/:draftId/search-stops?query=...
+  static Future<Map<String, dynamic>> searchRouteDraftStops({
+    required String draftId,
+    required String query,
+  }) async {
+    try {
+      final cleanId = Uri.encodeComponent(draftId.trim());
+      final encodedQuery = Uri.encodeQueryComponent(query.trim());
+      return await ApiService.get('/rides/route-draft/$cleanId/search-stops?query=$encodedQuery');
+    } catch (e) {
+      return {
+        'success': false,
+        'suggestions': <dynamic>[],
+        'message': 'Failed to search stops along route: $e',
+      };
+    }
+  }
+
+  /// Step 2C: Add, Validate, Price & Auto-Order Intermediate Pickup Point(s)
+  /// POST /api/rides/route-draft/:draftId/pickup-points
+  static Future<Map<String, dynamic>> addRouteDraftPickupPoints({
+    required String draftId,
+    String? location,
+    String? placeId,
+    double? lat,
+    double? lng,
+    double? customPrice,
+    List<Map<String, dynamic>>? pickupPoints,
+  }) async {
+    try {
+      final cleanId = Uri.encodeComponent(draftId.trim());
+      final payload = pickupPoints != null
+          ? <String, dynamic>{'pickupPoints': pickupPoints}
+          : <String, dynamic>{
+              'location': location ?? '',
+              'placeId': placeId ?? '',
+              'lat': lat,
+              'lng': lng,
+              'customPrice': customPrice,
+            };
+      return await ApiService.post('/rides/route-draft/$cleanId/pickup-points', payload);
+    } catch (e) {
+      return {
+        'success': false,
+        'message': 'Failed to add intermediate pickup point: $e',
+      };
+    }
+  }
+
+  /// Step 2D: Edit Individual Intermediate Pickup Price
+  /// PATCH /api/rides/route-draft/:draftId/pickup-points/:pickupId
+  static Future<Map<String, dynamic>> updateRouteDraftPickupPrice({
+    required String draftId,
+    required String pickupId,
+    double? finalPrice,
+    bool resetToCalculated = false,
+  }) async {
+    try {
+      final cleanDraft = Uri.encodeComponent(draftId.trim());
+      final cleanPickup = Uri.encodeComponent(pickupId.trim());
+      final payload = resetToCalculated
+          ? <String, dynamic>{'resetToCalculated': true}
+          : <String, dynamic>{'finalPrice': finalPrice ?? 0};
+      var res = await ApiService.patch(
+        '/rides/route-draft/$cleanDraft/pickup-points/$cleanPickup',
+        payload,
+      );
+      if (res['success'] != true && (res['statusCode'] == 404 || res['statusCode'] == 405)) {
+        res = await ApiService.put(
+          '/rides/route-draft/$cleanDraft/pickup-points/$cleanPickup',
+          payload,
+        );
+      }
+      return res;
+    } catch (e) {
+      return {
+        'success': false,
+        'message': 'Failed to update pickup price: $e',
+      };
+    }
+  }
+
+  /// Step 2E: Remove Intermediate Pickup Point
+  /// DELETE /api/rides/route-draft/:draftId/pickup-points/:pickupId
+  static Future<Map<String, dynamic>> removeRouteDraftPickupPoint({
+    required String draftId,
+    required String pickupId,
+  }) async {
+    try {
+      final cleanDraft = Uri.encodeComponent(draftId.trim());
+      final cleanPickup = Uri.encodeComponent(pickupId.trim());
+      return await ApiService.delete(
+        '/rides/route-draft/$cleanDraft/pickup-points/$cleanPickup',
+      );
+    } catch (e) {
+      return {
+        'success': false,
+        'message': 'Failed to remove pickup point: $e',
+      };
+    }
+  }
+
+  /// Step 4: Publish Draft to Ride
+  /// POST /api/rides/route-draft/:draftId/publish
+  static Future<Map<String, dynamic>> publishRouteDraft({
+    required String draftId,
+    required Map<String, dynamic> payload,
+  }) async {
+    try {
+      final cleanDraft = Uri.encodeComponent(draftId.trim());
+      var response = await ApiService.post('/rides/route-draft/$cleanDraft/publish', payload);
+
+      if (_isWrongRoleError(response)) {
+        final switched = await AuthService.switchRole('driver');
+        if (switched['success'] == true) {
+          response = await ApiService.post('/rides/route-draft/$cleanDraft/publish', payload);
+        }
+        if (_isWrongRoleError(response)) {
+          return {
+            ...response,
+            'success': false,
+            'message': 'Your account is not set up as a driver on the server. '
+                'Please log out and log in again choosing Driver, or register as a driver.',
+          };
+        }
+      }
+
+      final data = response['data'] is Map ? response['data'] as Map<String, dynamic> : response;
+
+      if (response['statusCode'] == 409 ||
+          data['error'] == 'DRIVER_SCHEDULE_CONFLICT' ||
+          data['error'] == 'DRIVER_TRIP_CONFLICT' ||
+          data['conflictType'] != null) {
+        final conflict = RideConflictResponse.fromJson(data);
+        return {
+          ...response,
+          'success': false,
+          'hasConflict': true,
+          'conflict': conflict,
+          'message': conflict.message.isNotEmpty
+              ? conflict.message
+              : (response['message'] ?? 'Schedule conflict detected.'),
+        };
+      }
+      return response;
+    } catch (e) {
+      return {
+        'success': false,
+        'message': 'Failed to publish draft ride: $e',
+      };
+    }
+  }
+
+  /// Edit Ride: Search On-Route Intermediate Stops
+  /// GET /api/rides/:id/search-stops?query=<text>
+  static Future<Map<String, dynamic>> searchStopsAlongRideRoute({
+    required String rideId,
+    required String query,
+  }) async {
+    try {
+      final cleanId = Uri.encodeComponent(rideId.trim().replaceAll('#', ''));
+      final encodedQuery = Uri.encodeQueryComponent(query.trim());
+      return await ApiService.get('/rides/$cleanId/search-stops?query=$encodedQuery');
+    } catch (e) {
+      return {
+        'success': false,
+        'suggestions': <dynamic>[],
+        'message': 'Failed to search stops along route: $e',
+      };
+    }
+  }
+
+  /// Edit Ride: Add Intermediate Pickup Point
+  /// POST /api/rides/:id/pickup-points
+  static Future<Map<String, dynamic>> addRidePickupPoint({
+    required String rideId,
+    String? location,
+    String? placeId,
+    double? lat,
+    double? lng,
+    String? landmark,
+    double? customPrice,
+    List<Map<String, dynamic>>? pickupPoints,
+  }) async {
+    try {
+      final cleanId = Uri.encodeComponent(rideId.trim().replaceAll('#', ''));
+      final payload = pickupPoints != null
+          ? <String, dynamic>{'pickupPoints': pickupPoints}
+          : <String, dynamic>{
+              'location': location ?? '',
+              if (placeId != null && placeId.isNotEmpty) 'placeId': placeId,
+              if (lat != null) 'lat': lat,
+              if (lng != null) 'lng': lng,
+              if (landmark != null && landmark.isNotEmpty) 'landmark': landmark,
+              if (customPrice != null) 'customPrice': customPrice,
+            };
+      return await ApiService.post('/rides/$cleanId/pickup-points', payload);
+    } catch (e) {
+      return {
+        'success': false,
+        'message': 'Failed to add intermediate pickup point: $e',
+      };
+    }
+  }
+
+  /// Edit Ride: Update Intermediate Pickup Price
+  /// PATCH /api/rides/:id/pickup-points/:pickupId (fallback PUT)
+  static Future<Map<String, dynamic>> updateRidePickupPointPrice({
+    required String rideId,
+    required String pickupId,
+    required double finalPrice,
+  }) async {
+    try {
+      final cleanId = Uri.encodeComponent(rideId.trim().replaceAll('#', ''));
+      final cleanPickup = Uri.encodeComponent(pickupId.trim());
+      final payload = <String, dynamic>{'finalPrice': finalPrice};
+      var res = await ApiService.patch(
+        '/rides/$cleanId/pickup-points/$cleanPickup',
+        payload,
+      );
+      if (res['success'] != true && (res['statusCode'] == 404 || res['statusCode'] == 405)) {
+        res = await ApiService.put(
+          '/rides/$cleanId/pickup-points/$cleanPickup',
+          payload,
+        );
+      }
+      return res;
+    } catch (e) {
+      return {
+        'success': false,
+        'message': 'Failed to update pickup point price: $e',
+      };
+    }
+  }
+
+  /// Edit Ride: Remove Intermediate Pickup Point
+  /// DELETE /api/rides/:id/pickup-points/:pickupId
+  static Future<Map<String, dynamic>> removeRidePickupPoint({
+    required String rideId,
+    required String pickupId,
+  }) async {
+    try {
+      final cleanId = Uri.encodeComponent(rideId.trim().replaceAll('#', ''));
+      final cleanPickup = Uri.encodeComponent(pickupId.trim());
+      return await ApiService.delete('/rides/$cleanId/pickup-points/$cleanPickup');
+    } catch (e) {
+      return {
+        'success': false,
+        'message': 'Failed to remove pickup point: $e',
+      };
+    }
+  }
+
   /// Calls POST /api/rides to publish a new intercity shared ride
   static bool _isWrongRoleError(Map<String, dynamic> res) {
     final msg = (res['message'] ?? '').toString().toLowerCase();
@@ -909,14 +1295,18 @@ class RideService {
     }
   }
 
-  /// API 3: POST /api/rides/{rideId}/send-message-all
+  /// Broadcast message to all passengers on a ride:
+  /// POST /api/drivers/rides/:rideId/messages/broadcast
   static Future<Map<String, dynamic>> sendBroadcastMessage({
     required String rideId,
     required String message,
   }) async {
     try {
-      final res = await ApiService.post('/rides/$rideId/send-message-all', {'message': message});
-      return res;
+      final cleanRideId = Uri.encodeComponent(rideId.trim().replaceAll('#', ''));
+      return await ApiService.post(
+        '/drivers/rides/$cleanRideId/messages/broadcast',
+        {'message': message},
+      );
     } catch (e) {
       return {
         'success': false,
@@ -925,50 +1315,175 @@ class RideService {
     }
   }
 
-  /// Direct message from the driver to ONE passenger of a ride.
-  ///
-  /// The backend endpoint for this is not available yet, so this deliberately
-  /// reports failure instead of pretending the message was sent. Replace the
-  /// body with the real call (rideId, bookingId, passengerId, message) once the
-  /// endpoint and payload are known.
+  /// Direct message from the driver to ONE passenger of a ride:
+  /// POST /api/drivers/rides/:rideId/passengers/:bookingId/message
   static Future<Map<String, dynamic>> sendPassengerMessage({
     required String rideId,
     required String bookingId,
-    required String passengerId,
+    String passengerId = '',
     required String message,
+    List<String>? attachments,
   }) async {
-    return {
-      'success': false,
-      'message': 'Messaging a single passenger is not connected yet.',
-    };
+    try {
+      final cleanRideId = Uri.encodeComponent(rideId.trim().replaceAll('#', ''));
+      final cleanBookingId = Uri.encodeComponent(bookingId.trim().replaceAll('#', ''));
+      return await ApiService.post(
+        '/drivers/rides/$cleanRideId/passengers/$cleanBookingId/message',
+        {
+          'message': message,
+          'attachments': attachments ?? <String>[],
+        },
+      );
+    } catch (e) {
+      return {
+        'success': false,
+        'message': 'Failed to send message to passenger: $e',
+      };
+    }
   }
 
-  /// In-app chat between a passenger and the driver of a booking: message history.
-  ///
-  /// The backend endpoints for this are not available yet, so this returns an empty history and
-  /// marks the chat as unavailable. Replace the body with the real call (bookingId) once the
-  /// endpoint and payload are known; the chat screen already handles a list of
-  /// {isMe, text, time} messages.
+  /// Customer Booking Chat (auto marks read): GET /api/bookings/:bookingId/chat
   static Future<Map<String, dynamic>> getDriverChat(String bookingId) async {
-    return {
-      'success': true,
-      'available': false,
-      'messages': <Map<String, dynamic>>[],
-    };
+    try {
+      final cleanId = Uri.encodeComponent(bookingId.trim().replaceAll('#', ''));
+      return await ApiService.get('/bookings/$cleanId/chat');
+    } catch (e) {
+      return {
+        'success': false,
+        'messages': <Map<String, dynamic>>[],
+        'message': 'Failed to load booking chat: $e',
+      };
+    }
   }
 
-  /// In-app chat: send one message to the driver of a booking.
-  ///
-  /// Not connected yet, so this deliberately reports failure instead of pretending the message
-  /// was delivered. Replace the body with the real call (bookingId, text) once it exists.
+  /// Customer Send Reply from Booking Screen: POST /api/bookings/:bookingId/chat/message
   static Future<Map<String, dynamic>> sendDriverChatMessage({
     required String bookingId,
     required String text,
+    List<String>? attachments,
   }) async {
-    return {
-      'success': false,
-      'message': 'Chat with the driver is not available yet. Please call the driver instead.',
-    };
+    try {
+      final cleanId = Uri.encodeComponent(bookingId.trim().replaceAll('#', ''));
+      return await ApiService.post(
+        '/bookings/$cleanId/chat/message',
+        {
+          'message': text,
+          'attachments': attachments ?? <String>[],
+        },
+      );
+    } catch (e) {
+      return {
+        'success': false,
+        'message': 'Failed to send booking message: $e',
+      };
+    }
+  }
+
+  /// Customer Messages Tab Inbox: GET /api/users/messages
+  static Future<Map<String, dynamic>> getCustomerMessagesInbox({
+    String? tab,
+    String? search,
+  }) async {
+    try {
+      final params = <String, String>{};
+      if (tab != null && tab.trim().isNotEmpty) {
+        params['tab'] = tab.trim();
+      }
+      if (search != null && search.trim().isNotEmpty) {
+        params['search'] = search.trim();
+      }
+      final query = params.isEmpty
+          ? ''
+          : '?${Uri(queryParameters: params).query}';
+      return await ApiService.get('/users/messages$query');
+    } catch (e) {
+      return {
+        'success': false,
+        'messages': <Map<String, dynamic>>[],
+        'requests': <Map<String, dynamic>>[],
+        'message': 'Failed to load messages: $e',
+      };
+    }
+  }
+
+  /// Customer Opens a Conversation Thread (auto marks read): GET /api/users/messages/:conversationId
+  static Future<Map<String, dynamic>> getCustomerConversation(String conversationId) async {
+    try {
+      final cleanId = Uri.encodeComponent(conversationId.trim());
+      return await ApiService.get('/users/messages/$cleanId');
+    } catch (e) {
+      return {
+        'success': false,
+        'messages': <Map<String, dynamic>>[],
+        'message': 'Failed to load conversation: $e',
+      };
+    }
+  }
+
+  /// Customer Replies from Messages Tab: POST /api/users/messages/:conversationId
+  static Future<Map<String, dynamic>> sendCustomerMessage({
+    required String conversationId,
+    required String text,
+    List<String>? attachments,
+  }) async {
+    try {
+      final cleanId = Uri.encodeComponent(conversationId.trim());
+      return await ApiService.post(
+        '/users/messages/$cleanId',
+        {
+          'text': text,
+          'attachments': attachments ?? <String>[],
+        },
+      );
+    } catch (e) {
+      return {
+        'success': false,
+        'message': 'Failed to send reply: $e',
+      };
+    }
+  }
+
+  /// Customer Send Reply from Ride Screen: POST /api/rides/:rideId/messages
+  static Future<Map<String, dynamic>> sendRideMessage({
+    required String rideId,
+    required String text,
+    String? bookingId,
+  }) async {
+    try {
+      final cleanId = Uri.encodeComponent(rideId.trim().replaceAll('#', ''));
+      return await ApiService.post(
+        '/rides/$cleanId/messages',
+        {
+          'text': text,
+          if (bookingId != null && bookingId.isNotEmpty) 'bookingId': bookingId,
+        },
+      );
+    } catch (e) {
+      return {
+        'success': false,
+        'message': 'Failed to send ride message: $e',
+      };
+    }
+  }
+
+  /// Manual Mark Read (Customer): PATCH /api/users/messages/:conversationId/read or /api/bookings/:bookingId/chat/read
+  static Future<Map<String, dynamic>> markCustomerChatRead({
+    String? conversationId,
+    String? bookingId,
+  }) async {
+    try {
+      if (conversationId != null && conversationId.isNotEmpty) {
+        final cleanId = Uri.encodeComponent(conversationId.trim());
+        return await ApiService.patch('/users/messages/$cleanId/read', {});
+      }
+      if (bookingId != null && bookingId.isNotEmpty) {
+        final cleanId = Uri.encodeComponent(bookingId.trim().replaceAll('#', ''));
+        return await ApiService.patch('/bookings/$cleanId/chat/read', {});
+      }
+      return {'success': false, 'message': 'No conversationId or bookingId provided'};
+    } catch (e) {
+      return {'success': false, 'message': 'Failed to mark read: $e'};
+    }
   }
 
   /// Price per Seat Calculation: computes formula: distanceKm * basePricePerKm
@@ -1640,22 +2155,25 @@ class RideService {
     }
   }
 
-  /// Group A API 1: GET /api/rides/:id/rate-screen-details (Customer Rate Screen Pre-fill)
-  static Future<Map<String, dynamic>> getRateScreenDetails(String rideId) async {
+  /// Group A API 1: GET /api/reviews/ride/:id/screen-details (Customer Rate Screen Pre-fill)
+  static Future<Map<String, dynamic>> getRateScreenDetails(String id) async {
     try {
-      final cleanId = rideId.trim();
-      var res = await ApiService.get('/rides/$cleanId/rate-screen-details');
-      if (res['success'] == true) return res;
-
-      res = await ApiService.get('/reviews/rate-screen-details?rideId=$cleanId');
+      final cleanId = id.trim();
+      var res = await ApiService.get('/reviews/ride/$cleanId/screen-details');
       if (res['success'] == true) return res;
 
       res = await ApiService.get('/bookings/$cleanId/rate-screen-details');
       if (res['success'] == true) return res;
 
+      res = await ApiService.get('/rides/$cleanId/rate-screen-details');
+      if (res['success'] == true) return res;
+
+      res = await ApiService.get('/reviews/rate-screen-details?rideId=$cleanId');
+      if (res['success'] == true) return res;
+
       return {
         'success': false,
-        'message': 'No rate screen details found for ride $cleanId',
+        'message': 'No rate screen details found for $cleanId',
       };
     } catch (e) {
       return {
@@ -1670,19 +2188,31 @@ class RideService {
     try {
       // 1. Primary endpoint: POST /api/reviews/rate-ride
       var res = await ApiService.post('/reviews/rate-ride', payload);
-      if (res['success'] == true) return res;
-
-      // 2. Fallback aliases
-      final rideId = payload['rideId']?.toString() ?? '';
-      if (rideId.isNotEmpty) {
-        res = await ApiService.post('/rides/$rideId/rate', payload);
-        if (res['success'] == true) return res;
+      if (res['success'] == true ||
+          res['statusCode'] == 409 ||
+          res['code'] == 'ALREADY_REVIEWED') {
+        return res;
       }
 
+      // 2. Fallback aliases
       final bookingId = payload['bookingId']?.toString() ?? '';
       if (bookingId.isNotEmpty) {
         res = await ApiService.post('/bookings/$bookingId/rate', payload);
-        if (res['success'] == true) return res;
+        if (res['success'] == true ||
+            res['statusCode'] == 409 ||
+            res['code'] == 'ALREADY_REVIEWED') {
+          return res;
+        }
+      }
+
+      final rideId = payload['rideId']?.toString() ?? '';
+      if (rideId.isNotEmpty) {
+        res = await ApiService.post('/rides/$rideId/rate', payload);
+        if (res['success'] == true ||
+            res['statusCode'] == 409 ||
+            res['code'] == 'ALREADY_REVIEWED') {
+          return res;
+        }
       }
 
       return res;
@@ -1691,6 +2221,171 @@ class RideService {
         'success': false,
         'message': 'Failed to submit review: $e',
       };
+    }
+  }
+
+  // =========================================================================
+  // ON-TRIP SCREEN & LIVE LOCATION SHARING APIs
+  // =========================================================================
+
+  /// 1. Driver: Hydrate Active On Trip Screen
+  static Future<Map<String, dynamic>> getOnTripScreen(String rideId) async {
+    try {
+      final cleanId = rideId.trim();
+      final paths = cleanId.isNotEmpty
+          ? [
+              '/rides/$cleanId/on-trip-screen',
+              '/drivers/rides/$cleanId/on-trip-screen',
+              '/rides/$cleanId/active-trip',
+              '/rides/$cleanId/on-trip',
+            ]
+          : [
+              '/rides/on-trip-screen',
+              '/drivers/rides/active/on-trip-screen',
+            ];
+      Map<String, dynamic> lastRes = {'success': false, 'message': 'Failed to load on-trip screen'};
+      for (final p in paths) {
+        final res = await ApiService.get(p);
+        if (res['success'] == true) return res;
+        lastRes = res;
+      }
+      return lastRes;
+    } catch (e) {
+      return {'success': false, 'message': 'Failed to load on-trip screen: $e'};
+    }
+  }
+
+  /// 2. Driver: Update Live GPS Location
+  static Future<Map<String, dynamic>> updateDriverLocation(
+    String rideId, {
+    required double lat,
+    required double lng,
+    double? heading,
+    double? speedKmh,
+    double? accuracyMeters,
+  }) async {
+    try {
+      final cleanId = rideId.trim();
+      final body = <String, dynamic>{
+        'lat': lat,
+        'lng': lng,
+        if (heading != null) 'heading': heading,
+        if (speedKmh != null) 'speedKmh': speedKmh,
+        if (accuracyMeters != null) 'accuracyMeters': accuracyMeters,
+      };
+      var res = await ApiService.post('/rides/$cleanId/driver-location', body);
+      if (res['success'] == true) return res;
+      if (res['statusCode'] == 404) {
+        res = await ApiService.post('/drivers/rides/$cleanId/driver-location', body);
+      }
+      return res;
+    } catch (e) {
+      return {'success': false, 'message': 'Failed to update driver location: $e'};
+    }
+  }
+
+  /// 4. Driver: Request Passenger Live Location
+  static Future<Map<String, dynamic>> requestPassengerLocation(
+    String rideId,
+    String bookingId, {
+    String? message,
+    bool enableAutoReminders = true,
+    int maxReminderAttempts = 15,
+  }) async {
+    try {
+      final rId = rideId.trim();
+      final bId = bookingId.trim();
+      final body = <String, dynamic>{
+        if (message != null && message.trim().isNotEmpty) 'message': message.trim(),
+        'enableAutoReminders': enableAutoReminders,
+        'maxReminderAttempts': maxReminderAttempts,
+      };
+      var res = await ApiService.post('/rides/$rId/passengers/$bId/request-location', body);
+      if (res['statusCode'] == 404) {
+        res = await ApiService.post('/drivers/rides/$rId/passengers/$bId/request-location', body);
+      }
+      return res;
+    } catch (e) {
+      return {'success': false, 'message': 'Failed to request passenger location: $e'};
+    }
+  }
+
+  /// 5. Driver: Stop 1-Minute Auto-Reminders for a Passenger
+  static Future<Map<String, dynamic>> stopLocationReminder(
+    String rideId,
+    String bookingId,
+  ) async {
+    try {
+      final rId = rideId.trim();
+      final bId = bookingId.trim();
+      var res = await ApiService.post('/rides/$rId/passengers/$bId/location-reminder/stop', {});
+      if (res['statusCode'] == 404) {
+        res = await ApiService.post('/drivers/rides/$rId/passengers/$bId/location-reminder/stop', {});
+      }
+      return res;
+    } catch (e) {
+      return {'success': false, 'message': 'Failed to stop location reminder: $e'};
+    }
+  }
+
+  /// 6. Passenger: Accept or Decline Live Location Request
+  static Future<Map<String, dynamic>> respondToLocationRequest(
+    String bookingId, {
+    required bool accept,
+  }) async {
+    try {
+      final bId = bookingId.trim();
+      return await ApiService.post('/bookings/$bId/location-sharing/respond', {
+        'action': accept ? 'accept' : 'decline',
+        'accept': accept,
+      });
+    } catch (e) {
+      return {'success': false, 'message': 'Failed to respond to location request: $e'};
+    }
+  }
+
+  /// 7. Passenger: Send Live GPS Coordinates (REST Fallback)
+  static Future<Map<String, dynamic>> sendPassengerLiveLocation(
+    String bookingId, {
+    required double lat,
+    required double lng,
+    double? heading,
+    double? accuracyMeters,
+  }) async {
+    try {
+      final bId = bookingId.trim();
+      return await ApiService.post('/bookings/$bId/live-location', {
+        'lat': lat,
+        'lng': lng,
+        if (heading != null) 'heading': heading,
+        if (accuracyMeters != null) 'accuracyMeters': accuracyMeters,
+      });
+    } catch (e) {
+      return {'success': false, 'message': 'Failed to send live location: $e'};
+    }
+  }
+
+  /// 8. Passenger: Stop Live Location Sharing Manually
+  static Future<Map<String, dynamic>> stopPassengerLocationSharing(String bookingId) async {
+    try {
+      final bId = bookingId.trim();
+      return await ApiService.post('/bookings/$bId/location-sharing/stop', {});
+    } catch (e) {
+      return {'success': false, 'message': 'Failed to stop location sharing: $e'};
+    }
+  }
+
+  /// 9. Driver: Live Locations Snapshot (Unboarded Passengers Only)
+  static Future<Map<String, dynamic>> getLiveLocations(String rideId) async {
+    try {
+      final rId = rideId.trim();
+      var res = await ApiService.get('/rides/$rId/live-locations');
+      if (res['statusCode'] == 404) {
+        res = await ApiService.get('/drivers/rides/$rId/live-locations');
+      }
+      return res;
+    } catch (e) {
+      return {'success': false, 'message': 'Failed to fetch live locations: $e'};
     }
   }
 }

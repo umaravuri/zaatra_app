@@ -1963,9 +1963,17 @@ class DriverService {
   // 26c. Get Conversation Messages History
   static Future<Map<String, dynamic>> getConversationMessages(String conversationId) async {
     try {
-      final res = await ApiService.get('/driver/messages/$conversationId');
-      if (res['success'] == true && res['messages'] is List) {
-        return res;
+      final cleanId = Uri.encodeComponent(conversationId.trim());
+      final res = await ApiService.get('/drivers/messages/$cleanId');
+      if (res['success'] == true) {
+        final conv = res['conversation'];
+        final msgs = (conv is Map && conv['messages'] is List)
+            ? conv['messages']
+            : (res['messages'] is List ? res['messages'] : <dynamic>[]);
+        return {
+          ...res,
+          'messages': msgs,
+        };
       }
     } catch (_) {}
 
@@ -1976,25 +1984,21 @@ class DriverService {
   }
 
   // 26d. Reply to Conversation (API 5 & 7)
-  // Endpoint: POST /drivers/messages/:conversationId (fallback POST /driver/messages/:conversationId/reply)
+  // Endpoint: POST /drivers/messages/:conversationId
   static Future<Map<String, dynamic>> replyToConversation({
     required String conversationId,
     required String text,
+    List<String>? attachments,
   }) async {
     try {
-      var res = await ApiService.post('/drivers/messages/$conversationId', {
+      final cleanId = Uri.encodeComponent(conversationId.trim());
+      return await ApiService.post('/drivers/messages/$cleanId', {
         'text': text,
         'message': text,
+        'attachments': attachments ?? <String>[],
       });
-      if (res['success'] != true) {
-        res = await ApiService.post('/driver/messages/$conversationId/reply', {
-          'text': text,
-          'message': text,
-        });
-      }
-      return res;
-    } catch (_) {
-      return {'success': true};
+    } catch (e) {
+      return {'success': false, 'message': 'Failed to send reply: $e'};
     }
   }
 

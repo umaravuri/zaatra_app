@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../../../core/constants/app_colors.dart';
+import '../../../../models/place_location_model.dart';
 import '../../../../models/ride_booking_model.dart';
 import '../../../../services/ride_service.dart';
 import '../../../widgets/route_map_webview.dart';
@@ -37,7 +38,16 @@ class _SelectBoardingPointScreen105State
       ? (widget.driver.totalSeats > 0 ? widget.driver.totalSeats : 4)
       : (widget.session.seatsCount > 0 ? widget.session.seatsCount : 1);
 
+  double? _selectedPricePerSeat;
+  String? _selectedCostPerSeatText;
+  LocationPoint? _mapOrigin;
+  LocationPoint? _mapDestination;
+  List<CandidateRoute> _mapCandidateRoutes = [];
+
   double get _effectiveInitialFare {
+    if (_selectedPricePerSeat != null && _selectedPricePerSeat! > 0) {
+      return _selectedPricePerSeat! * _effectiveSeats;
+    }
     if (_isDoorToDoor) {
       if (widget.driver.wholeCarPrice > 0) return widget.driver.wholeCarPrice;
       if (widget.initialFare > 0) return widget.initialFare;
@@ -51,18 +61,25 @@ class _SelectBoardingPointScreen105State
 
   String get _ctaLabel {
     if (_isDoorToDoor) {
-      final ridePrice = widget.driver.wholeCarPrice > 0
-          ? widget.driver.wholeCarPrice
-          : (widget.driver.pricePerSeat > 0
-              ? widget.driver.pricePerSeat
-              : widget.initialFare);
+      final ridePrice = (_selectedPricePerSeat != null && _selectedPricePerSeat! > 0)
+          ? (_selectedPricePerSeat! * _effectiveSeats)
+          : (widget.driver.wholeCarPrice > 0
+              ? widget.driver.wholeCarPrice
+              : (widget.driver.pricePerSeat > 0
+                  ? widget.driver.pricePerSeat
+                  : widget.initialFare));
       return ridePrice > 0
           ? 'Cost Per Ride ₹ ${ridePrice.toStringAsFixed(0)}'
           : 'Cost Per Ride';
     }
-    final seatPrice = widget.driver.pricePerSeat > 0
-        ? widget.driver.pricePerSeat
-        : widget.initialFare;
+    if (_selectedCostPerSeatText != null && _selectedCostPerSeatText!.isNotEmpty) {
+      return _selectedCostPerSeatText!;
+    }
+    final seatPrice = (_selectedPricePerSeat != null && _selectedPricePerSeat! > 0)
+        ? _selectedPricePerSeat!
+        : (widget.driver.pricePerSeat > 0
+            ? widget.driver.pricePerSeat
+            : widget.initialFare);
     return seatPrice > 0
         ? 'Cost Per Seat ₹ ${seatPrice.toStringAsFixed(0)}'
         : 'Cost Per Seat';
@@ -90,14 +107,73 @@ class _SelectBoardingPointScreen105State
     _loadBoardingPoints();
   }
 
+  void _applySelectionFromResponse(Map<String, dynamic> res) {
+    final pricing = res['pricing'] is Map ? res['pricing'] as Map : null;
+    final selectedBp = res['selectedBoardingPoint'] is Map
+        ? res['selectedBoardingPoint'] as Map
+        : null;
+
+    final rawPrice = pricing?['pricePerSeat'] ?? selectedBp?['price'];
+    if (rawPrice is num && rawPrice > 0) {
+      _selectedPricePerSeat = rawPrice.toDouble();
+    }
+    final rawCostText =
+        (pricing?['costPerSeatText'] ?? selectedBp?['costPerSeatText'])?.toString().trim();
+    if (rawCostText != null && rawCostText.isNotEmpty) {
+      _selectedCostPerSeatText = rawCostText;
+    }
+
+    final mapObj = res['map'] is Map ? res['map'] as Map : null;
+    if (mapObj != null) {
+      final orig = mapObj['origin'] is Map ? mapObj['origin'] as Map : null;
+      final dest = mapObj['destination'] is Map ? mapObj['destination'] as Map : null;
+      if (orig != null) {
+        _mapOrigin = LocationPoint(
+          name: (orig['name'] ?? '').toString(),
+          formattedAddress: (orig['name'] ?? '').toString(),
+          latitude: (orig['lat'] as num?)?.toDouble() ?? 0.0,
+          longitude: (orig['lng'] as num?)?.toDouble() ?? 0.0,
+        );
+      }
+      if (dest != null) {
+        _mapDestination = LocationPoint(
+          name: (dest['name'] ?? '').toString(),
+          formattedAddress: (dest['name'] ?? '').toString(),
+          latitude: (dest['lat'] as num?)?.toDouble() ?? 0.0,
+          longitude: (dest['lng'] as num?)?.toDouble() ?? 0.0,
+        );
+      }
+      final polyline = (mapObj['overviewPolyline'] ?? '').toString();
+      final distKm = (mapObj['distanceKm'] as num?)?.toDouble() ?? 0.0;
+      if (polyline.isNotEmpty) {
+        _mapCandidateRoutes = [
+          CandidateRoute(
+            routeIndex: 0,
+            summary: (mapObj['summaryText'] ?? '').toString(),
+            name: (mapObj['summaryText'] ?? 'Selected Route').toString(),
+            distanceText: (mapObj['distanceText'] ?? '${distKm.toStringAsFixed(0)} km').toString(),
+            distanceMeters: (distKm * 1000).round(),
+            durationText: (mapObj['durationText'] ?? '').toString(),
+            durationSeconds: 0,
+            overviewPolyline: polyline,
+            isRecommended: true,
+          ),
+        ];
+      }
+    }
+  }
+
   Future<void> _loadBoardingPoints() async {
     final driver = widget.driver;
-    final rideId = driver.id.trim();
+    final rideId = widget.session.rideId.trim().isNotEmpty
+        ? widget.session.rideId.trim()
+        : driver.id.trim();
     List<Map<String, String>> loaded = [];
 
     if (rideId.isNotEmpty) {
       final res = await RideService.getBoardingPoints(rideId);
       if (res['success'] == true) {
+        _applySelectionFromResponse(res);
         final rawList = res['boardingPoints'] ??
             res['points'] ??
             res['stops'] ??
@@ -106,6 +182,7 @@ class _SelectBoardingPointScreen105State
         if (rawList is List) {
           for (final item in rawList) {
             if (item is Map) {
+              final id = (item['id'] ?? '').toString().trim();
               final name = (item['name'] ??
                       item['location'] ??
                       item['stopName'] ??
@@ -121,13 +198,21 @@ class _SelectBoardingPointScreen105State
                       '')
                   .toString()
                   .trim();
+              final price = (item['price'] ?? '').toString().trim();
+              final costText = (item['costPerSeatText'] ?? '').toString().trim();
               if (name.isNotEmpty && !_isRideDestination(name)) {
-                loaded.add({'name': name, 'time': time});
+                loaded.add({
+                  'id': id,
+                  'name': name,
+                  'time': time,
+                  'price': price,
+                  'costPerSeatText': costText,
+                });
               }
             } else if (item != null && item.toString().trim().isNotEmpty) {
               final name = item.toString().trim();
               if (!_isRideDestination(name)) {
-                loaded.add({'name': name, 'time': ''});
+                loaded.add({'id': '', 'name': name, 'time': '', 'price': '', 'costPerSeatText': ''});
               }
             }
           }
@@ -161,6 +246,34 @@ class _SelectBoardingPointScreen105State
       _boardingPoints = loaded;
       _isLoading = false;
     });
+  }
+
+  Future<void> _onSelectBoardingPoint(int index) async {
+    final pt = _boardingPoints[index];
+    final localPrice = double.tryParse(pt['price'] ?? '');
+    final localCostText = pt['costPerSeatText'];
+
+    setState(() {
+      _selectedIndex = index;
+      if (localPrice != null && localPrice > 0) {
+        _selectedPricePerSeat = localPrice;
+      }
+      if (localCostText != null && localCostText.isNotEmpty) {
+        _selectedCostPerSeatText = localCostText;
+      }
+    });
+
+    final rideId = widget.driver.id.trim();
+    final bpId = pt['id'] ?? '';
+    if (rideId.isNotEmpty && bpId.isNotEmpty) {
+      final res = await RideService.getBoardingPoints(rideId, boardingPointId: bpId);
+      if (!mounted) return;
+      if (res['success'] == true) {
+        setState(() {
+          _applySelectionFromResponse(res);
+        });
+      }
+    }
   }
 
   Future<void> _onContinue() async {
@@ -260,9 +373,12 @@ class _SelectBoardingPointScreen105State
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
               child: RouteMapWebView(
-                pickup: origin,
-                destination: dest,
-                rideId: widget.driver.id,
+                pickup: _mapOrigin?.name.isNotEmpty == true ? _mapOrigin!.name : origin,
+                destination: _mapDestination?.name.isNotEmpty == true ? _mapDestination!.name : dest,
+                pickupPoint: _mapOrigin,
+                destPoint: _mapDestination,
+                candidateRoutes: _mapCandidateRoutes,
+                rideId: _mapCandidateRoutes.isEmpty ? widget.driver.id : null,
                 height: 250,
                 borderRadius: 16,
                 interactive: true,
@@ -296,7 +412,7 @@ class _SelectBoardingPointScreen105State
                             final time = pt['time'] ?? '';
 
                             return InkWell(
-                              onTap: () => setState(() => _selectedIndex = index),
+                              onTap: () => _onSelectBoardingPoint(index),
                               child: Padding(
                                 padding:
                                     const EdgeInsets.symmetric(vertical: 14),

@@ -5,12 +5,13 @@ import '../../../../core/constants/app_colors.dart';
 import '../../../../models/ride_booking_model.dart';
 import '../../../../services/api_service.dart';
 import '../../../../services/google_maps_service.dart';
+import '../../../../services/native_share_service.dart';
 import '../../../../services/ride_service.dart';
 import '../../../widgets/custom_button.dart';
 import '../../../widgets/location_autocomplete_picker_modal.dart';
 import '../../../widgets/route_timeline_tile.dart';
 import 'passenger_details_screen_107.dart';
-import 'ride_chat_screen.dart';
+import '../../shared/ride_messages_screen.dart';
 import 'select_boarding_point_screen_105.dart';
 
 class DriverBookingDetailScreen extends StatefulWidget {
@@ -26,6 +27,7 @@ class DriverBookingDetailScreen extends StatefulWidget {
 }
 
 class _DriverBookingDetailScreenState extends State<DriverBookingDetailScreen> {
+  final GlobalKey _shareBoundaryKey = GlobalKey();
   late RideBookingSession _session;
   RideDetailData? _detailData;
   bool _isLoading = false;
@@ -96,7 +98,11 @@ class _DriverBookingDetailScreenState extends State<DriverBookingDetailScreen> {
             autoApproval: hasAutoApproval,
             autoApprovalBadge: hasAutoApproval ? 'Instant Booking (Auto Approval)' : _detailData!.driver.preferences.autoApprovalBadge,
           );
+          final resolvedRideId = _detailData!.rideId.isNotEmpty
+              ? _detailData!.rideId
+              : (_session.driver.id.isNotEmpty ? _session.driver.id : _detailData!.driver.id);
           final updatedDriver = _detailData!.driver.copyWith(
+            id: resolvedRideId,
             pricePerSeat: effectivePrice,
             isDoorstepAllowed: _detailData!.driver.isDoorstepAllowed || _session.driver.isDoorstepAllowed,
             maxDetourRadiusKm: _detailData!.driver.maxDetourRadiusKm > 0 ? _detailData!.driver.maxDetourRadiusKm : _session.driver.maxDetourRadiusKm,
@@ -355,7 +361,11 @@ class _DriverBookingDetailScreenState extends State<DriverBookingDetailScreen> {
                 Expanded(
                   child: SingleChildScrollView(
                     padding: const EdgeInsets.symmetric(horizontal: 20.0, vertical: 16.0),
-                    child: Column(
+                    child: RepaintBoundary(
+                      key: _shareBoundaryKey,
+                      child: Container(
+                        color: Colors.white,
+                        child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         // Driver Profile Card matching 104.png
@@ -523,6 +533,8 @@ class _DriverBookingDetailScreenState extends State<DriverBookingDetailScreen> {
                         const SizedBox(height: 16),
                       ],
                     ),
+                    ),
+                    ),
                   ),
                 ),
 
@@ -602,13 +614,17 @@ class _DriverBookingDetailScreenState extends State<DriverBookingDetailScreen> {
                                 child: InkWell(
                                   borderRadius: BorderRadius.circular(10),
                                   onTap: () {
+                                    final name = driver.name.isNotEmpty ? driver.name : 'Driver';
+                                    final initials = name.trim().split(' ').map((e) => e[0]).take(2).join().toUpperCase();
                                     Navigator.push(
                                       context,
                                       MaterialPageRoute(
-                                        builder: (context) => RideChatScreen(
+                                        builder: (context) => RideMessagesScreen(
                                           bookingId: _session.bookingId,
-                                          driverName: driver.name.isNotEmpty ? driver.name : 'Driver',
-                                          vehicleInfo: driver.carModel,
+                                          rideId: driver.id,
+                                          contactName: name,
+                                          contactInitials: initials,
+                                          isDriver: false,
                                         ),
                                       ),
                                     );
@@ -643,12 +659,10 @@ class _DriverBookingDetailScreenState extends State<DriverBookingDetailScreen> {
                               Expanded(
                                 child: InkWell(
                                   borderRadius: BorderRadius.circular(10),
-                                  onTap: () {
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      const SnackBar(
-                                        content: Text('Share link copied! Ready to share this ride.'),
-                                        duration: Duration(seconds: 2),
-                                      ),
+                                  onTap: () async {
+                                    await NativeShareService.captureAndShareWidget(
+                                      key: _shareBoundaryKey,
+                                      text: 'Ride with ${_session.driver?.name ?? "Driver"} (${_session.driver?.pickupPoint ?? _session.pickup} to ${_session.driver?.destinationPoint ?? _session.destination}) on Zaatra',
                                     );
                                   },
                                   child: Container(
@@ -1140,43 +1154,7 @@ class _DriverBookingDetailScreenState extends State<DriverBookingDetailScreen> {
 
           const SizedBox(height: 14),
 
-          // Luggage Allowance Box
-          Container(
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: const Color(0xFFF8F9FA),
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: const Color(0xFFEEEEEE)),
-            ),
-            child: Row(
-              children: [
-                const Icon(Icons.luggage_rounded, color: AppColors.primary, size: 20),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text(
-                        'Luggage Allowance',
-                        style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: AppColors.textPrimary),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        prefs.luggageSummaryText.isNotEmpty
-                            ? prefs.luggageSummaryText
-                            : 'Max ${prefs.luggageCount} Large Bag and ${prefs.mediumBagCount} Medium Bag per passenger',
-                        style: const TextStyle(fontSize: 11, color: AppColors.textSecondary),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-
-          const SizedBox(height: 14),
-
-          // Amenities Grid / Chips (API 5 projection: featuresList)
+          // (2) Included Amenities (Ride Features + Luggage Allowance)
           const Text(
             'Included Amenities',
             style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: AppColors.textPrimary),
@@ -1201,8 +1179,30 @@ class _DriverBookingDetailScreenState extends State<DriverBookingDetailScreen> {
                   }
                 }
               }
+              if (prefs.luggageSummaryText.isNotEmpty &&
+                  !activeFeatures.any((f) => f.toLowerCase().contains('luggage') || f.toLowerCase().contains('bag'))) {
+                activeFeatures.add(prefs.luggageSummaryText);
+              }
 
-              if (activeFeatures.isEmpty) {
+              // Strip any smoking-related text from Included Amenities (e.g. "Smoking Allowed · 1 Standard Luggage")
+              // so smoking only appears in Customer Rules & Guidelines.
+              final cleanedFeatures = <String>[];
+              for (final raw in activeFeatures) {
+                if (raw.toLowerCase().contains('smok')) {
+                  final parts = raw
+                      .split('·')
+                      .map((e) => e.trim())
+                      .where((e) => e.isNotEmpty && !e.toLowerCase().contains('smok'))
+                      .toList();
+                  if (parts.isNotEmpty) {
+                    cleanedFeatures.add(parts.join(' · '));
+                  }
+                } else {
+                  cleanedFeatures.add(raw);
+                }
+              }
+
+              if (cleanedFeatures.isEmpty) {
                 return const Text('Standard vehicle features included', style: TextStyle(fontSize: 12, color: AppColors.textSecondary));
               }
 
@@ -1210,7 +1210,7 @@ class _DriverBookingDetailScreenState extends State<DriverBookingDetailScreen> {
                 spacing: 8,
                 runSpacing: 8,
                 children: [
-                  for (final f in activeFeatures)
+                  for (final f in cleanedFeatures)
                     _buildAmenityChip(
                       f.toLowerCase().contains('wifi')
                           ? Icons.wifi_rounded
@@ -1228,7 +1228,9 @@ class _DriverBookingDetailScreenState extends State<DriverBookingDetailScreen> {
                                                   ? Icons.child_care_rounded
                                                   : (f.toLowerCase().contains('legroom') || f.toLowerCase().contains('comfort')
                                                       ? Icons.airline_seat_legroom_extra_rounded
-                                                      : Icons.check_circle_rounded))))))),
+                                                      : (f.toLowerCase().contains('luggage') || f.toLowerCase().contains('bag')
+                                                          ? Icons.luggage_rounded
+                                                          : Icons.check_circle_rounded)))))))),
                       f,
                       true,
                     ),
@@ -1360,12 +1362,15 @@ class _DriverBookingDetailScreenState extends State<DriverBookingDetailScreen> {
             color: isAvailable ? const Color(0xFF2E7D32) : const Color(0xFFBDBDBD),
           ),
           const SizedBox(width: 6),
-          Text(
-            label,
-            style: TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w600,
-              color: isAvailable ? const Color(0xFF1B5E20) : const Color(0xFF9E9E9E),
+          Flexible(
+            child: Text(
+              label,
+              softWrap: true,
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: isAvailable ? const Color(0xFF1B5E20) : const Color(0xFF9E9E9E),
+              ),
             ),
           ),
         ],

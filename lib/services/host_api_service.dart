@@ -762,9 +762,15 @@ class HostApiService {
       return HostStaticData.availability(hall: hall, year: year, month: month); // STATIC
     }
     try {
-      final q = Uri(queryParameters: {'hall': hall, 'year': 'month'}).query;
+      final q = Uri(queryParameters: {'hall': hall, 'year': '$year', 'month': '$month'}).query;
       final res = await ApiService.get('/hosts/availability?$q');
-      if (res['success'] == true && res['days'] != null) return res;
+      if (res['success'] == true) {
+        final days = res['days'] ?? res['calendar'];
+        if (days != null) {
+          res['days'] = days;
+          return res;
+        }
+      }
       return _failure('getAvailability', res['message']);
     } catch (e) {
       return _failure('getAvailability', e);
@@ -851,9 +857,15 @@ class HostApiService {
       return HostStaticData.rates(hall: hall, year: year, month: month); // STATIC
     }
     try {
-      final q = Uri(queryParameters: {'hall': hall, 'year': 'month'}).query;
+      final q = Uri(queryParameters: {'hall': hall, 'year': '$year', 'month': '$month'}).query;
       final res = await ApiService.get('/hosts/rates?$q');
-      if (res['success'] == true && res['days'] != null) return res;
+      if (res['success'] == true) {
+        final days = res['days'] ?? res['dailyRates'];
+        if (days != null) {
+          res['days'] = days;
+          return res;
+        }
+      }
       return _failure('getRates', res['message']);
     } catch (e) {
       return _failure('getRates', e);
