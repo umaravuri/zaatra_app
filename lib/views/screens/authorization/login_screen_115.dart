@@ -26,7 +26,7 @@ class LoginScreen extends StatefulWidget {
 
 class _LoginScreenState extends State<LoginScreen> {
   final _phoneController = TextEditingController();
-  bool _agreeToTerms = true;
+  bool _agreeToTerms = false;
   bool _isLoading = false;
 
   @override
@@ -569,11 +569,14 @@ class IndianPhoneNumberFormatter extends TextInputFormatter {
       return const TextEditingValue(text: '');
     }
 
+    int strippedPrefixLen = 0;
     // If pasted with leading 91 (12 digits) or leading 0 (11 digits), strip country code/zero
     if (digits.length == 12 && digits.startsWith('91')) {
       digits = digits.substring(2);
+      strippedPrefixLen = 2;
     } else if (digits.length == 11 && digits.startsWith('0')) {
       digits = digits.substring(1);
+      strippedPrefixLen = 1;
     }
 
     // Reject if first digit is NOT 6, 7, 8, or 9
@@ -587,9 +590,16 @@ class IndianPhoneNumberFormatter extends TextInputFormatter {
     // Max 10 digits
     final truncated = digits.length > 10 ? digits.substring(0, 10) : digits;
 
+    // Preserve cursor position relative to digits before the selection
+    final rawOffset = newValue.selection.baseOffset.clamp(0, text.length);
+    final digitsBeforeCursor =
+        text.substring(0, rawOffset).replaceAll(RegExp(r'[^0-9]'), '').length;
+    final cursorOffset =
+        (digitsBeforeCursor - strippedPrefixLen).clamp(0, truncated.length);
+
     return TextEditingValue(
       text: truncated,
-      selection: TextSelection.collapsed(offset: truncated.length),
+      selection: TextSelection.collapsed(offset: cursorOffset),
     );
   }
 }

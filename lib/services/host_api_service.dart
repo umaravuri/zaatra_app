@@ -751,27 +751,80 @@ class HostApiService {
   // 11. Availability calendar, block dates, slot timings, venue rates
   // ---------------------------------------------------------------------------
 
+  static String _normSlotState(String? raw) {
+    switch ((raw ?? '').toLowerCase()) {
+      case 'zaatra_booked':
+      case 'zaatra':
+        return 'zaatra';
+      case 'direct_booked':
+      case 'offline':
+        return 'offline';
+      case 'blocked':
+        return 'blocked';
+      default:
+        return 'available';
+    }
+  }
+
   /// GET /api/hosts/availability?hall=&year=&month=
   static Future<Map<String, dynamic>> getAvailability({
     required String hall,
     required int year,
     required int month,
+    String? propertyId,
+    String? unitId,
   }) async {
     if (useStaticData) {
       await _staticDelay();
       return HostStaticData.availability(hall: hall, year: year, month: month); // STATIC
     }
     try {
-      final q = Uri(queryParameters: {'hall': hall, 'year': '$year', 'month': '$month'}).query;
+      final qp = <String, String>{
+        'year': '$year',
+        'month': '$month',
+        if (propertyId != null && propertyId.isNotEmpty) 'propertyId': propertyId,
+        if (unitId != null && unitId.isNotEmpty) 'unitId': unitId else 'hall': hall,
+      };
+      final q = Uri(queryParameters: qp).query;
       final res = await ApiService.get('/hosts/availability?$q');
       if (res['success'] == true) {
+        if (res['summary'] is Map) {
+          final s = Map<String, dynamic>.from(res['summary'] as Map);
+          s['zaatra'] ??= s['zaatraBooked'];
+          s['offline'] ??= s['offlineBooked'];
+          res['summary'] = s;
+        }
         final days = res['days'] ?? res['calendar'];
+        if (days is List) {
+          final map = <String, dynamic>{};
+          for (final item in days) {
+            if (item is! Map) continue;
+            final key = (item['date'] ?? item['day'] ?? '').toString();
+            if (key.isEmpty) continue;
+            final norm = Map<String, dynamic>.from(item);
+            if (item['slots'] is List) {
+              for (final sl in item['slots'] as List) {
+                if (sl is! Map) continue;
+                final idx = sl['slotIndex'] ?? sl['slot'];
+                final sKey = idx == 2 ? 'slot2' : 'slot1';
+                norm[sKey] = {
+                  ...sl,
+                  'state': _normSlotState((sl['status'] ?? sl['state'])?.toString()),
+                };
+              }
+            }
+            map[key] = norm;
+            if (key.length >= 10) map[key.substring(5, 10)] = norm;
+          }
+          res['days'] = map;
+          return res;
+        }
         if (days != null) {
           res['days'] = days;
           return res;
         }
       }
-      return _failure('getAvailability', res['message']);
+      return _failure('getAvailability', res['message'] ?? res['error']);
     } catch (e) {
       return _failure('getAvailability', e);
     }
@@ -783,6 +836,8 @@ class HostApiService {
     required List<String> dates,
     required List<int> slots,
     required String reason,
+    String? propertyId,
+    String? unitId,
   }) async {
     if (useStaticData) {
       await _staticDelay();
@@ -791,12 +846,14 @@ class HostApiService {
     try {
       final res = await ApiService.post('/hosts/availability/block', {
         'hall': hall,
+        if (propertyId != null && propertyId.isNotEmpty) 'propertyId': propertyId,
+        if (unitId != null && unitId.isNotEmpty) 'unitId': unitId,
         'dates': dates,
         'slots': slots,
         'reason': reason,
       });
       if (res['success'] == true) return res;
-      return _failure('blockDates', res['message']);
+      return _failure('blockDates', res['message'] ?? res['error']);
     } catch (e) {
       return _failure('blockDates', e);
     }
@@ -807,6 +864,8 @@ class HostApiService {
     required String hall,
     required List<String> dates,
     required List<int> slots,
+    String? propertyId,
+    String? unitId,
   }) async {
     if (useStaticData) {
       await _staticDelay();
@@ -815,11 +874,13 @@ class HostApiService {
     try {
       final res = await ApiService.post('/hosts/availability/unblock', {
         'hall': hall,
+        if (propertyId != null && propertyId.isNotEmpty) 'propertyId': propertyId,
+        if (unitId != null && unitId.isNotEmpty) 'unitId': unitId,
         'dates': dates,
         'slots': slots,
       });
       if (res['success'] == true) return res;
-      return _failure('unblockDates', res['message']);
+      return _failure('unblockDates', res['message'] ?? res['error']);
     } catch (e) {
       return _failure('unblockDates', e);
     }
@@ -829,6 +890,8 @@ class HostApiService {
   static Future<Map<String, dynamic>> setSlotTimings({
     required String slot1,
     required String slot2,
+    String? propertyId,
+    String? unitId,
   }) async {
     if (useStaticData) {
       await _staticDelay();
@@ -836,11 +899,13 @@ class HostApiService {
     }
     try {
       final res = await ApiService.put('/hosts/availability/timings', {
+        if (propertyId != null && propertyId.isNotEmpty) 'propertyId': propertyId,
+        if (unitId != null && unitId.isNotEmpty) 'unitId': unitId,
         'slot1': slot1,
         'slot2': slot2,
       });
       if (res['success'] == true) return res;
-      return _failure('setSlotTimings', res['message']);
+      return _failure('setSlotTimings', res['message'] ?? res['error']);
     } catch (e) {
       return _failure('setSlotTimings', e);
     }
@@ -851,22 +916,46 @@ class HostApiService {
     required String hall,
     required int year,
     required int month,
+    String? propertyId,
+    String? unitId,
   }) async {
     if (useStaticData) {
       await _staticDelay();
       return HostStaticData.rates(hall: hall, year: year, month: month); // STATIC
     }
     try {
-      final q = Uri(queryParameters: {'hall': hall, 'year': '$year', 'month': '$month'}).query;
+      final qp = <String, String>{
+        'year': '$year',
+        'month': '$month',
+        if (propertyId != null && propertyId.isNotEmpty) 'propertyId': propertyId,
+        if (unitId != null && unitId.isNotEmpty) 'unitId': unitId else 'hall': hall,
+      };
+      final q = Uri(queryParameters: qp).query;
       final res = await ApiService.get('/hosts/rates?$q');
       if (res['success'] == true) {
         final days = res['days'] ?? res['dailyRates'];
+        if (days is List) {
+          final map = <String, dynamic>{};
+          for (final item in days) {
+            if (item is! Map) continue;
+            final key = (item['date'] ?? item['day'] ?? '').toString();
+            if (key.isEmpty) continue;
+            final norm = Map<String, dynamic>.from(item);
+            norm['slot1'] ??= norm['slot1Price'];
+            norm['slot2'] ??= norm['slot2Price'];
+            norm['stayRate'] ??= norm['stayPrice'];
+            map[key] = norm;
+            if (key.length >= 10) map[key.substring(5, 10)] = norm;
+          }
+          res['days'] = map;
+          return res;
+        }
         if (days != null) {
           res['days'] = days;
           return res;
         }
       }
-      return _failure('getRates', res['message']);
+      return _failure('getRates', res['message'] ?? res['error']);
     } catch (e) {
       return _failure('getRates', e);
     }
@@ -880,6 +969,8 @@ class HostApiService {
     required int slot1,
     required int slot2,
     int? stayRate,
+    String? propertyId,
+    String? unitId,
   }) async {
     if (useStaticData) {
       await _staticDelay();
@@ -895,6 +986,8 @@ class HostApiService {
     try {
       final res = await ApiService.put('/hosts/rates', {
         'hall': hall,
+        if (propertyId != null && propertyId.isNotEmpty) 'propertyId': propertyId,
+        if (unitId != null && unitId.isNotEmpty) 'unitId': unitId,
         'from': from,
         'to': to,
         'slot1': slot1,
@@ -902,7 +995,7 @@ class HostApiService {
         if (stayRate != null) 'stayRate': stayRate,
       });
       if (res['success'] == true) return res;
-      return _failure('updateRates', res['message']);
+      return _failure('updateRates', res['message'] ?? res['error']);
     } catch (e) {
       return _failure('updateRates', e);
     }

@@ -30,6 +30,7 @@ class _DriverVehicleInfoScreenState extends State<DriverVehicleInfoScreen> {
   final _modelController = TextEditingController();
   final _vehicleNumberController = TextEditingController();
   String? _selectedYear;
+  String? _selectedFuelType;
 
   bool _isLoading = false;
 
@@ -167,6 +168,9 @@ class _DriverVehicleInfoScreenState extends State<DriverVehicleInfoScreen> {
           vehicleModel: vehicleModel.isNotEmpty ? vehicleModel : null,
           vehicleYear: vehicleYear.isNotEmpty ? vehicleYear : null,
           vehicleNumberPlate: vehicleNumber.isNotEmpty ? vehicleNumber : null,
+          fuelType: (_selectedFuelType != null && _selectedFuelType!.isNotEmpty)
+              ? _selectedFuelType
+              : null,
         );
       } catch (_) {}
 
@@ -195,6 +199,9 @@ class _DriverVehicleInfoScreenState extends State<DriverVehicleInfoScreen> {
         await prefs.setString('driver_vehicle_type_$cleanDigits', vehicleType);
         await prefs.setString('driver_vehicle_make_$cleanDigits', vehicleMake);
         await prefs.setString('driver_vehicle_model_$cleanDigits', vehicleModel);
+        if (_selectedFuelType != null && _selectedFuelType!.isNotEmpty) {
+          await prefs.setString('driver_vehicle_fuel_$cleanDigits', _selectedFuelType!);
+        }
         await prefs.setString('driver_vehicle_year_$cleanDigits', vehicleYear);
       }
       await prefs.setString('driver_vehicle_plate', plateVal);
@@ -386,6 +393,8 @@ class _DriverVehicleInfoScreenState extends State<DriverVehicleInfoScreen> {
                     label: 'Vehicle Type',
                     hint: 'e.g. Sedan, SUV, Hatchback',
                     controller: _vehicleTypeController,
+                    maxLength: 25,
+                    inputFormatters: [LengthLimitingTextInputFormatter(25)],
                   ),
 
                   const SizedBox(height: 18),
@@ -395,6 +404,8 @@ class _DriverVehicleInfoScreenState extends State<DriverVehicleInfoScreen> {
                     label: 'Make',
                     hint: 'e.g. Maruti Suzuki, Hyundai',
                     controller: _makeController,
+                    maxLength: 25,
+                    inputFormatters: [LengthLimitingTextInputFormatter(25)],
                   ),
 
                   const SizedBox(height: 18),
@@ -404,6 +415,8 @@ class _DriverVehicleInfoScreenState extends State<DriverVehicleInfoScreen> {
                     label: 'Model',
                     hint: 'e.g. Dzire, Swift, Creta',
                     controller: _modelController,
+                    maxLength: 25,
+                    inputFormatters: [LengthLimitingTextInputFormatter(25)],
                   ),
 
                   const SizedBox(height: 18),
@@ -424,6 +437,11 @@ class _DriverVehicleInfoScreenState extends State<DriverVehicleInfoScreen> {
 
                   // Field 5: Year (Dropdown from 1990 up to next year)
                   _buildYearDropdown(),
+
+                  const SizedBox(height: 18),
+
+                  // Field 6: Fuel Type
+                  _buildFuelTypeDropdown(),
 
                   const SizedBox(height: 36),
 
@@ -544,6 +562,33 @@ class _DriverVehicleInfoScreenState extends State<DriverVehicleInfoScreen> {
               border: InputBorder.none,
             ),
           ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildFuelTypeDropdown() {
+    const fuels = ['Petrol', 'Diesel', 'CNG', 'Electric', 'Hybrid'];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text(
+          'Fuel Type',
+          style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: Color(0xFF1E1B1E)),
+        ),
+        const SizedBox(height: 8),
+        DropdownButtonFormField<String>(
+          value: _selectedFuelType,
+          hint: const Text('Select Fuel Type'),
+          decoration: InputDecoration(
+            prefixIcon: const Icon(Icons.local_gas_station_outlined, color: AppColors.primary, size: 20),
+            filled: true,
+            fillColor: Colors.white,
+            border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+            contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+          ),
+          items: fuels.map((f) => DropdownMenuItem(value: f, child: Text(f))).toList(),
+          onChanged: (val) => setState(() => _selectedFuelType = val),
         ),
       ],
     );

@@ -5,6 +5,7 @@ import '../../../../models/stay/stay_booking_session.dart';
 import '../../../../services/customer_stay_service.dart';
 import '../../../widgets/custom_button.dart';
 import '../../../widgets/customer_booking_widgets.dart';
+import 'booking_details_screen_49.dart';
 import 'stay_booking_summary_screen.dart';
 
 /// "Fill your detail" - guest information before the booking summary.
@@ -48,7 +49,7 @@ class _StayGuestDetailsScreenState extends State<StayGuestDetailsScreen> {
       _city.text = g.city;
       _country.text = g.country;
       _saveForFuture = g.saveForFutureBooking;
-      _purpose = g.purpose.isEmpty ? 'Leisure' : '{g.purpose.substring(1)}';
+      _purpose = g.purpose.isEmpty ? 'Leisure' : '${g.purpose[0].toUpperCase()}${g.purpose.substring(1)}';
     }
     _prefill();
   }
@@ -113,7 +114,7 @@ class _StayGuestDetailsScreenState extends State<StayGuestDetailsScreen> {
       context,
       MaterialPageRoute(
         builder: widget.nextBuilder ??
-            (_) => StayBookingSummaryScreen(session: session!.copyWith(guest: guest)),
+            (_) => CustomerBookingDetailsScreen(session: session!.copyWith(guest: guest)),
       ),
     );
   }

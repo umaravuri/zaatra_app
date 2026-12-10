@@ -580,11 +580,20 @@ class _DriverRideStartDetailsScreenState extends State<DriverRideStartDetailsScr
   void _evaluateOneHourLockStatus(Map<String, dynamic> data) {
     if (_isRideStarted) return;
     try {
+      DateTime? scheduled;
+      final isoDeparts = (_startRideStatus.departureDateTime.isNotEmpty
+              ? _startRideStatus.departureDateTime
+              : (data['departs'] ?? ''))
+          .toString()
+          .trim();
+      if (isoDeparts.isNotEmpty) {
+        scheduled = DateTime.tryParse(isoDeparts)?.toLocal();
+      }
+
       final dateStr = (data['departureDate'] ?? data['date'] ?? '').toString();
       final timeStr = (widget.departureTime ?? data['departureTime'] ?? data['time'] ?? '').toString();
-      if (timeStr.isNotEmpty) {
-        DateTime? scheduled;
-        if (dateStr.isNotEmpty) {
+      if (scheduled != null || timeStr.isNotEmpty) {
+        if (scheduled == null && dateStr.isNotEmpty) {
           final parsedDate = DateTime.tryParse(dateStr);
           if (parsedDate != null) {
             final timeParts = _parseTimeString(timeStr);
@@ -593,7 +602,7 @@ class _DriverRideStartDetailsScreenState extends State<DriverRideStartDetailsScr
             }
           }
         }
-        if (scheduled == null) {
+        if (scheduled == null && timeStr.isNotEmpty) {
           final now = DateTime.now();
           final timeParts = _parseTimeString(timeStr);
           if (timeParts != null) {

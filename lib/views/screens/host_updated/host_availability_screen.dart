@@ -22,11 +22,16 @@ const _months = [
 const _dow = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
 String _dateKey(int y, int m, int d) =>
+    "$y-${m.toString().padLeft(2, '0')}-${d.toString().padLeft(2, '0')}";
+
+String _shortDateKey(int m, int d) =>
     "${m.toString().padLeft(2, '0')}-${d.toString().padLeft(2, '0')}";
 
 /// Figma: frame 1228744550 (node 1:5741)
 class HostAvailabilityRatesScreen extends StatefulWidget {
-  const HostAvailabilityRatesScreen({super.key});
+  const HostAvailabilityRatesScreen({super.key, this.isEvent});
+
+  final bool? isEvent;
 
   @override
   State<HostAvailabilityRatesScreen> createState() => _HostAvailabilityRatesScreenState();
@@ -37,7 +42,11 @@ class _HostAvailabilityRatesScreenState extends State<HostAvailabilityRatesScree
   bool _loading = true;
   String? _error;
   List<String> _halls = [];
+  List<Map<String, dynamic>> _units = [];
   String? _hall;
+  String? _propertyId;
+  String? _unitId;
+  late bool _isEvent;
   late DateTime _month;
   Map<String, dynamic> _days = {};
   Map<String, dynamic> _summary = {};
@@ -45,6 +54,7 @@ class _HostAvailabilityRatesScreenState extends State<HostAvailabilityRatesScree
   @override
   void initState() {
     super.initState();
+    _isEvent = widget.isEvent ?? true;
     final now = DateTime.now();
     _month = DateTime(now.year, now.month);
     _load();
@@ -59,13 +69,40 @@ class _HostAvailabilityRatesScreenState extends State<HostAvailabilityRatesScree
       hall: _hall ?? '',
       year: _month.year,
       month: _month.month,
+      propertyId: _propertyId,
+      unitId: _unitId,
     );
     if (!mounted) return;
     if (res['success'] == true) {
-      final halls = List<String>.from((res['halls'] as List?) ?? const []);
+      final units = (res['units'] is List)
+          ? (res['units'] as List).whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList()
+          : <Map<String, dynamic>>[];
+      final halls = units.isNotEmpty
+          ? units.map((u) => '${u['roomName'] ?? u['name'] ?? ''}').where((s) => s.isNotEmpty).toList()
+          : List<String>.from((res['halls'] as List?) ?? const []);
       setState(() {
+        _units = units;
         _halls = halls;
         _hall ??= halls.isNotEmpty ? halls.first : (res['hall'] ?? '').toString();
+        if (_propertyId == null && res['properties'] is List && (res['properties'] as List).isNotEmpty) {
+          final p = (res['properties'] as List).first;
+          if (p is Map) _propertyId = (p['_id'] ?? p['id'] ?? p['propertyId'])?.toString();
+        }
+        _propertyId ??= res['propertyId']?.toString();
+        if (_unitId == null && units.isNotEmpty) {
+          final match = units.firstWhere(
+            (u) => '${u['roomName'] ?? u['name'] ?? ''}' == _hall,
+            orElse: () => units.first,
+          );
+          _unitId = (match['_id'] ?? match['id'] ?? match['unitId'])?.toString();
+        }
+        if (widget.isEvent == null) {
+          if (res['isEvent'] is bool) {
+            _isEvent = res['isEvent'] as bool;
+          } else if (res['propertyType'] != null) {
+            _isEvent = res['propertyType'].toString().toLowerCase() == 'event';
+          }
+        }
         _days = Map<String, dynamic>.from(res['days'] ?? {});
         _summary = Map<String, dynamic>.from(res['summary'] ?? {});
         _loading = false;
@@ -85,7 +122,17 @@ class _HostAvailabilityRatesScreenState extends State<HostAvailabilityRatesScree
 
   void _selectHall(String h) {
     if (h == _hall) return;
-    setState(() => _hall = h);
+    String? nextUnitId;
+    for (final u in _units) {
+      if ('${u['roomName'] ?? u['name'] ?? ''}' == h) {
+        nextUnitId = (u['_id'] ?? u['id'] ?? u['unitId'])?.toString();
+        break;
+      }
+    }
+    setState(() {
+      _hall = h;
+      if (nextUnitId != null) _unitId = nextUnitId;
+    });
     _load();
   }
 
@@ -95,25 +142,22 @@ class _HostAvailabilityRatesScreenState extends State<HostAvailabilityRatesScree
     await Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (_) =>
-            HostDateDetailScreen(hall: hall, date: DateTime(_month.year, _month.month, day)),
+        builder: (_) => HostDateDetailScreen(
+          hall: hall,
+          date: DateTime(_month.year, _month.month, day),
+          isEvent: _isEvent,
+          propertyId: _propertyId,
+          unitId: _unitId,
+        ),
       ),
     );
     if (mounted) _load();
   }
 
   String _slotState(int day, String slot) {
-    final d = _days[_dateKey(_month.year, _month.month, day)];
+    final d = _days[_dateKey(_month.year, _month.month, day)] ??
+        _days[_shortDateKey(_month.month, day)];
     if (d is Map && d[slot] is Map) return (d[slot]['state'] ?? 'available').toString();
-    return 'available';
-  }
-
-  /// booked | offline | blocked | available
-  String _dayState(int day) {
-    final states = [_slotState(day, 'slot1'), _slotState(day, 'slot2')];
-    if (states.contains('zaatra')) return 'booked';
-    if (states.contains('offline')) return 'offline';
-    if (states.every((s) => s == 'blocked')) return 'blocked';
     return 'available';
   }
 
@@ -144,7 +188,14 @@ class _HostAvailabilityRatesScreenState extends State<HostAvailabilityRatesScree
           ),
           Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: _switch()),
           const SizedBox(height: 12),
-          Expanded(child: _showRates ? const HostVenueRatesView() : _calendarTab()),
+          Expanded(
+              child: _showRates
+                  ? HostVenueRatesView(
+                      isEvent: _isEvent,
+                      propertyId: _propertyId,
+                      unitId: _unitId,
+                    )
+                  : _calendarTab()),
         ],
       ),
     );
@@ -293,56 +344,82 @@ class _HostAvailabilityRatesScreenState extends State<HostAvailabilityRatesScree
     );
   }
 
+  bool _isPastDate(int day) {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    return DateTime(_month.year, _month.month, day).isBefore(today);
+  }
+
   Widget _dayCell(int day) {
-    final state = _dayState(day);
-    late final Color color;
-    switch (state) {
-      case 'booked':
-        color = _booked;
-        break;
-      case 'offline':
-        color = _offline;
-        break;
-      case 'blocked':
-        color = _blocked;
-        break;
-      default:
-        color = _available;
+    final past = _isPastDate(day);
+    if (past) {
+      return Center(
+        child: Text(
+          '$day',
+          style: GoogleFonts.poppins(
+            fontSize: 13,
+            fontWeight: FontWeight.w500,
+            color: _grey.withValues(alpha: 0.45),
+          ),
+        ),
+      );
     }
-    final filled = state != 'available';
+
+    final s1 = _slotState(day, 'slot1');
+    final s2 = _slotState(day, 'slot2');
+    final hasActivity = s1 != 'available' || s2 != 'available';
+
+    if (!hasActivity) {
+      return InkWell(
+        onTap: () => _openDay(day),
+        borderRadius: BorderRadius.circular(10),
+        child: Center(
+          child: Text(
+            '$day',
+            style: GoogleFonts.poppins(
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+              color: _ink,
+            ),
+          ),
+        ),
+      );
+    }
+
     return InkWell(
       onTap: () => _openDay(day),
       borderRadius: BorderRadius.circular(10),
       child: Container(
+        clipBehavior: Clip.antiAlias,
         decoration: BoxDecoration(
-          color: color.withValues(alpha: filled ? 0.14 : 0.06),
+          color: Colors.white,
           borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: color.withValues(alpha: filled ? 0.6 : 0.25)),
+          border: Border.all(color: _border),
         ),
         child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Text('$day',
-                style: GoogleFonts.poppins(fontSize: 13, fontWeight: FontWeight.w600, color: _ink)),
-            const SizedBox(height: 3),
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                _dot(_slotColor(day, 'slot1')),
-                const SizedBox(width: 3),
-                _dot(_slotColor(day, 'slot2')),
-              ],
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 3),
+              child: Text(
+                '$day',
+                style: GoogleFonts.poppins(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: _ink,
+                ),
+              ),
             ),
+            Expanded(child: _slotBox(_slotColor(day, 'slot1'))),
+            Expanded(child: _slotBox(_slotColor(day, 'slot2'))),
           ],
         ),
       ),
     );
   }
 
-  Widget _dot(Color c) => Container(
-        width: 6,
-        height: 6,
-        decoration: BoxDecoration(color: c, shape: BoxShape.circle),
+  Widget _slotBox(Color c) => Container(
+        width: double.infinity,
+        color: c,
       );
 
   Widget _legend() {

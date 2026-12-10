@@ -35,18 +35,26 @@ String _dateText(DateTime d) => '${d.day} ${_months[d.month - 1]} ${d.year}';
 String _timeText(DateTime d) {
   final h = d.hour % 12 == 0 ? 12 : d.hour % 12;
   final m = d.minute.toString().padLeft(2, '0');
-  return 'm ${d.hour < 12 ? 'AM' : 'PM'}';
+  return '${h.toString().padLeft(2, '0')}:$m ${d.hour < 12 ? 'AM' : 'PM'}';
 }
 
 /// Figma: frame 1228744536 (node 1:4490)
 /// Figma: frame 1228744548 (node 1:5570)
 class HostBookOfflineScreen extends StatefulWidget {
-  const HostBookOfflineScreen({super.key, required this.isEvent, this.initialDate});
+  const HostBookOfflineScreen({
+    super.key,
+    required this.isEvent,
+    this.initialDate,
+    this.propertyId,
+    this.unitId,
+  });
 
   final bool isEvent;
 
   /// Pre-selects the event date (used when booking from the availability calendar).
   final DateTime? initialDate;
+  final String? propertyId;
+  final String? unitId;
 
   @override
   State<HostBookOfflineScreen> createState() => _HostBookOfflineScreenState();
@@ -169,19 +177,36 @@ class _HostBookOfflineScreenState extends State<HostBookOfflineScreen> {
       unitName = _rooms > 1 ? '$_roomType x $_rooms' : _roomType;
       guests = _adults + _children;
     }
+    String isoDate(DateTime d) =>
+        '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
     setState(() => _submitting = true);
     final res = await HostApiService.createOfflineBooking({
       'kind': widget.isEvent ? 'event' : 'stay',
+      'bookingCategory': widget.isEvent ? 'event' : 'stay',
+      if (widget.propertyId != null && widget.propertyId!.isNotEmpty) 'propertyId': widget.propertyId,
+      if (widget.unitId != null && widget.unitId!.isNotEmpty) 'unitId': widget.unitId,
       'unitName': unitName,
       'customerName': _name.text.trim(),
       'mobile': _mobile.text.trim(),
+      'customerPhone': _mobile.text.trim(),
       'guests': guests,
       'eventType': widget.isEvent ? _eventType : '',
+      if (widget.isEvent) ...{
+        'checkIn': isoDate(_eventDate!),
+        'slotIndex': _slot + 1,
+        'slotName': _slot == 0 ? '1st Slot' : '2nd Slot',
+      } else ...{
+        'checkIn': isoDate(_checkIn!),
+        'checkOut': isoDate(_checkOut!),
+        'rooms': _rooms,
+      },
       'bookingDate': _dateText(DateTime.now()),
       'startText': startText,
       'endText': endText,
       'total': _amount(_total),
+      'totalAmount': _amount(_total),
       'advance': _amount(_advance),
+      'paidAmount': _amount(_advance),
       'advanceMethod': _method,
       if (_reference.text.trim().isNotEmpty) 'referenceNumber': _reference.text.trim(),
     });

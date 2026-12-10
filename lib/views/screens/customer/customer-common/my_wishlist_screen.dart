@@ -135,7 +135,7 @@ class _MyWishlistScreenState extends State<MyWishlistScreen> {
 
   Widget _placeCard(PropertySearchCard c) {
     final rating = c.rating != null
-        ? ' {c.reviewsCount != null ? ' (${c.reviewsCount} reviews)' : ''}'
+        ? ' ${c.reviewsCount != null ? ' (${c.reviewsCount} reviews)' : ''}'
         : null;
     return Container(
       margin: const EdgeInsets.only(bottom: 14),

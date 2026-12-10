@@ -1,28 +1,112 @@
-// Figma: 1:4588 (Choose event venue)
+// Figma: 1:2112 (Choose your event venue)
 import 'package:flutter/material.dart';
 import '../../../../core/constants/app_colors.dart';
-import '../../../../data/customer_event_static_data.dart';
-import '../../../widgets/customer_booking_widgets.dart';
+import '../../../../models/event_models.dart';
+import '../../../../services/auth_service.dart';
+import '../../../../services/event_api_service.dart';
+import '../../../widgets/custom_button.dart';
 import 'event_guest_details_screen.dart';
 
-/// "Choose your Event venue" - recommended hall bundle plus hall rate plans.
-/// Static UI; reuses [StayRatePlan] for the plan tiles.
+/// Choose Event Venue (Screen 4) backed by `GET /api/properties/events/:id/venues`.
 class EventChooseVenueScreen extends StatefulWidget {
-  const EventChooseVenueScreen({super.key});
+  final String propertyId;
+  final String propertyName;
+  final String date;
+  final String slotType;
+  final String startTime;
+  final String endTime;
+  final int guests;
+  final String eventType;
+
+  const EventChooseVenueScreen({
+    super.key,
+    required this.propertyId,
+    required this.propertyName,
+    required this.date,
+    required this.slotType,
+    required this.startTime,
+    required this.endTime,
+    required this.guests,
+    required this.eventType,
+  });
 
   @override
   State<EventChooseVenueScreen> createState() => _EventChooseVenueScreenState();
 }
 
 class _EventChooseVenueScreenState extends State<EventChooseVenueScreen> {
-  final Map<int, int> _selected = {0: 0};
+  EventVenuesResponse? _venues;
+  bool _loading = true;
+  String? _error;
+  String? _selectedUnitId;
+  bool _decorationIncluded = false;
+  bool _djSoundIncluded = false;
 
-  static const _halls = ['Hall 1', 'Hall 2'];
+  @override
+  void initState() {
+    super.initState();
+    _loadVenues();
+  }
 
-  void _goNext() {
+  Future<void> _loadVenues() async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final res = await EventApiService.getEventVenues(
+        widget.propertyId,
+        date: widget.date,
+        slotType: widget.slotType,
+        guests: widget.guests,
+      );
+      if (!mounted) return;
+      setState(() {
+        _venues = res;
+        _selectedUnitId = res.recommendedHall?.unitId ??
+            (res.halls.isNotEmpty ? res.halls.first.unitId : null);
+        _loading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _error = e.toString().replaceFirst('Exception: ', '');
+        _loading = false;
+      });
+    }
+  }
+
+  Future<void> _proceedToGuestDetails(EventHallUnit hall) async {
+    final token = await AuthService.getToken();
+    if (!mounted) return;
+    if (token == null || token.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Please log in to continue with your event booking.'),
+        ),
+      );
+      return;
+    }
+
     Navigator.push(
       context,
-      MaterialPageRoute(builder: (_) => const EventGuestDetailsScreen()),
+      MaterialPageRoute(
+        builder: (_) => EventGuestDetailsScreen(
+          propertyId: widget.propertyId,
+          unitId: hall.unitId,
+          hallName: hall.name,
+          eventType: widget.eventType,
+          eventDate: widget.date,
+          slotType: widget.slotType,
+          startTime: widget.startTime,
+          endTime: widget.endTime,
+          guests: widget.guests,
+          decorationIncluded: _decorationIncluded,
+          djSoundIncluded: _djSoundIncluded,
+          acRoomsCount: hall.acRoomsIncluded,
+          deluxeRoomsCount: hall.deluxeRoomsIncluded,
+        ),
+      ),
     );
   }
 
@@ -30,266 +114,170 @@ class _EventChooseVenueScreenState extends State<EventChooseVenueScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: Colors.white,
-      appBar: bookingAppBar(
-        context,
-        'Choose your Event venue 18 Aug',
-        actions: [
-          IconButton(
-            tooltip: 'Share',
-            icon: const Icon(Icons.share_outlined, size: 20, color: AppColors.textPrimary),
-            onPressed: () {},
-          ),
-        ],
+      appBar: AppBar(
+        backgroundColor: AppColors.primary,
+        foregroundColor: Colors.white,
+        title: const Text('Choose Your Event Venue',
+            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
       ),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-        children: [
-          _recommended(),
-          for (var i = 0; i < _halls.length; i++) _hallCard(i, _halls[i]),
-        ],
-      ),
-      bottomNavigationBar: PriceBreakdownBar(
-        title: '5 Rooms',
-        subtitle: 'Rs 25,400 +₹2700 Taxes and charges',
-        buttonText: 'Reserve',
-        onPressed: _goNext,
-      ),
-    );
-  }
-
-  Widget _recommended() {
-    return _card(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('Recommended for 800 guests',
-                        style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
-                    SizedBox(height: 4),
-                    Text('Main Hall 1 - Indoor',
-                        style: TextStyle(fontSize: 13, color: AppColors.textMuted)),
-                    SizedBox(height: 8),
-                    Text('•  1000 Seating | 1500 Floating', style: TextStyle(fontSize: 13)),
-                  ],
-                ),
-              ),
-              const BookingImage(path: kEventHallImage, width: 68, height: 62),
-            ],
-          ),
-          const SizedBox(height: 10),
-          _specRow(const [
-            [Icons.ac_unit, 'AC'],
-            [Icons.visibility_outlined, 'Lawns'],
-            [Icons.pool_outlined, 'Pools'],
-          ]),
-          const SizedBox(height: 8),
-          _specRow(const [
-            [Icons.crop_square, 'Hall size 400m2'],
-            [Icons.crop_square, 'Stage size 100m2'],
-          ]),
-          const SizedBox(height: 6),
-          _specRow(const [
-            [Icons.crop_square, 'Dining Hall 50m2'],
-            [Icons.crop_square, 'Lawn size 100m2'],
-          ]),
-          const SizedBox(height: 8),
-          const Row(children: [
-            Icon(Icons.cancel_outlined, size: 14),
-            SizedBox(width: 6),
-            Text('Free cancellation before 18 Aug 2026', style: TextStyle(fontSize: 11)),
-          ]),
-          const SizedBox(height: 8),
-          const Text('₹ pay online, 0% advance',
-              style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600)),
-          const SizedBox(height: 8),
-          const Text('2 AC rooms , 4 Deluxe rooms', style: TextStyle(fontSize: 13)),
-          const Text('Total ₹85,120 + ₹2000 Taxes & Charges',
-              style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
-          const SizedBox(height: 14),
-          SizedBox(
-            width: double.infinity,
-            height: 46,
-            child: ElevatedButton(
-              onPressed: _goNext,
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.primary,
-                foregroundColor: Colors.white,
-                elevation: 0,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-              ),
-              child: const Text('Reserve', style: TextStyle(fontSize: 15)),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _hallCard(int index, String name) {
-    return _card(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(name,
-                        style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
-                    const SizedBox(height: 8),
-                    _specRow(const [
-                      [Icons.landscape_outlined, 'Lake View'],
-                      [Icons.visibility_outlined, 'Lake View'],
-                      [Icons.bed_outlined, '4bedrooms'],
-                    ]),
-                    const SizedBox(height: 6),
-                    _specRow(const [
-                      [Icons.tv, 'TV'],
-                      [Icons.bed_outlined, '1 Double Bed'],
-                      [Icons.straighten, 'Size 1200m2'],
-                    ]),
-                  ],
-                ),
-              ),
-              const BookingImage(path: kEventHallImage, width: 68, height: 62),
-            ],
-          ),
-          const SizedBox(height: 14),
-          IntrinsicHeight(
-            child: Container(
-              padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(
-                color: const Color(0xFFF1EEFB),
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  for (var p = 0; p < staticStayRoomOffers.first.plans.length; p++) ...[
-                    if (p > 0) const SizedBox(width: 10),
-                    Expanded(
-                      flex: p == 0 ? 6 : 4,
-                      child: _planTile(index, p, staticStayRoomOffers.first.plans[p]),
+      body: _loading
+          ? const Center(child: CircularProgressIndicator())
+          : _error != null || _venues == null
+              ? Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(_error ?? 'Failed to load venues',
+                            textAlign: TextAlign.center),
+                        const SizedBox(height: 12),
+                        CustomButton(text: 'Retry', onPressed: _loadVenues),
+                      ],
                     ),
-                  ],
-                ],
-              ),
-            ),
-          ),
-        ],
-      ),
+                  ),
+                )
+              : _buildContent(_venues!),
     );
   }
 
-  Widget _planTile(int hallIndex, int planIndex, StayRatePlan plan) {
-    final selected = _selected[hallIndex] == planIndex;
-    return Container(
-      padding: const EdgeInsets.all(10),
-      decoration: BoxDecoration(
-        color: const Color(0xFFEAE5FA),
-        borderRadius: BorderRadius.circular(10),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Align(
-            alignment: Alignment.topRight,
-            child: GestureDetector(
-              onTap: () => setState(() => _selected[hallIndex] = planIndex),
-              child: Icon(
-                selected ? Icons.radio_button_checked : Icons.radio_button_unchecked,
-                size: 20,
-              ),
-            ),
-          ),
-          _planLine(Icons.person_outline, plan.guestsLabel),
-          _planLine(Icons.cancel_outlined, plan.cancellation),
-          _planLine(Icons.payments_outlined, plan.payment),
-          _planLine(Icons.receipt_long_outlined, plan.refund),
-          if (plan.priceLine != null) ...[
-            const SizedBox(height: 8),
-            Text(plan.priceLine!,
-                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
-          ],
-          if (plan.amountLine != null) ...[
-            const SizedBox(height: 4),
-            Text(plan.amountLine!,
-                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
-          ],
-          const Spacer(),
-          const SizedBox(height: 10),
-          SizedBox(
-            width: double.infinity,
-            height: 38,
-            child: ElevatedButton(
-              onPressed: () => setState(() => _selected[hallIndex] = planIndex),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: selected ? AppColors.primary : Colors.white,
-                foregroundColor: selected ? Colors.white : AppColors.textPrimary,
-                elevation: 0,
-                padding: EdgeInsets.zero,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-              ),
-              child: const Text('Select', style: TextStyle(fontSize: 13)),
-            ),
-          ),
-        ],
-      ),
+  Widget _buildContent(EventVenuesResponse v) {
+    final allHalls = v.halls.isNotEmpty
+        ? v.halls
+        : (v.recommendedHall != null ? [v.recommendedHall!] : <EventHallUnit>[]);
+    final selectedHall = allHalls.firstWhere(
+      (h) => h.unitId == _selectedUnitId,
+      orElse: () => allHalls.first,
     );
-  }
 
-  Widget _planLine(IconData icon, String text) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 6),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(icon, size: 14, color: AppColors.textSecondary),
-          const SizedBox(width: 6),
-          Expanded(
-            child: Text(text,
-                style: const TextStyle(fontSize: 11, color: AppColors.textSecondary)),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _specRow(List<List<Object>> items) {
-    return Wrap(
-      spacing: 12,
-      runSpacing: 4,
+    return Column(
       children: [
-        for (final it in items)
-          Row(mainAxisSize: MainAxisSize.min, children: [
-            Icon(it[0] as IconData, size: 14, color: AppColors.textSecondary),
-            const SizedBox(width: 4),
-            Text(it[1] as String,
-                style: const TextStyle(fontSize: 11, color: AppColors.textSecondary)),
-          ]),
+        Expanded(
+          child: ListView(
+            padding: const EdgeInsets.all(16),
+            children: [
+              Text(v.propertyName,
+                  style: const TextStyle(
+                      fontSize: 16, fontWeight: FontWeight.w700)),
+              const SizedBox(height: 4),
+              Text('${v.eventDate} • ${v.guests} guests',
+                  style: const TextStyle(
+                      fontSize: 12, color: AppColors.textSecondary)),
+              const SizedBox(height: 16),
+              for (final hall in allHalls)
+                _hallCard(
+                  hall,
+                  isRecommended: v.recommendedHall?.unitId == hall.unitId,
+                  selected: _selectedUnitId == hall.unitId,
+                  onTap: hall.isAvailable
+                      ? () => setState(() => _selectedUnitId = hall.unitId)
+                      : null,
+                ),
+              const SizedBox(height: 16),
+              const Text('Add-ons',
+                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
+              const SizedBox(height: 8),
+              if (v.decorationAddon.available)
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Decoration',
+                      style: TextStyle(fontSize: 13)),
+                  subtitle: Text('+ ₹${v.decorationAddon.fee.toInt()}',
+                      style: const TextStyle(fontSize: 12)),
+                  value: _decorationIncluded,
+                  onChanged: (val) =>
+                      setState(() => _decorationIncluded = val),
+                ),
+              if (v.djSoundAddon.available)
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title:
+                      const Text('DJ & Sound', style: TextStyle(fontSize: 13)),
+                  subtitle: Text('+ ₹${v.djSoundAddon.fee.toInt()}',
+                      style: const TextStyle(fontSize: 12)),
+                  value: _djSoundIncluded,
+                  onChanged: (val) => setState(() => _djSoundIncluded = val),
+                ),
+            ],
+          ),
+        ),
+        if (allHalls.isNotEmpty)
+          Container(
+            padding: EdgeInsets.fromLTRB(
+                16, 12, 16, MediaQuery.of(context).padding.bottom + 12),
+            decoration: const BoxDecoration(
+              color: Colors.white,
+              border: Border(top: BorderSide(color: Color(0xFFEFEDF6))),
+            ),
+            child: CustomButton(
+              text: 'Continue',
+              onPressed: () => _proceedToGuestDetails(selectedHall),
+            ),
+          ),
       ],
     );
   }
 
-  Widget _card({required Widget child}) {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 14),
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: const Color(0xFFE4DEF7)),
+  Widget _hallCard(
+    EventHallUnit hall, {
+    required bool isRecommended,
+    required bool selected,
+    VoidCallback? onTap,
+  }) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(12),
+      child: Container(
+        margin: const EdgeInsets.only(bottom: 12),
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: selected ? const Color(0xFFF6F4FC) : Colors.white,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(
+            color: selected ? AppColors.primary : const Color(0xFFEFEDF6),
+            width: selected ? 1.5 : 1,
+          ),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(hall.name,
+                      style: const TextStyle(
+                          fontSize: 15, fontWeight: FontWeight.w700)),
+                ),
+                if (isRecommended)
+                  Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                    decoration: BoxDecoration(
+                      color: AppColors.primary,
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: const Text('Recommended',
+                        style: TextStyle(fontSize: 10, color: Colors.white)),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            Text(
+              '${hall.indoorOutdoor} • Seating: ${hall.seatingCapacity} • Floating: ${hall.floatingCapacity}',
+              style:
+                  const TextStyle(fontSize: 12, color: AppColors.textSecondary),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              'Hall Rent: ₹${hall.baseHallRent.toInt()} • Advance (${hall.advancePercent}%): ₹${hall.advanceAmount.toInt()}',
+              style: const TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.primary),
+            ),
+          ],
+        ),
       ),
-      child: child,
     );
   }
 }

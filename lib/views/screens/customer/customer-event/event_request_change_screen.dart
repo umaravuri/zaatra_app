@@ -1,106 +1,138 @@
-// Figma: 1:2650 (Request change - event hall)
+// Figma: 1:2950 (Request change)
 import 'package:flutter/material.dart';
 import '../../../../core/constants/app_colors.dart';
-import '../../../../data/customer_event_static_data.dart';
+import '../../../../services/event_api_service.dart';
 import '../../../widgets/custom_button.dart';
-import '../../../widgets/customer_booking_widgets.dart';
 
-/// "Request change" for an event hall booking. Static UI; "Save & next"
-/// returns to the previous screen.
-class EventRequestChangeScreen extends StatelessWidget {
-  final EventBookingDraft draft;
-  const EventRequestChangeScreen({super.key, this.draft = const EventBookingDraft()});
+/// Request Change (Screen 8) backed by `POST /api/bookings/event/:id/request-change`.
+class EventRequestChangeScreen extends StatefulWidget {
+  final String bookingId;
+  final Map<String, dynamic> initialSummary;
+
+  const EventRequestChangeScreen({
+    super.key,
+    required this.bookingId,
+    this.initialSummary = const {},
+  });
+
+  @override
+  State<EventRequestChangeScreen> createState() =>
+      _EventRequestChangeScreenState();
+}
+
+class _EventRequestChangeScreenState extends State<EventRequestChangeScreen> {
+  late final TextEditingController _guests;
+  late final TextEditingController _vegPlates;
+  late final TextEditingController _nonVegPlates;
+  final _message = TextEditingController();
+  bool _decorationIncluded = false;
+  bool _djSoundIncluded = false;
+  bool _submitting = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _guests = TextEditingController(
+        text: (widget.initialSummary['guests'] ?? 300).toString());
+    _vegPlates = TextEditingController(
+        text: (widget.initialSummary['vegPlates'] ?? 300).toString());
+    _nonVegPlates = TextEditingController(
+        text: (widget.initialSummary['nonVegPlates'] ?? 0).toString());
+    _decorationIncluded =
+        widget.initialSummary['decorationIncluded'] == true;
+    _djSoundIncluded = widget.initialSummary['djSoundIncluded'] == true;
+  }
+
+  @override
+  void dispose() {
+    _guests.dispose();
+    _vegPlates.dispose();
+    _nonVegPlates.dispose();
+    _message.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    setState(() => _submitting = true);
+    try {
+      await EventApiService.requestChange(widget.bookingId, {
+        'guests': int.tryParse(_guests.text.trim()) ?? 300,
+        'vegPlates': int.tryParse(_vegPlates.text.trim()) ?? 0,
+        'nonVegPlates': int.tryParse(_nonVegPlates.text.trim()) ?? 0,
+        'decorationIncluded': _decorationIncluded,
+        'djSoundIncluded': _djSoundIncluded,
+        'message': _message.text.trim(),
+      });
+      if (!mounted) return;
+      Navigator.pop(context, true);
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(e.toString().replaceFirst('Exception: ', ''))),
+      );
+    } finally {
+      if (mounted) setState(() => _submitting = false);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: Colors.white,
-      appBar: bookingAppBar(context, 'Request change'),
+      appBar: AppBar(
+        backgroundColor: AppColors.primary,
+        foregroundColor: Colors.white,
+        title: const Text('Request Change',
+            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+      ),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+        padding: const EdgeInsets.all(16),
         children: [
-          BookingSummaryCard(
-            padding: const EdgeInsets.all(16),
-            children: [
-              Text(draft.hallName.replaceFirst('Halls', 'hall'),
-                  style: const TextStyle(fontSize: 13)),
-              const SizedBox(height: 6),
-              Text(draft.city,
-                  style: const TextStyle(fontSize: 12, color: AppColors.textMuted)),
-              const SizedBox(height: 8),
-              BookingInfoRow(icon: Icons.schedule_rounded, text: 'Event  :  ${draft.event}'),
-              BookingInfoRow(
-                  icon: Icons.event_available_outlined, text: 'Time   :  ${draft.time}'),
-              BookingInfoRow(
-                  icon: Icons.people_outline_rounded, text: 'Guest  :  ${draft.guests} Guest'),
-              BookingInfoRow(
-                  icon: Icons.auto_awesome_outlined,
-                  text: 'Decoration : ${draft.decoration}'),
-              BookingInfoRow(
-                  icon: Icons.speaker_outlined, text: 'DJ / Sounds : ${draft.dj}'),
-              BookingInfoRow(
-                  icon: Icons.restaurant_outlined, text: 'Veg Plate  : ${draft.vegPlates}'),
-              BookingInfoRow(
-                  icon: Icons.restaurant_outlined,
-                  text: 'Non-Veg Plate  : ${draft.nonVegPlates}'),
-              BookingInfoRow(
-                  icon: Icons.meeting_room_outlined, text: '${draft.deluxeRooms} Deluxe room'),
-              BookingInfoRow(
-                  icon: Icons.people_outline_rounded, text: '${draft.acRooms} AC rooms'),
-              const SizedBox(height: 8),
-              Text.rich(TextSpan(
-                style: const TextStyle(fontSize: 13),
-                children: [
-                  const TextSpan(text: 'Rs, '),
-                  const TextSpan(
-                      text: '85000',
-                      style: TextStyle(decoration: TextDecoration.lineThrough)),
-                  const TextSpan(
-                      text: '  75,000 +₹212 taxes and charges',
-                      style: TextStyle(fontWeight: FontWeight.w600)),
-                ],
-              )),
-              const SizedBox(height: 14),
-              TextField(
-                maxLines: 3,
-                style: const TextStyle(fontSize: 13),
-                decoration: InputDecoration(
-                  hintText: 'Share message here',
-                  hintStyle: const TextStyle(fontSize: 12, color: AppColors.textMuted),
-                  contentPadding: const EdgeInsets.all(12),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(8),
-                    borderSide: const BorderSide(color: AppColors.primaryLight),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 12),
-              CustomButton(text: 'Save & next', onPressed: () => Navigator.maybePop(context)),
-            ],
+          _numField(_guests, 'Guests'),
+          _numField(_vegPlates, 'Veg Plates'),
+          _numField(_nonVegPlates, 'Non-Veg Plates'),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Include Decoration'),
+            value: _decorationIncluded,
+            onChanged: (v) => setState(() => _decorationIncluded = v),
           ),
-          const SizedBox(height: 16),
-          const _Bullet('If host approved, the customer lands on the booking details screen.'),
-          const _Bullet('If customer clicks accept, continue from the message screen.'),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Include DJ & Sound'),
+            value: _djSoundIncluded,
+            onChanged: (v) => setState(() => _djSoundIncluded = v),
+          ),
+          const SizedBox(height: 8),
+          TextField(
+            controller: _message,
+            maxLines: 3,
+            decoration: InputDecoration(
+              labelText: 'Note to Host',
+              border:
+                  OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+            ),
+          ),
+          const SizedBox(height: 20),
+          CustomButton(
+            text: _submitting ? 'Sending...' : 'Send Change Request',
+            onPressed: _submitting ? () {} : _submit,
+          ),
         ],
       ),
     );
   }
-}
 
-class _Bullet extends StatelessWidget {
-  final String text;
-  const _Bullet(this.text);
-
-  @override
-  Widget build(BuildContext context) {
+  Widget _numField(TextEditingController ctrl, String label) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(8, 6, 8, 10),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Text('•  '),
-          Expanded(child: Text(text, style: const TextStyle(fontSize: 12))),
-        ],
+      padding: const EdgeInsets.only(bottom: 12),
+      child: TextField(
+        controller: ctrl,
+        keyboardType: TextInputType.number,
+        decoration: InputDecoration(
+          labelText: label,
+          border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+        ),
       ),
     );
   }

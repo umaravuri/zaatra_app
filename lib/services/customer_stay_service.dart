@@ -34,7 +34,7 @@ class CustomerStayService {
       res['message']?.toString() ?? fallback;
 
   static String _query(Map<String, String> params) => params.entries
-      .map((e) => '{Uri.encodeQueryComponent(e.value)}')
+      .map((e) => '${Uri.encodeQueryComponent(e.key)}=${Uri.encodeQueryComponent(e.value)}')
       .join('&');
 
   /// `GET /properties/search`
@@ -81,7 +81,7 @@ class CustomerStayService {
     StaySearchQuery query,
   ) async {
     final res = await ApiService.get(
-        '/properties/{_query(query.toDateGuestParams())}');
+        '/properties/${Uri.encodeComponent(id)}/availability?${_query(query.toDateGuestParams())}');
     if (res['success'] != true) {
       return StayResult.fail(_msg(res, 'Could not load rooms.'), statusCode: res['statusCode'] as int?);
     }
@@ -150,6 +150,86 @@ class CustomerStayService {
       ids: StayJson.strings(res['wishlistIds']),
       properties: StayJson.maps(items['properties']).map(PropertySearchCard.fromJson).toList(),
     ));
+  }
+
+  // =========================================================================
+  // STAY NEGOTIATION, REQUEST CHANGE, COUPONS & SUMMARY APIs
+  // =========================================================================
+
+  /// Screen 1: `GET /api/bookings/:id/stay-details`
+  static Future<Map<String, dynamic>> getStayDetails(String bookingId) async {
+    return ApiService.get('/bookings/${Uri.encodeComponent(bookingId.trim())}/stay-details');
+  }
+
+  /// Screen 2A: `GET /api/bookings/:id/host-chat`
+  static Future<Map<String, dynamic>> getHostChat(String bookingId) async {
+    return ApiService.get('/bookings/${Uri.encodeComponent(bookingId.trim())}/host-chat');
+  }
+
+  /// Screen 2B: `POST /api/bookings/:id/host-chat/message`
+  static Future<Map<String, dynamic>> sendHostChatMessage(
+    String bookingId,
+    String text, {
+    List<dynamic> attachments = const [],
+  }) async {
+    return ApiService.post(
+      '/bookings/${Uri.encodeComponent(bookingId.trim())}/host-chat/message',
+      {
+        'text': text.trim(),
+        'attachments': attachments,
+      },
+    );
+  }
+
+  /// Screen 2C: `POST /api/bookings/:id/host-chat/accept-proposal`
+  static Future<Map<String, dynamic>> acceptHostProposal(String bookingId) async {
+    return ApiService.post(
+      '/bookings/${Uri.encodeComponent(bookingId.trim())}/host-chat/accept-proposal',
+      {},
+    );
+  }
+
+  /// Screen 3: `POST /api/bookings/:id/request-change`
+  static Future<Map<String, dynamic>> requestBookingChange(
+    String bookingId,
+    Map<String, dynamic> body,
+  ) async {
+    return ApiService.post(
+      '/bookings/${Uri.encodeComponent(bookingId.trim())}/request-change',
+      body,
+    );
+  }
+
+  /// Screen 4A: `GET /api/bookings/:id/summary`
+  static Future<Map<String, dynamic>> getBookingSummary(String bookingId) async {
+    return ApiService.get('/bookings/${Uri.encodeComponent(bookingId.trim())}/summary');
+  }
+
+  /// Screen 4B: `GET /api/bookings/coupons`
+  static Future<Map<String, dynamic>> getBookingCoupons() async {
+    return ApiService.get('/bookings/coupons');
+  }
+
+  /// Screen 4C: `POST /api/bookings/:id/apply-coupon`
+  static Future<Map<String, dynamic>> applyBookingCoupon(
+    String bookingId,
+    String couponCode,
+  ) async {
+    return ApiService.post(
+      '/bookings/${Uri.encodeComponent(bookingId.trim())}/apply-coupon',
+      {'couponCode': couponCode.trim().toUpperCase()},
+    );
+  }
+
+  /// Screen 4D: `POST /api/bookings/:id/confirm-summary`
+  static Future<Map<String, dynamic>> confirmBookingSummary(
+    String bookingId, {
+    required bool termsAgreed,
+  }) async {
+    return ApiService.post(
+      '/bookings/${Uri.encodeComponent(bookingId.trim())}/confirm-summary',
+      {'termsAgreed': termsAgreed},
+    );
   }
 }
 

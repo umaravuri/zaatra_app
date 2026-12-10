@@ -1,17 +1,60 @@
 import 'package:flutter/material.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../models/customer_booking_model.dart';
+import '../../../../models/stay/stay_booking_session.dart';
+import '../../../../services/customer_stay_service.dart';
 import '../../../widgets/custom_button.dart';
 import '../../../widgets/custom_image_placeholder.dart';
 // import 'booking_invoice_screen_50.dart';
 import '../customer-common/help_support_screen_48.dart';
+import 'stay_host_chat_screen.dart';
 
-class CustomerBookingDetailsScreen extends StatelessWidget {
+class CustomerBookingDetailsScreen extends StatefulWidget {
   /// When provided, the screen shows this real booking (no invented values).
   /// Without it the legacy sample receipt is shown for flows that still use it.
   final CustomerBookingItem? booking;
+  final String? bookingId;
+  final StayBookingSession? session;
 
-  const CustomerBookingDetailsScreen({Key? key, this.booking}) : super(key: key);
+  const CustomerBookingDetailsScreen({Key? key, this.booking, this.bookingId, this.session}) : super(key: key);
+
+  @override
+  State<CustomerBookingDetailsScreen> createState() => _CustomerBookingDetailsScreenState();
+}
+
+class _CustomerBookingDetailsScreenState extends State<CustomerBookingDetailsScreen> {
+  Map<String, dynamic>? _stayDetails;
+  bool _isLoading = false;
+
+  CustomerBookingItem? get booking => widget.booking;
+  String? get bookingId => widget.bookingId;
+  StayBookingSession? get session => widget.session;
+
+  @override
+  void initState() {
+    super.initState();
+    final effectiveId = (widget.bookingId ?? widget.booking?.bookingId ?? '').trim();
+    if (effectiveId.isNotEmpty) {
+      _loadStayDetails(effectiveId);
+    }
+  }
+
+  Future<void> _loadStayDetails(String id) async {
+    setState(() => _isLoading = true);
+    try {
+      final res = await CustomerStayService.getStayDetails(id);
+      if (mounted && res['success'] == true) {
+        setState(() {
+          _stayDetails = res;
+          _isLoading = false;
+        });
+      } else if (mounted) {
+        setState(() => _isLoading = false);
+      }
+    } catch (_) {
+      if (mounted) setState(() => _isLoading = false);
+    }
+  }
 
   String _raw(List<String> keys) {
     final json = booking?.rawJson ?? const <String, dynamic>{};
@@ -115,9 +158,352 @@ class CustomerBookingDetailsScreen extends StatelessWidget {
     );
   }
 
+  Widget _buildDetailRow(String label, String value) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Text(label, style: const TextStyle(color: AppColors.textSecondary)),
+          Text(value, style: const TextStyle(fontWeight: FontWeight.w600, color: AppColors.textPrimary)),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildFigmaBookingDetailsScaffold(
+    BuildContext context, {
+    required String bannerText,
+    required String remainingFormatted,
+    required String title,
+    required String location,
+    required String imageUrl,
+    required String ratingText,
+    required String checkIn,
+    required String checkOut,
+    required int rooms,
+    required int adults,
+    required int children,
+    required String amountText,
+    required VoidCallback onMessageHost,
+  }) {
+    return Scaffold(
+      backgroundColor: Colors.white,
+      appBar: AppBar(
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back_ios_new_rounded, color: AppColors.textPrimary, size: 20),
+          onPressed: () => Navigator.pop(context),
+        ),
+        title: const Text('Booking Details', style: TextStyle(fontWeight: FontWeight.bold, color: AppColors.textPrimary)),
+        centerTitle: true,
+        elevation: 0,
+        backgroundColor: Colors.white,
+      ),
+      body: Stack(
+        fit: StackFit.expand,
+        children: [
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            child: IgnorePointer(
+              child: Image.asset(
+                'assets/images/image 31.png',
+                fit: BoxFit.fitWidth,
+                alignment: Alignment.bottomCenter,
+                errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+              ),
+            ),
+          ),
+          SingleChildScrollView(
+            child: Column(
+              children: [
+                Container(
+                  width: double.infinity,
+                  color: const Color(0xFFF3EDF7),
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.access_time_rounded, size: 16, color: AppColors.textSecondary),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          bannerText,
+                          style: const TextStyle(fontSize: 13, color: AppColors.textPrimary),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    children: [
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 16),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFEDE7F6),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Column(
+                          children: [
+                            const Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Icon(Icons.access_time_rounded, size: 15, color: AppColors.primary),
+                                SizedBox(width: 6),
+                                Text(
+                                  'Time Remaining',
+                                  style: TextStyle(fontSize: 12, color: AppColors.primary, fontWeight: FontWeight.w500),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              remainingFormatted,
+                              style: const TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.bold,
+                                color: AppColors.primary,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.all(16),
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(color: const Color(0xFFEEEEEE)),
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.black.withValues(alpha: 0.04),
+                              blurRadius: 10,
+                              offset: const Offset(0, 4),
+                            ),
+                          ],
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                ClipRRect(
+                                  borderRadius: BorderRadius.circular(10),
+                                  child: imageUrl.isNotEmpty
+                                      ? Image.network(
+                                          imageUrl,
+                                          width: 96,
+                                          height: 76,
+                                          fit: BoxFit.cover,
+                                          errorBuilder: (_, __, ___) => const CustomImagePlaceholder(width: 96, height: 76),
+                                        )
+                                      : const CustomImagePlaceholder(width: 96, height: 76),
+                                ),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        location.isNotEmpty ? '$title, $location' : title,
+                                        style: const TextStyle(
+                                          fontSize: 14,
+                                          fontWeight: FontWeight.w600,
+                                          color: AppColors.textPrimary,
+                                        ),
+                                        maxLines: 2,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                      const SizedBox(height: 6),
+                                      Row(
+                                        children: [
+                                          const Icon(Icons.star_rounded, color: Colors.amber, size: 18),
+                                          const SizedBox(width: 4),
+                                          Text(
+                                            ratingText,
+                                            style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                                          ),
+                                        ],
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 16),
+                            _buildColonRow('Check in', checkIn),
+                            _buildColonRow('Check Out', checkOut),
+                            _buildColonRow('Rooms', '$rooms'),
+                            _buildColonRow('Adults', '$adults'),
+                            _buildColonRow('Children', '$children'),
+                            if (amountText.isNotEmpty) ...[
+                              const SizedBox(height: 12),
+                              Text(
+                                amountText,
+                                style: const TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w600,
+                                  color: AppColors.primary,
+                                ),
+                              ),
+                            ],
+                            const SizedBox(height: 16),
+                            InkWell(
+                              onTap: onMessageHost,
+                              borderRadius: BorderRadius.circular(12),
+                              child: Container(
+                                width: double.infinity,
+                                padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 16),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFFF3EDF7),
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                                child: const Row(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    Text(
+                                      'Any change requested ',
+                                      style: TextStyle(fontSize: 13, color: AppColors.primary),
+                                    ),
+                                    Text(
+                                      'Message to Host',
+                                      style: TextStyle(
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.bold,
+                                        color: AppColors.primary,
+                                        decoration: TextDecoration.underline,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildColonRow(String label, String value) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 5),
+      child: Row(
+        children: [
+          SizedBox(
+            width: 90,
+            child: Text(label, style: const TextStyle(fontSize: 13, color: AppColors.textSecondary)),
+          ),
+          const Text(':   ', style: TextStyle(fontSize: 13, color: AppColors.textSecondary)),
+          Expanded(
+            child: Text(
+              value,
+              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.textPrimary),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    if (_stayDetails != null) {
+      final prop = _stayDetails!['property'] is Map ? _stayDetails!['property'] as Map : const {};
+      final stay = _stayDetails!['stayDetails'] is Map ? _stayDetails!['stayDetails'] as Map : const {};
+      final pricing = _stayDetails!['pricing'] is Map ? _stayDetails!['pricing'] as Map : const {};
+      final timer = _stayDetails!['timer'] is Map ? _stayDetails!['timer'] as Map : const {};
+      final rating = prop['rating'] != null ? prop['rating'].toString() : '4.8';
+      final reviewsCount = prop['reviewsCount'] != null ? prop['reviewsCount'].toString() : '0';
+
+      return _buildFigmaBookingDetailsScaffold(
+        context,
+        bannerText: (_stayDetails!['statusBannerText'] ?? 'Your request is with host,').toString(),
+        remainingFormatted: (timer['remainingFormatted'] ?? '45 Mins : 00 Secs').toString(),
+        title: (prop['title'] ?? session?.propertyTitle ?? 'Property').toString(),
+        location: (prop['location'] ?? '').toString(),
+        imageUrl: (prop['image'] ?? '').toString(),
+        ratingText: '$rating ($reviewsCount Reviews)',
+        checkIn: (stay['checkInFormatted'] ?? '-').toString(),
+        checkOut: (stay['checkOutFormatted'] ?? '-').toString(),
+        rooms: (stay['rooms'] is num) ? (stay['rooms'] as num).toInt() : 1,
+        adults: (stay['adults'] is num) ? (stay['adults'] as num).toInt() : 1,
+        children: (stay['children'] is num) ? (stay['children'] as num).toInt() : 0,
+        amountText: (pricing['amountText'] ?? '').toString(),
+        onMessageHost: () {
+          Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (context) => StayHostChatScreen(
+                bookingId: (_stayDetails!['bookingId'] ?? bookingId ?? booking?.bookingId)?.toString(),
+                propertyId: (prop['propertyId'] ?? session?.propertyId)?.toString(),
+                propertyTitle: (prop['title'] ?? session?.propertyTitle)?.toString(),
+                session: session,
+              ),
+            ),
+          );
+        },
+      );
+    }
+
+    if (_isLoading) {
+      return const Scaffold(
+        backgroundColor: Colors.white,
+        body: Center(child: CircularProgressIndicator()),
+      );
+    }
+
     if (booking != null) return _buildBookingSummary(context);
+
+    if (session != null) {
+      final s = session!;
+      final q = s.query;
+      final checkInStr = q.checkIn != null ? '${q.checkIn!.day}/${q.checkIn!.month}/${q.checkIn!.year}' : '-';
+      final checkOutStr = q.checkOut != null ? '${q.checkOut!.day}/${q.checkOut!.month}/${q.checkOut!.year}' : '-';
+      final amountText = s.quote?.totalAmount != null ? 'Amount : ₹ ${s.quote!.totalAmount!.round()}' : '';
+
+      return _buildFigmaBookingDetailsScaffold(
+        context,
+        bannerText: 'Your request is with host,',
+        remainingFormatted: '45 Mins : 00 Secs',
+        title: s.propertyTitle,
+        location: '',
+        imageUrl: '',
+        ratingText: '4.8 (0 Reviews)',
+        checkIn: checkInStr,
+        checkOut: checkOutStr,
+        rooms: q.rooms,
+        adults: q.adults,
+        children: q.children,
+        amountText: amountText,
+        onMessageHost: () {
+          Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (context) => StayHostChatScreen(
+                bookingId: bookingId ?? booking?.bookingId,
+                propertyId: s.propertyId,
+                propertyTitle: s.propertyTitle,
+                session: s,
+              ),
+            ),
+          );
+        },
+      );
+    }
     return Scaffold(
       backgroundColor: Colors.white,
       appBar: AppBar(
@@ -263,23 +649,18 @@ class CustomerBookingDetailsScreen extends StatelessWidget {
               child: Column(
                 children: [
                   CustomButton(
-                    text: 'Download Invoice',
-                    onPressed: () {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(content: Text('Invoice download is temporarily unavailable')),
-                      );
-                    },
-                  ),
-                  const SizedBox(height: 12),
-                  CustomButton(
-                    text: 'Support',
-                    isOutlined: true,
-                    backgroundColor: Colors.white,
-                    textColor: AppColors.primary,
+                    text: 'Message to Host',
                     onPressed: () {
                       Navigator.push(
                         context,
-                        MaterialPageRoute(builder: (context) => const HelpSupportScreen()),
+                        MaterialPageRoute(
+                          builder: (context) => StayHostChatScreen(
+                            bookingId: bookingId ?? booking?.bookingId,
+                            propertyId: session?.propertyId,
+                            propertyTitle: session?.propertyTitle,
+                            session: session,
+                          ),
+                        ),
                       );
                     },
                   ),

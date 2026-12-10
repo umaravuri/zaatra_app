@@ -19,6 +19,7 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
   String _userName = '';
   String _userEmail = '';
   String _userPhone = '';
+  String _userGender = '';
   String _userLocation = '';
   String _userRole = 'Explorer';
   String _sinceYear = '';
@@ -44,12 +45,202 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
           if (user['phone'] != null && user['phone'].toString().isNotEmpty) {
             _userPhone = user['phone'].toString();
           }
+          if (user['gender'] != null && user['gender'].toString().isNotEmpty) {
+            _userGender = user['gender'].toString();
+          }
           if (user['city'] != null && user['city'].toString().isNotEmpty) {
             _userLocation = '${user['city']}, Telangana';
           }
         }
       });
     }
+  }
+
+  void _showMyProfileModal() {
+    bool isEditing = false;
+    final nameCtrl = TextEditingController(text: _userName);
+    final phoneCtrl = TextEditingController(text: _userPhone);
+    final emailCtrl = TextEditingController(text: _userEmail);
+    String selectedGender = _userGender.isNotEmpty ? _userGender : 'Male';
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setModalState) => Padding(
+          padding: EdgeInsets.fromLTRB(20, 16, 20, MediaQuery.of(ctx).viewInsets.bottom + 28),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Center(
+                  child: Container(
+                    width: 44,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: Colors.grey.shade300,
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 18),
+                Text(
+                  isEditing ? 'Edit Profile' : 'My Profile',
+                  style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                ),
+                const SizedBox(height: 14),
+                if (!isEditing) ...[
+                  _profileDetailTile(Icons.person_outline_rounded, 'Name', _userName.isNotEmpty ? _userName : 'Not set'),
+                  const SizedBox(height: 10),
+                  _profileDetailTile(Icons.phone_outlined, 'Mobile Number', _userPhone.isNotEmpty ? _userPhone : 'Not set'),
+                  const SizedBox(height: 10),
+                  _profileDetailTile(Icons.email_outlined, 'Email', _userEmail.isNotEmpty ? _userEmail : 'Not set'),
+                  const SizedBox(height: 10),
+                  _profileDetailTile(Icons.wc_outlined, 'Gender', _userGender.isNotEmpty ? _userGender : 'Not set'),
+                  const SizedBox(height: 16),
+                  SizedBox(
+                    width: double.infinity,
+                    child: ElevatedButton(
+                      onPressed: () => setModalState(() => isEditing = true),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: AppColors.primary,
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                      ),
+                      child: const Text('Edit Profile', style: TextStyle(fontWeight: FontWeight.bold)),
+                    ),
+                  ),
+                ] else ...[
+                  TextField(
+                    controller: nameCtrl,
+                    decoration: InputDecoration(
+                      labelText: 'Name',
+                      prefixIcon: const Icon(Icons.person_outline_rounded, color: AppColors.primary),
+                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: phoneCtrl,
+                    keyboardType: TextInputType.phone,
+                    decoration: InputDecoration(
+                      labelText: 'Mobile Number',
+                      prefixIcon: const Icon(Icons.phone_outlined, color: AppColors.primary),
+                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: emailCtrl,
+                    keyboardType: TextInputType.emailAddress,
+                    decoration: InputDecoration(
+                      labelText: 'Email',
+                      prefixIcon: const Icon(Icons.email_outlined, color: AppColors.primary),
+                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  const Text('Gender', style: TextStyle(fontSize: 12.5, color: Color(0xFF7A7A8C))),
+                  const SizedBox(height: 6),
+                  Wrap(
+                    spacing: 8,
+                    children: ['Male', 'Female', 'Other'].map((g) {
+                      final selected = selectedGender == g;
+                      return ChoiceChip(
+                        label: Text(g),
+                        selected: selected,
+                        selectedColor: AppColors.primaryBackground,
+                        labelStyle: TextStyle(
+                          color: selected ? AppColors.primary : const Color(0xFF1E1B1E),
+                          fontWeight: selected ? FontWeight.bold : FontWeight.normal,
+                        ),
+                        onSelected: (_) => setModalState(() => selectedGender = g),
+                      );
+                    }).toList(),
+                  ),
+                  const SizedBox(height: 16),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton(
+                          onPressed: () => setModalState(() => isEditing = false),
+                          style: OutlinedButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(vertical: 12),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                          ),
+                          child: const Text('Cancel'),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: ElevatedButton(
+                          onPressed: () {
+                            setState(() {
+                              _userName = nameCtrl.text.trim();
+                              _userPhone = phoneCtrl.text.trim();
+                              _userEmail = emailCtrl.text.trim();
+                              _userGender = selectedGender;
+                            });
+                            setModalState(() => isEditing = false);
+                          },
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: AppColors.primary,
+                            foregroundColor: Colors.white,
+                            padding: const EdgeInsets.symmetric(vertical: 12),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                          ),
+                          child: const Text('Save', style: TextStyle(fontWeight: FontWeight.bold)),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _profileDetailTile(IconData icon, String label, String value) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF8F7FA),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: const Color(0xFFECEAF2)),
+      ),
+      child: Row(
+        children: [
+          Icon(icon, size: 20, color: AppColors.primary),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(label, style: const TextStyle(fontSize: 11.5, color: Color(0xFF7A7A8C))),
+                const SizedBox(height: 2),
+                Text(value, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: Color(0xFF1E1B1E))),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showPaymentMethodsModal() {
+    _showInfoModal(
+      'Payment Methods',
+      'No past payment methods found yet. Payment methods used in your bookings will appear here.',
+    );
   }
 
   void _showInfoModal(String title, String content) {
@@ -223,8 +414,8 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
                   const SizedBox(height: 6),
                   _buildPlatformTile(
                     icon: Icons.villa_outlined,
-                    title: 'Become as host',
-                    subtitle: 'List your property on Zatra',
+                    title: 'Become a host',
+                    subtitle: 'and List your property on Zatra',
                     onTap: () {
                       ScaffoldMessenger.of(context).showSnackBar(
                         const SnackBar(content: Text('Redirecting to Zaatra Host Onboarding...')),
@@ -233,8 +424,8 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
                   ),
                   _buildPlatformTile(
                     icon: Icons.directions_car_outlined,
-                    title: 'Become Driver',
-                    subtitle: 'share your ride. Earn fuel shore',
+                    title: 'Become a Driver',
+                    subtitle: 'and share your ride, Earn fuel share',
                     onTap: () {
                       ScaffoldMessenger.of(context).showSnackBar(
                         const SnackBar(content: Text('Redirecting to Zaatra Driver Partner Onboarding...')),
@@ -250,28 +441,12 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
                   _buildMenuItem(
                     icon: Icons.person_outline_rounded,
                     title: 'My Profile',
-                    onTap: () async {
-                      await Navigator.push(
-                        context,
-                        MaterialPageRoute(builder: (context) => const EditProfileScreen()),
-                      );
-                      _loadProfileData();
-                    },
+                    onTap: _showMyProfileModal,
                   ),
                   _buildMenuItem(
                     icon: Icons.payment_outlined,
                     title: 'Payment Methods',
-                    onTap: () {
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(builder: (context) => const SavedPaymentMethodsScreen()),
-                      );
-                    },
-                  ),
-                  _buildMenuItem(
-                    icon: Icons.verified_user_outlined,
-                    title: 'Saved addressed',
-                    onTap: _showSavedAddressesModal,
+                    onTap: _showPaymentMethodsModal,
                   ),
                   _buildMenuItem(
                     icon: Icons.confirmation_number_outlined,
@@ -289,7 +464,7 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
                     onTap: () {
                       _showInfoModal(
                         'My Reviews',
-                        'You have submitted 4 property reviews and 1 driver rating.\n\n⭐ The Ocean View Resort - 4.8 / 5.0\n"Great hospitality and beachfront experience."\n\n⭐ Aranya Heritage Stay - 4.5 / 5.0\n"Peaceful getaway with wonderful local cuisine."',
+                        'No reviews submitted yet. Your property and ride reviews will appear here.',
                       );
                     },
                   ),
@@ -393,7 +568,7 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
                   ),
                   _buildMenuItem(
                     icon: Icons.block_outlined,
-                    title: 'Canceller Policy',
+                    title: 'Cancellation Policy',
                     onTap: () {
                       _showInfoModal(
                         'Cancellation Policy',
@@ -658,7 +833,7 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
             children: [
               _buildStatPill('8 Stay'),
               const SizedBox(width: 8),
-              _buildStatPill('3 Evenest'),
+              _buildStatPill('3 Events'),
               const SizedBox(width: 8),
               _buildStatPill('1 Ride'),
               const SizedBox(width: 8),

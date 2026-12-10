@@ -1,391 +1,369 @@
-// Figma: 1:3310 (View details of my booking - event halls)
+// Figma: 1:2764 (Event booking details + Message box)
+import 'dart:async';
 import 'package:flutter/material.dart';
 import '../../../../core/constants/app_colors.dart';
-import '../../../../data/customer_event_static_data.dart';
+import '../../../../models/event_models.dart';
+import '../../../../services/event_api_service.dart';
 import '../../../widgets/custom_button.dart';
-import '../../../widgets/customer_booking_widgets.dart';
-import '../customer-common/help_support_screen_48.dart';
+import 'event_booking_summary_screen.dart';
+import 'event_request_change_screen.dart';
 
-/// "View details of my booking" for an event hall. Static UI with sample
-/// content from the Figma file; actions show placeholders.
-class EventBookingDetailsScreen extends StatelessWidget {
-  const EventBookingDetailsScreen({super.key});
+/// Screen 6 (Booking Details - Pending Host Approval) & Screen 7 (Message Box).
+class EventBookingDetailsScreen extends StatefulWidget {
+  final String bookingId;
 
-  static const _amenities = [
-    [Icons.wifi, 'Wi-Fi'],
-    [Icons.tv, 'Tv'],
-    [Icons.kitchen_outlined, 'Kitchen'],
-    [Icons.local_parking, 'Parking'],
-    [Icons.pool, 'Pool'],
-    [Icons.local_laundry_service_outlined, 'Washing'],
-    [Icons.local_fire_department_outlined, 'hot water'],
-    [Icons.free_breakfast_outlined, 'Break fast'],
-    [Icons.restaurant_outlined, 'Lunch'],
-  ];
+  const EventBookingDetailsScreen({super.key, required this.bookingId});
+
+  @override
+  State<EventBookingDetailsScreen> createState() =>
+      _EventBookingDetailsScreenState();
+}
+
+class _EventBookingDetailsScreenState extends State<EventBookingDetailsScreen> {
+  EventBookingDetailsModel? _details;
+  List<EventChatMessage> _messages = [];
+  bool _loading = true;
+  String? _error;
+  Timer? _pollTimer;
+  final _msgCtrl = TextEditingController();
+  bool _sending = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadAll();
+    _pollTimer = Timer.periodic(
+      const Duration(seconds: 8),
+      (_) => _loadAll(silent: true),
+    );
+  }
+
+  @override
+  void dispose() {
+    _pollTimer?.cancel();
+    _msgCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _loadAll({bool silent = false}) async {
+    if (!silent) {
+      setState(() {
+        _loading = true;
+        _error = null;
+      });
+    }
+    try {
+      final results = await Future.wait([
+        EventApiService.getBookingDetails(widget.bookingId),
+        EventApiService.getChatHistory(widget.bookingId),
+      ]);
+      if (!mounted) return;
+      setState(() {
+        _details = results[0] as EventBookingDetailsModel;
+        _messages = results[1] as List<EventChatMessage>;
+        _loading = false;
+      });
+    } catch (e) {
+      if (!mounted || silent) return;
+      setState(() {
+        _error = e.toString().replaceFirst('Exception: ', '');
+        _loading = false;
+      });
+    }
+  }
+
+  Future<void> _sendMessage() async {
+    final text = _msgCtrl.text.trim();
+    if (text.isEmpty || _sending) return;
+    setState(() => _sending = true);
+    try {
+      await EventApiService.sendChatMessage(widget.bookingId, text);
+      _msgCtrl.clear();
+      await _loadAll(silent: true);
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(e.toString().replaceFirst('Exception: ', ''))),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _sending = false);
+    }
+  }
+
+  Future<void> _acceptOffer(String? offerMessageId) async {
+    try {
+      final res = await EventApiService.acceptChatOffer(
+        widget.bookingId,
+        offerMessageId: offerMessageId,
+      );
+      if (!mounted) return;
+      if (res['success'] == true) {
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) =>
+                EventBookingSummaryScreen(bookingId: widget.bookingId),
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(e.toString().replaceFirst('Exception: ', ''))),
+        );
+      }
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
-    final width = MediaQuery.of(context).size.width;
     return Scaffold(
       backgroundColor: Colors.white,
-      body: ListView(
-        padding: EdgeInsets.zero,
-        children: [
-          Stack(children: [
-            const BookingImage(
-                path: kEventHallImage, width: double.infinity, height: 250, radius: 0),
-            Positioned(
-              top: MediaQuery.of(context).padding.top + 8,
-              left: 12,
-              child: InkWell(
-                onTap: () => Navigator.maybePop(context),
-                child: Container(
-                  width: 34,
-                  height: 34,
-                  decoration:
-                      const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
-                  child: const Icon(Icons.arrow_back_ios_new_rounded, size: 16),
-                ),
-              ),
-            ),
-          ]),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+      appBar: AppBar(
+        backgroundColor: AppColors.primary,
+        foregroundColor: Colors.white,
+        title: Text('Booking #${widget.bookingId}',
+            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.refresh),
+            onPressed: () => _loadAll(),
+          ),
+        ],
+      ),
+      body: _loading
+          ? const Center(child: CircularProgressIndicator())
+          : _error != null || _details == null
+              ? Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(_error ?? 'Failed to load booking details',
+                            textAlign: TextAlign.center),
+                        const SizedBox(height: 12),
+                        CustomButton(
+                            text: 'Retry', onPressed: () => _loadAll()),
+                      ],
+                    ),
+                  ),
+                )
+              : _buildBody(_details!),
+    );
+  }
+
+  Widget _buildBody(EventBookingDetailsModel d) {
+    return Column(
+      children: [
+        Expanded(
+          child: RefreshIndicator(
+            onRefresh: () => _loadAll(),
+            child: ListView(
+              padding: const EdgeInsets.all(16),
               children: [
-                const SizedBox(height: 12),
-                _gallery(),
-                const SizedBox(height: 16),
+                if (d.statusBannerMessage.isNotEmpty)
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    margin: const EdgeInsets.only(bottom: 14),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFFF7ED),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: const Color(0xFFFED7AA)),
+                    ),
+                    child: Text(d.statusBannerMessage,
+                        style: const TextStyle(fontSize: 12)),
+                  ),
+                _summaryCard(d),
+                const SizedBox(height: 14),
                 Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text('Event Hall',
-                              style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
-                          SizedBox(height: 4),
-                          Row(children: [
-                            Icon(Icons.location_on, size: 13),
-                            Text(' 01 , KRCR Colony Rd, Hyderabad',
-                                style: TextStyle(fontSize: 11, color: AppColors.textSecondary)),
-                          ]),
-                        ],
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: () async {
+                          final changed = await Navigator.push<bool>(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => EventRequestChangeScreen(
+                                bookingId: widget.bookingId,
+                                initialSummary: d.eventSummary,
+                              ),
+                            ),
+                          );
+                          if (changed == true) _loadAll();
+                        },
+                        child: const Text('Request Change'),
                       ),
                     ),
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                      decoration: BoxDecoration(
-                          color: const Color(0xFFFFEFD9),
-                          borderRadius: BorderRadius.circular(8)),
-                      child: const Row(children: [
-                        Icon(Icons.star_rounded, size: 14, color: Color(0xFFF08C00)),
-                        Text(' 4.9', style: TextStyle(fontSize: 12)),
-                      ]),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                Table(
-                  columnWidths: const {
-                    0: FixedColumnWidth(48),
-                    1: FlexColumnWidth(),
-                    2: FixedColumnWidth(54),
-                    3: FlexColumnWidth(),
-                  },
-                  children: const [
-                    TableRow(children: [
-                      _Cell('Event', muted: true),
-                      _Cell(':  Marriage'),
-                      _Cell('Time', muted: true),
-                      _Cell(':  6:00 - 20:00'),
-                    ]),
-                    TableRow(children: [
-                      _Cell('Date', muted: true),
-                      _Cell(':  29 Aug 2026'),
-                      _Cell('Guests', muted: true),
-                      _Cell(':  200 members'),
-                    ]),
-                    TableRow(children: [
-                      _Cell('Hall', muted: true),
-                      _Cell(':  Main Hall 2'),
-                      _Cell(''),
-                      _Cell(''),
-                    ]),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                const Text.rich(TextSpan(children: [
-                  TextSpan(
-                      text: '₹ 3000',
-                      style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
-                  TextSpan(
-                      text: ' / night',
-                      style: TextStyle(fontSize: 13, color: AppColors.textMuted)),
-                ])),
-                const SizedBox(height: 16),
-                const Text('Popular Amenities',
-                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
-                const SizedBox(height: 10),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    for (final a in _amenities)
-                      Container(
-                        width: (width - 32 - 16) / 3,
-                        height: 46,
-                        padding: const EdgeInsets.symmetric(horizontal: 10),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFF3F0FC),
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: Row(children: [
-                          Icon(a[0] as IconData, size: 18, color: AppColors.primary),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(a[1] as String,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(fontSize: 11)),
+                    if (d.canAcceptAndPay) ...[
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: CustomButton(
+                          text: 'Accept & Pay',
+                          onPressed: () => Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => EventBookingSummaryScreen(
+                                bookingId: widget.bookingId,
+                              ),
+                            ),
                           ),
-                        ]),
+                        ),
                       ),
+                    ],
                   ],
                 ),
-                const SizedBox(height: 12),
-                CustomButton(text: 'View More', onPressed: () {}),
-                const SizedBox(height: 18),
-                const Text('Host', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
+                const SizedBox(height: 20),
+                const Text('Message Box (Customer ↔ Host)',
+                    style:
+                        TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
                 const SizedBox(height: 10),
-                _hostCard(),
-                const SizedBox(height: 18),
-                const Text('Payment Summery',
-                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
-                const SizedBox(height: 10),
-                _paymentCard(),
-                const SizedBox(height: 18),
-                const Text('Location',
-                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
-                const SizedBox(height: 10),
-                Container(
-                  height: 160,
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFE9EEF5),
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  alignment: Alignment.center,
-                  child: const Icon(Icons.location_on, color: Color(0xFFE03131), size: 32),
-                ),
-                const SizedBox(height: 18),
-                _outlineAction(Icons.download_outlined, 'Download invoice', () {}),
-                const SizedBox(height: 10),
-                _outlineAction(Icons.cancel_presentation_outlined, 'Cancellation policy', () {}),
-                const SizedBox(height: 14),
-                CustomButton(text: 'Cancel Booking', onPressed: () {}),
-                const SizedBox(height: 10),
-                _outlineAction(Icons.download_outlined, 'Booking terms', () {}),
-                const SizedBox(height: 14),
-                CustomButton(
-                  text: 'Get support',
-                  onPressed: () => Navigator.push(
-                    context,
-                    MaterialPageRoute(builder: (_) => const HelpSupportScreen()),
-                  ),
-                ),
-                const SizedBox(height: 24),
+                if (_messages.isEmpty)
+                  const Text('No messages yet. Say hello to the host!',
+                      style: TextStyle(
+                          fontSize: 12, color: AppColors.textSecondary))
+                else
+                  for (final m in _messages) _chatBubble(m),
               ],
             ),
           ),
-        ],
-      ),
-    );
-  }
-
-  Widget _gallery() {
-    return LayoutBuilder(builder: (context, c) {
-      final w = (c.maxWidth - 16) / 3;
-      Widget tile(double width, {Widget? overlay}) => Stack(children: [
-            BookingImage(path: kEventHallImage, width: width, height: 78, radius: 6),
-            if (overlay != null) Positioned.fill(child: overlay),
-          ]);
-      return Column(children: [
-        Row(children: [
-          tile(w),
-          const SizedBox(width: 8),
-          tile(w),
-          const SizedBox(width: 8),
-          tile(w),
-        ]),
-        const SizedBox(height: 8),
-        Row(children: [
-          tile(w * 2 + 8),
-          const SizedBox(width: 8),
-          tile(
-            w,
-            overlay: Container(
-              decoration: BoxDecoration(
-                  color: Colors.black54, borderRadius: BorderRadius.circular(6)),
-              alignment: Alignment.center,
-              child: const Text('View More',
-                  style: TextStyle(color: Colors.white, fontSize: 11)),
-            ),
+        ),
+        Container(
+          padding: EdgeInsets.fromLTRB(
+              12, 8, 12, MediaQuery.of(context).padding.bottom + 8),
+          decoration: const BoxDecoration(
+            color: Colors.white,
+            border: Border(top: BorderSide(color: Color(0xFFEFEDF6))),
           ),
-        ]),
-      ]);
-    });
-  }
-
-  Widget _hostCard() {
-    return Container(
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: AppColors.primaryLight),
-      ),
-      child: Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.all(16),
-            child: Row(children: [
-              Container(
-                width: 74,
-                height: 74,
-                decoration: const BoxDecoration(
-                    color: Color(0xFFE3F4EA), shape: BoxShape.circle),
-                child: const Icon(Icons.apartment_rounded,
-                    size: 38, color: Color(0xFF3B82A0)),
-              ),
-              const SizedBox(width: 20),
-              const Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('Ramu host 4 years',
-                        style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500)),
-                    SizedBox(height: 10),
-                    Text('Respond in 1 year', style: TextStyle(fontSize: 13)),
-                  ],
+          child: Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  controller: _msgCtrl,
+                  decoration: InputDecoration(
+                    hintText: 'Write a message to host...',
+                    contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 14, vertical: 10),
+                    border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(24)),
+                  ),
                 ),
               ),
-            ]),
+              const SizedBox(width: 8),
+              IconButton(
+                onPressed: _sending ? null : _sendMessage,
+                icon: const Icon(Icons.send, color: AppColors.primary),
+              ),
+            ],
           ),
-          Container(
-            height: 46,
-            alignment: Alignment.center,
-            decoration: const BoxDecoration(
-              color: AppColors.primary,
-              borderRadius: BorderRadius.vertical(bottom: Radius.circular(9)),
-            ),
-            child: const Text('Send to Message',
-                style: TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w600)),
-          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _summaryCard(EventBookingDetailsModel d) {
+    final propName = (d.property['name'] ?? 'Event Venue').toString();
+    final eventDate = (d.eventSummary['date'] ?? '').toString();
+    final timeWindow = (d.eventSummary['timeWindow'] ?? '').toString();
+    final guests = d.eventSummary['guests']?.toString() ?? '';
+
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: const Color(0xFFFAFAFC),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: const Color(0xFFEFEDF6)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(propName,
+              style:
+                  const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+          const SizedBox(height: 4),
+          Text('Status: ${d.approvalStatus}',
+              style: const TextStyle(
+                  fontSize: 12,
+                  color: AppColors.primary,
+                  fontWeight: FontWeight.w600)),
+          const SizedBox(height: 6),
+          Text('$eventDate • $timeWindow • $guests guests',
+              style: const TextStyle(
+                  fontSize: 12, color: AppColors.textSecondary)),
+          const Divider(height: 18),
+          Text('Total: ₹${d.amount.toInt()} (50% Advance: ₹${d.advanceAmount.toInt()})',
+              style:
+                  const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
         ],
       ),
     );
   }
 
-  Widget _paymentCard() {
-    Widget line(String l, String v, {Color? color, bool bold = false}) => Padding(
-          padding: const EdgeInsets.symmetric(vertical: 6),
-          child: Row(children: [
-            Expanded(child: Text(l, style: const TextStyle(fontSize: 12))),
-            Text(v,
+  Widget _chatBubble(EventChatMessage m) {
+    final isCustomer = m.sender == 'customer';
+    if (m.messageType == 'proposal_card' && m.proposalData != null) {
+      final p = m.proposalData!;
+      return Container(
+        margin: const EdgeInsets.only(bottom: 10),
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: const Color(0xFFF3EFFB),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: AppColors.primary),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text('Host Offer Card',
                 style: TextStyle(
                     fontSize: 12,
-                    color: color,
-                    fontWeight: bold ? FontWeight.w600 : FontWeight.w500)),
-          ]),
-        );
-    return Container(
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: const Color(0xFFE2DEEF)),
-      ),
-      child: Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(14, 8, 14, 8),
-            child: Column(children: [
-              Row(children: [
-                const Text('Base price ', style: TextStyle(fontSize: 12)),
-                const Text('(2 nights )',
-                    style: TextStyle(fontSize: 12, color: AppColors.textMuted)),
-                const Icon(Icons.keyboard_arrow_down, size: 18),
-                const Spacer(),
-                const Text('₹5,300', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500)),
-              ]),
-              line('Total Discount', '-₹3,00', color: const Color(0xFFE03131)),
-              line('Price after discount', '₹5,300'),
-              line('Taxes & services fees', '₹300', color: const Color(0xFF2E7D32)),
-              line('Total amount to be paid', '₹5,000'),
-            ]),
-          ),
-          const Divider(height: 1),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(14, 8, 14, 8),
-            child: Column(children: [
-              line('Advanced paid (2000)', '₹2,000'),
-              line('At venue', '₹1,456'),
-            ]),
-          ),
-          const Divider(height: 1),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(14, 12, 14, 8),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text('Booking Details',
-                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
-                const SizedBox(height: 6),
-                line('Booking ID', '#568954'),
-                line('Booking by Ramu', '+ 91 000-000-0000'),
-                line('Booked request', '10, May 2026, 10:26 PM'),
-                line('Host accepted', '10, May 2026, 10:26 PM'),
-                line('Check in', '10, May 2026, 10:26 PM'),
-              ],
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.primary)),
+            const SizedBox(height: 4),
+            Text('Offered Total: ₹${p['amount'] ?? ''}',
+                style: const TextStyle(
+                    fontSize: 14, fontWeight: FontWeight.w700)),
+            const SizedBox(height: 8),
+            CustomButton(
+              text: 'Accept & Continue',
+              onPressed: () => _acceptOffer(m.messageId),
             ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _outlineAction(IconData icon, String label, VoidCallback onTap) {
-    return InkWell(
-      onTap: onTap,
-      child: Container(
-        height: 48,
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: const Color(0xFFE2DEEF)),
+          ],
         ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
+      );
+    }
+
+    return Align(
+      alignment: isCustomer ? Alignment.centerRight : Alignment.centerLeft,
+      child: Container(
+        margin: const EdgeInsets.only(bottom: 8),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        decoration: BoxDecoration(
+          color: isCustomer ? AppColors.primary : const Color(0xFFF1F5F9),
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Icon(icon, size: 20),
-            const SizedBox(width: 10),
-            Text(label, style: const TextStyle(fontSize: 13)),
+            Text(
+              m.text,
+              style: TextStyle(
+                fontSize: 12,
+                color: isCustomer ? Colors.white : AppColors.textPrimary,
+              ),
+            ),
+            if (m.formattedTime.isNotEmpty)
+              Text(
+                m.formattedTime,
+                style: TextStyle(
+                  fontSize: 10,
+                  color: isCustomer ? Colors.white70 : AppColors.textSecondary,
+                ),
+              ),
           ],
         ),
       ),
-    );
-  }
-}
-
-class _Cell extends StatelessWidget {
-  final String text;
-  final bool muted;
-  const _Cell(this.text, {this.muted = false});
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
-      child: Text(text,
-          style: TextStyle(
-              fontSize: 11,
-              color: muted ? AppColors.textSecondary : AppColors.textPrimary)),
     );
   }
 }

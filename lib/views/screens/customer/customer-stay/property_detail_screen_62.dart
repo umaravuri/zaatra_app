@@ -692,7 +692,7 @@ class _PropertyDetailScreenState extends State<PropertyDetailScreen> {
               (f['question'] ?? f['q'] ?? '').toString(),
               (f['answer'] ?? f['a'] ?? '').toString(),
             ))
-        .where((f) => f.2.isNotEmpty)
+        .where((f) => f.$2.isNotEmpty)
         .toList();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -700,7 +700,7 @@ class _PropertyDetailScreenState extends State<PropertyDetailScreen> {
         if (faqs.isNotEmpty) ...[
           _sectionTitle('Frequently Asked Questions'),
           const SizedBox(height: 10),
-          for (final f in faqs) _buildFaqTile(f.2),
+          for (final f in faqs) _buildFaqTile(f.$1, f.$2),
           const SizedBox(height: 16),
         ],
         Container(

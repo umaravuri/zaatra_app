@@ -13,6 +13,7 @@ import 'host_availability_screen.dart';
 import 'host_messages_screen.dart';
 import 'host_notifications_screen.dart';
 import 'host_profile_screen.dart';
+import '../driver/driver-main/driver_ratings_screen_83.dart';
 
 /// Figma: frame 1228744522 (node 1:3449)
 class HostDashboardScreen extends StatefulWidget {
@@ -716,7 +717,7 @@ class _HostDashboardScreenState extends State<HostDashboardScreen> {
               onTap: () {
                 Navigator.push(
                   context,
-                  MaterialPageRoute(builder: (_) => const HostRatingsReviewsScreen()),
+                  MaterialPageRoute(builder: (_) => const RatingsScreen83()),
                 );
               },
             ),

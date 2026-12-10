@@ -385,9 +385,11 @@ class _DriverPersonalInfoScreenState extends State<DriverPersonalInfoScreen> {
                     controller: _nameController,
                     prefixIcon: Icons.person_outline_rounded,
                     keyboardType: TextInputType.name,
+                    maxLength: 25,
                     isRequired: true,
                     inputFormatters: [
                       FilteringTextInputFormatter.allow(RegExp(r"[a-zA-Z\s]")),
+                      LengthLimitingTextInputFormatter(25),
                     ],
                   ),
 
@@ -428,6 +430,10 @@ class _DriverPersonalInfoScreenState extends State<DriverPersonalInfoScreen> {
                     hint: 'Enter your city or area',
                     controller: _locationController,
                     prefixIcon: Icons.location_on_outlined,
+                    maxLength: 25,
+                    inputFormatters: [
+                      LengthLimitingTextInputFormatter(25),
+                    ],
                   ),
 
                   const SizedBox(height: 36),

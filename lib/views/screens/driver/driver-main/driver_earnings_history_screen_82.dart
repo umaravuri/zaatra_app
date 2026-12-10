@@ -44,7 +44,7 @@ class _DriverEarningsHistoryScreenState extends State<DriverEarningsHistoryScree
   @override
   void initState() {
     super.initState();
-    _selectedFilterKey = widget.initialFilter;
+    _selectedFilterKey = widget.initialFilter.trim().toLowerCase();
     switch (_selectedFilterKey) {
       case 'all':
         _selectedFilterLabel = 'All';

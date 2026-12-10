@@ -18,6 +18,9 @@ const List<String> _kWeekdays = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'
 const List<String> _kReasons = ['Maintenance', 'Personal', 'Festive', 'Other'];
 
 String _iso(DateTime d) =>
+    "${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}";
+
+String _shortIso(DateTime d) =>
     "${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}";
 
 /// 'April 17 & 23', 'April 17, 23 & 25'. Spans months when needed.
@@ -37,10 +40,18 @@ String _summary(List<DateTime> dates) {
 /// Figma: frame 1228744544 (node 1:5391)
 /// Figma: frame 1228744546 (node 1:5431)
 class HostBlockDatesScreen extends StatefulWidget {
-  const HostBlockDatesScreen({super.key, required this.hall, required this.initialDate});
+  const HostBlockDatesScreen({
+    super.key,
+    required this.hall,
+    required this.initialDate,
+    this.propertyId,
+    this.unitId,
+  });
 
   final String hall;
   final DateTime initialDate;
+  final String? propertyId;
+  final String? unitId;
 
   @override
   State<HostBlockDatesScreen> createState() => _HostBlockDatesScreenState();
@@ -54,8 +65,6 @@ class _HostBlockDatesScreenState extends State<HostBlockDatesScreen> {
   String? _loadError;
   bool _saving = false;
 
-  bool _slot1 = false;
-  bool _slot2 = false;
   String _reason = '';
   final _otherCtrl = TextEditingController();
 
@@ -83,6 +92,8 @@ class _HostBlockDatesScreenState extends State<HostBlockDatesScreen> {
       hall: widget.hall,
       year: _month.year,
       month: _month.month,
+      propertyId: widget.propertyId,
+      unitId: widget.unitId,
     );
     if (!mounted) return;
     setState(() {
@@ -113,7 +124,7 @@ class _HostBlockDatesScreenState extends State<HostBlockDatesScreen> {
   }
 
   bool _isBlocked(DateTime d) {
-    final day = _days[_iso(d)];
+    final day = _days[_iso(d)] ?? _days[_shortIso(d)];
     if (day is! Map) return false;
     return ['slot1', 'slot2'].every(
       (s) => day[s] is Map && (day[s] as Map)['state'] == 'blocked',
@@ -125,10 +136,9 @@ class _HostBlockDatesScreenState extends State<HostBlockDatesScreen> {
     return d.isBefore(DateTime(now.year, now.month, now.day));
   }
 
-  Future<void> _submit() async {
+  Future<void> _submit({required List<int> slots}) async {
     final reason = _reason == 'Other' ? _otherCtrl.text.trim() : _reason;
     if (_selected.isEmpty) return showHostError(context, 'Select at least one date');
-    if (!_slot1 && !_slot2) return showHostError(context, 'Select at least one slot to block');
     if (reason.isEmpty) {
       return showHostError(
         context,
@@ -140,8 +150,10 @@ class _HostBlockDatesScreenState extends State<HostBlockDatesScreen> {
     final res = await HostApiService.blockDates(
       hall: widget.hall,
       dates: dates.map(_iso).toList(),
-      slots: [if (_slot1) 1, if (_slot2) 2],
+      slots: slots,
       reason: reason,
+      propertyId: widget.propertyId,
+      unitId: widget.unitId,
     );
     if (!mounted) return;
     setState(() => _saving = false);
@@ -160,58 +172,80 @@ class _HostBlockDatesScreenState extends State<HostBlockDatesScreen> {
     final label = dates.isEmpty ? 'Block dates' : 'Block ${_summary(dates)}';
     return Scaffold(
       backgroundColor: Colors.white,
-      body: SafeArea(
-        child: Column(
-          children: [
-            HostTopBar(title: 'Block slot / date', onBack: () => Navigator.pop(context)),
-            Expanded(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.symmetric(horizontal: 20),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Choose multiple dates and slots',
-                      style: GoogleFonts.poppins(fontSize: 13, color: const Color(0xFF6E6E82)),
-                    ),
-                    const SizedBox(height: 12),
-                    _buildCalendar(),
-                    const HostQuestion('Slots to block'),
-                    HostCheckRow(
-                      title: 'Block 1st slot',
-                      checked: _slot1,
-                      onTap: () => setState(() => _slot1 = !_slot1),
-                    ),
-                    HostCheckRow(
-                      title: 'Block 2nd slot',
-                      checked: _slot2,
-                      onTap: () => setState(() => _slot2 = !_slot2),
-                    ),
-                    const HostQuestion('Reasons for blocking'),
-                    for (final r in _kReasons)
-                      HostRadioRow(
-                        title: r,
-                        selected: _reason == r,
-                        onTap: () => setState(() => _reason = r),
-                      ),
-                    if (_reason == 'Other') ...[
-                      const SizedBox(height: 10),
-                      HostTextField(controller: _otherCtrl, hint: 'Enter reason'),
-                    ],
-                    const SizedBox(height: 24),
-                  ],
+      body: Stack(
+        children: [
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            child: IgnorePointer(
+              child: Opacity(
+                opacity: 0.50,
+                child: Image.asset(
+                  'assets/images/image 31.png',
+                  fit: BoxFit.fitWidth,
+                  alignment: Alignment.bottomCenter,
                 ),
               ),
             ),
-            Padding(
-              padding: const EdgeInsets.all(20),
-              child: HostBottomButton(
-                text: _saving ? 'Blocking...' : label,
-                onPressed: _saving ? null : _submit,
-              ),
+          ),
+          SafeArea(
+            child: Column(
+              children: [
+                HostTopBar(title: 'Block slot / date', onBack: () => Navigator.pop(context)),
+                Expanded(
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.symmetric(horizontal: 20),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Choose multiple dates and slots',
+                          style: GoogleFonts.poppins(fontSize: 13, color: const Color(0xFF6E6E82)),
+                        ),
+                        const SizedBox(height: 12),
+                        _buildCalendar(),
+                        const HostQuestion('Reasons for blocking'),
+                        for (final r in _kReasons)
+                          HostRadioRow(
+                            title: r,
+                            selected: _reason == r,
+                            onTap: () => setState(() => _reason = r),
+                          ),
+                        if (_reason == 'Other') ...[
+                          const SizedBox(height: 10),
+                          HostTextField(controller: _otherCtrl, hint: 'Enter reason'),
+                        ],
+                        const SizedBox(height: 24),
+                      ],
+                    ),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 4, 20, 10),
+                  child: Column(
+                    children: [
+                      HostBottomButton(
+                        text: _saving ? 'Blocking...' : label,
+                        onPressed: _saving ? null : () => _submit(slots: const [1, 2]),
+                      ),
+                      const SizedBox(height: 6),
+                      HostBottomButton(
+                        text: 'Block 1st slot',
+                        onPressed: _saving ? null : () => _submit(slots: const [1]),
+                      ),
+                      const SizedBox(height: 6),
+                      HostBottomButton(
+                        text: 'Block 2nd slot',
+                        onPressed: _saving ? null : () => _submit(slots: const [2]),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }

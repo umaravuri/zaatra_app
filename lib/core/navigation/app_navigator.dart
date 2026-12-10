@@ -92,20 +92,28 @@ class AppNavigator {
           return;
         }
 
-        // 3. On Mobile (Android/iOS): Double-tap within 2s to exit cleanly
-        final now = DateTime.now();
-        if (_lastBackPressTime == null || now.difference(_lastBackPressTime!) > const Duration(seconds: 2)) {
-          _lastBackPressTime = now;
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('Press back again to exit Zaatra'),
-              duration: Duration(seconds: 2),
-              behavior: SnackBarBehavior.floating,
-            ),
-          );
-        } else {
-          SystemNavigator.pop();
-        }
+        // 3. On Mobile (Android/iOS): Show exit confirmation dialog with Cancel & Exit
+        showDialog<bool>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            title: const Text('Exit App'),
+            content: const Text('Are you sure you want to exit Zaatra?'),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(ctx).pop(false),
+                child: const Text('Cancel'),
+              ),
+              TextButton(
+                onPressed: () => Navigator.of(ctx).pop(true),
+                child: const Text('Exit'),
+              ),
+            ],
+          ),
+        ).then((shouldExit) {
+          if (shouldExit == true) {
+            SystemNavigator.pop();
+          }
+        });
       },
       child: child,
     );

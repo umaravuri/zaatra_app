@@ -269,11 +269,15 @@ class _DriverHomeDashboardScreen83State
       // Load name fallback
       final savedName = prefs.getString('user_name_$cleanDigits') ??
           prefs.getString('currentUserName') ??
+          prefs.getString('driverName') ??
           '';
       if (widget.driverName != null && widget.driverName!.isNotEmpty) {
         _name = widget.driverName!;
       } else if (savedName.isNotEmpty) {
         _name = savedName;
+      }
+      if (mounted) {
+        setState(() {});
       }
 
       // Load saved avatar cache
@@ -298,14 +302,28 @@ class _DriverHomeDashboardScreen83State
       final summaryResult =
           await DriverService.getDashboardSummary(phone: currentPhone);
       if (summaryResult['success'] == true) {
-        final summaryProfile = summaryResult['driverProfile'] is Map
-            ? (summaryResult['driverProfile'] as Map)
-            : null;
+        final summaryProfile = summaryResult['driverInfo'] is Map
+            ? (summaryResult['driverInfo'] as Map)
+            : (summaryResult['driverProfile'] is Map
+                ? (summaryResult['driverProfile'] as Map)
+                : null);
         final summaryPhone = summaryProfile?['phone'] ??
             summaryProfile?['phoneNumber'] ??
             summaryResult['phone'];
         final String? summaryDriverId = summaryResult['driverId']?.toString() ??
+            summaryProfile?['id']?.toString() ??
             summaryProfile?['driverId']?.toString();
+
+        final badges = summaryResult['badges'] is Map
+            ? summaryResult['badges'] as Map
+            : null;
+        final rawUnread = summaryResult['unreadNotificationsCount'] ??
+            summaryResult['unreadCount'] ??
+            badges?['unreadNotifications'];
+        if (rawUnread != null) {
+          _unreadNotificationCount =
+              int.tryParse(rawUnread.toString()) ?? _unreadNotificationCount;
+        }
 
         // Guard against backend mock fallback (e.g. seeded driver D-101 / Madhav with phone 7417417417)
         final bool isMadhavSeed = (summaryDriverId == 'D-101' ||
@@ -366,7 +384,15 @@ class _DriverHomeDashboardScreen83State
                   ? kmVal.ceil().toString()
                   : stats['km'].toString().split('.').first;
             }
-            if (stats['ratings'] != null) _rating = stats['ratings'].toString();
+            final rawRating = stats['rating'] ?? stats['ratings'];
+            final rawRatingsCount = stats['ratingsCount'] ?? 0;
+            final ratingVal = num.tryParse(rawRating?.toString() ?? '') ?? 0;
+            final countVal = num.tryParse(rawRatingsCount.toString()) ?? 0;
+            if (ratingVal == 0 && countVal == 0) {
+              _rating = 'New';
+            } else {
+              _rating = ratingVal.toStringAsFixed(1);
+            }
           }
 
           // Upcoming Ride
@@ -428,112 +454,6 @@ class _DriverHomeDashboardScreen83State
         }
       }
 
-      // 🚀 2. Fetch live Personal Info (GET /api/drivers/profile/personal) for latest photo
-      try {
-        final personalRes =
-            await DriverService.getPersonalInfo(phone: currentPhone);
-        if (personalRes['success'] == true) {
-          final p = personalRes['personalInformation'] ??
-              personalRes['data'] ??
-              personalRes;
-          if (p is Map) {
-            final pPhone = p['phoneNumber'] ?? p['phone'] ?? p['mobileNumber'];
-            final bool pMatches = cleanDigits.isEmpty ||
-                (pPhone != null && _matchesCurrentPhone(pPhone, cleanDigits));
-            final bool isMadhavSeed =
-                (p['fullName']?.toString().toLowerCase() == 'madhav' ||
-                        p['name']?.toString().toLowerCase() == 'madhav') &&
-                    cleanDigits != '7417417417';
-
-            if (pMatches && !isMadhavSeed) {
-              if (p['fullName'] != null &&
-                  p['fullName'].toString().isNotEmpty) {
-                _name = p['fullName'].toString();
-              }
-              final pPhoto = p['avatarUrl'] ??
-                  p['driverPhotoUrl'] ??
-                  p['driverPhoto'] ??
-                  p['profilePicture'] ??
-                  p['avatar'] ??
-                  p['photo'] ??
-                  p['image'] ??
-                  p['profileImage'];
-              if (pPhoto != null) {
-                _parseAndSetAvatar(pPhoto);
-              }
-            }
-          }
-        }
-      } catch (_) {}
-
-      // 🚀 3. Check Upcoming Rides list if upcoming ride was not in summary
-      if (!_hasUpcomingRide) {
-        final resolvedDriverId = await DriverService.resolveCurrentDriverId();
-        final upcomingListResult =
-            await DriverService.getUpcomingRides(driverId: resolvedDriverId);
-        if (upcomingListResult['success'] == true &&
-            upcomingListResult['upcomingRides'] is List &&
-            (upcomingListResult['upcomingRides'] as List).isNotEmpty) {
-          final candidateRide =
-              (upcomingListResult['upcomingRides'] as List).first as Map;
-          final rideDriverPhone =
-              candidateRide['driverPhone'] ?? candidateRide['phone'];
-          final rideDriverId = candidateRide['driverId']?.toString();
-          final bool rideMatches = (rideDriverPhone != null &&
-                  _matchesCurrentPhone(rideDriverPhone, cleanDigits)) ||
-              (rideDriverId != null && rideDriverId == resolvedDriverId) ||
-              cleanDigits.isEmpty;
-
-          if (rideMatches) {
-            _upcomingOrigin = candidateRide['from']?.toString() ??
-                candidateRide['origin']?.toString() ??
-                '-';
-            _upcomingDestination = candidateRide['to']?.toString() ??
-                candidateRide['destination']?.toString() ??
-                '-';
-            _upcomingOriginTime =
-                candidateRide['departureTime']?.toString() ?? '-';
-            _upcomingDestinationTime =
-                candidateRide['arrivalTime']?.toString() ?? '-';
-            _upcomingRideId = candidateRide['rideId']?.toString() ?? '';
-            _upcomingDateStr = candidateRide['date']?.toString() ?? '-';
-            _hasUpcomingRide = true;
-          }
-        }
-      }
-
-      // 🚀 4. Fallback to Driver Approval profile for name & photo
-      if (cleanDigits.isNotEmpty) {
-        final statusResult =
-            await DriverService.getDriverApprovalStatus(phone: cleanDigits);
-        if (statusResult['success'] == true && statusResult['driver'] != null) {
-          final driver = statusResult['driver'];
-          final dPhone = driver['phone'] ?? driver['phoneNumber'];
-          final bool dMatches = cleanDigits.isEmpty ||
-              (dPhone != null && _matchesCurrentPhone(dPhone, cleanDigits));
-          final bool isMadhavSeed =
-              (driver['name']?.toString().toLowerCase() == 'madhav') &&
-                  cleanDigits != '7417417417';
-
-          if (dMatches && !isMadhavSeed) {
-            if (driver['name'] != null &&
-                driver['name'].toString().isNotEmpty) {
-              _name = driver['name'].toString();
-            }
-            final dPhoto = driver['driverPhoto'] ??
-                driver['profilePicture'] ??
-                driver['avatar'] ??
-                driver['photo'] ??
-                driver['image'];
-            if (dPhoto != null &&
-                _profileImageUrl == null &&
-                _profileImageBytes == null) {
-              _parseAndSetAvatar(dPhoto);
-            }
-          }
-        }
-      }
-
       if (_name.trim().isEmpty) {
         _name = 'Driver';
       }
@@ -542,7 +462,6 @@ class _DriverHomeDashboardScreen83State
       if (mounted) {
         setState(() {});
       }
-      _fetchUnreadNotificationCount();
     }
   }
 
@@ -744,7 +663,7 @@ class _DriverHomeDashboardScreen83State
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             const Text(
-                              'Today summery',
+                              'Today summary',
                               style: TextStyle(
                                 fontSize: 16,
                                 fontWeight: FontWeight.bold,
@@ -786,18 +705,12 @@ class _DriverHomeDashboardScreen83State
               ),
             ),
 
-            // Bottom Navigation Bar with 8px padding on all four sides
+            // Bottom Navigation Bar docked flush to the bottom
             Positioned(
               left: 0,
               right: 0,
               bottom: 0,
-              child: SafeArea(
-                top: false,
-                child: Padding(
-                  padding: const EdgeInsets.all(8.0),
-                  child: _buildBottomNavigationBar(),
-                ),
-              ),
+              child: _buildBottomNavigationBar(),
             ),
           ],
         ),
@@ -1205,14 +1118,16 @@ class _DriverHomeDashboardScreen83State
           },
         ),
         _buildCategoryCard(
-          label: 'Earnings\nFuel Share',
+          label: 'Fuel Share',
           assetPath: 'assets/images/driver_cat_earnings.png',
           bgColor: AppColors.primaryBackground,
           onTap: () {
             Navigator.push(
               context,
               MaterialPageRoute(
-                  builder: (context) => const DriverEarningsHistoryScreen()),
+                  builder: (context) => const DriverEarningsHistoryScreen(
+                        initialFilter: 'all',
+                      )),
             );
           },
         ),
@@ -1375,7 +1290,7 @@ class _DriverHomeDashboardScreen83State
               icon: const Icon(Icons.add_rounded,
                   size: 18, color: AppColors.primary),
               label: const Text(
-                'Post New Ride',
+                'Publish New Ride',
                 style: TextStyle(
                   fontSize: 13,
                   fontWeight: FontWeight.bold,
@@ -1803,7 +1718,7 @@ class _DriverHomeDashboardScreen83State
                   context,
                   MaterialPageRoute(
                     builder: (context) => const DriverEarningsHistoryScreen(
-                        initialFilter: 'Today'),
+                        initialFilter: 'today'),
                   ),
                 );
               },
@@ -2046,15 +1961,13 @@ class _DriverHomeDashboardScreen83State
   // 7. Clean 5-Tab Flat Bottom Navigation Bar matching Screen 83
   Widget _buildBottomNavigationBar() {
     return Container(
-      padding: const EdgeInsets.all(8.0),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(22),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: 0.08),
-            blurRadius: 16,
-            offset: const Offset(0, 2),
+            color: Colors.black.withValues(alpha: 0.06),
+            blurRadius: 10,
+            offset: const Offset(0, -3),
           ),
         ],
       ),

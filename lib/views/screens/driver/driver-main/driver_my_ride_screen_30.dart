@@ -52,7 +52,7 @@ class _DriverMyRideScreenState extends State<DriverMyRideScreen> {
   bool _hasManuallyEditedPrice = false;
   Timer? _debounceTimer;
 
-  String _luggage = '1 Medium Bag';
+  String _luggage = '';
   List<Map<String, dynamic>> _existingDriverRides = [];
 
   @override

@@ -24,6 +24,9 @@ const List<String> _kMonthsShort = [
 const List<String> _kWeekdays = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
 String _iso(DateTime d) =>
+    "${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}";
+
+String _shortIso(DateTime d) =>
     "${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}";
 
 String _short(DateTime d) => '${_kMonthsShort[d.month - 1]} ${d.day}';
@@ -51,7 +54,16 @@ String _inr(int v) {
 /// Figma: frame 1228744541 (node 1:5053)
 /// Figma: frame 1228744545 (node 1:5411)
 class HostVenueRatesView extends StatefulWidget {
-  const HostVenueRatesView({super.key});
+  const HostVenueRatesView({
+    super.key,
+    this.isEvent = true,
+    this.propertyId,
+    this.unitId,
+  });
+
+  final bool isEvent;
+  final String? propertyId;
+  final String? unitId;
 
   @override
   State<HostVenueRatesView> createState() => _HostVenueRatesViewState();
@@ -59,7 +71,11 @@ class HostVenueRatesView extends StatefulWidget {
 
 class _HostVenueRatesViewState extends State<HostVenueRatesView> {
   List<String> _halls = [];
+  List<Map<String, dynamic>> _units = [];
   String _hall = _kDefaultHall;
+  String? _propertyId;
+  String? _unitId;
+  late bool _isEvent;
   late DateTime _month;
   Map<String, dynamic> _days = {};
   bool _loading = true;
@@ -74,6 +90,9 @@ class _HostVenueRatesViewState extends State<HostVenueRatesView> {
   @override
   void initState() {
     super.initState();
+    _isEvent = widget.isEvent;
+    _propertyId = widget.propertyId;
+    _unitId = widget.unitId;
     final now = DateTime.now();
     _month = DateTime(now.year, now.month);
     _load();
@@ -92,22 +111,46 @@ class _HostVenueRatesViewState extends State<HostVenueRatesView> {
       _loading = true;
       _error = null;
     });
-    var res = await HostApiService.getRates(hall: _hall, year: _month.year, month: _month.month);
+    var res = await HostApiService.getRates(
+      hall: _hall,
+      year: _month.year,
+      month: _month.month,
+      propertyId: _propertyId,
+      unitId: _unitId,
+    );
     if (!mounted) return;
     // Fall back to the backend's own first hall if our starting hall is unknown.
     final halls = res['halls'];
     if (res['success'] != true && halls is List && halls.isNotEmpty && !halls.contains(_hall)) {
       _hall = '${halls.first}';
-      res = await HostApiService.getRates(hall: _hall, year: _month.year, month: _month.month);
+      res = await HostApiService.getRates(
+        hall: _hall,
+        year: _month.year,
+        month: _month.month,
+        propertyId: _propertyId,
+        unitId: _unitId,
+      );
       if (!mounted) return;
     }
     setState(() {
       _loading = false;
       if (res['success'] == true && res['days'] is Map) {
+        if (res['isEvent'] is bool) {
+          _isEvent = res['isEvent'] as bool;
+        } else if (res['propertyType'] != null) {
+          _isEvent = res['propertyType'].toString().toLowerCase() == 'event';
+        }
         _days = Map<String, dynamic>.from(res['days'] as Map);
-        if (res['halls'] is List) {
+        if (res['units'] is List) {
+          _units = (res['units'] as List).whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+          if (_units.isNotEmpty) {
+            _halls = _units.map((u) => '${u['roomName'] ?? u['name'] ?? ''}').where((s) => s.isNotEmpty).toList();
+            _unitId ??= (_units.first['_id'] ?? _units.first['id'] ?? _units.first['unitId'])?.toString();
+          }
+        } else if (res['halls'] is List) {
           _halls = (res['halls'] as List).map((e) => '$e').toList();
         }
+        _propertyId ??= res['propertyId']?.toString();
         if (prefillStay && res['stayRate'] != null) {
           _stayCtrl.text = '${res['stayRate']}';
         }
@@ -124,12 +167,15 @@ class _HostVenueRatesViewState extends State<HostVenueRatesView> {
   }
 
   Future<void> _pickDate(bool isFrom) async {
-    final initial = (isFrom ? _from : _to) ?? _from ?? _month;
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final candidate = (isFrom ? _from : _to) ?? _from ?? _month;
+    final initial = candidate.isBefore(today) ? today : candidate;
     final d = await showDatePicker(
       context: context,
       initialDate: initial,
-      firstDate: DateTime(DateTime.now().year - 1),
-      lastDate: DateTime(DateTime.now().year + 3, 12, 31),
+      firstDate: today,
+      lastDate: DateTime(now.year + 3, 12, 31),
     );
     if (d == null) return;
     setState(() => isFrom ? _from = d : _to = d);
@@ -139,15 +185,22 @@ class _HostVenueRatesViewState extends State<HostVenueRatesView> {
     final from = _from, to = _to;
     if (from == null || to == null) return showHostError(context, 'Select the rate change dates');
     if (from.isAfter(to)) return showHostError(context, '"From" date cannot be after "To" date');
-    final s1 = int.tryParse(_slot1Ctrl.text.trim());
-    final s2 = int.tryParse(_slot2Ctrl.text.trim());
-    if (s1 == null || s1 <= 0) return showHostError(context, 'Enter a valid 1st slot price');
-    if (s2 == null || s2 <= 0) return showHostError(context, 'Enter a valid 2nd slot price');
-    final stayText = _stayCtrl.text.trim();
+    late final int s1;
+    late final int s2;
     int? stay;
-    if (stayText.isNotEmpty) {
-      stay = int.tryParse(stayText);
-      if (stay == null || stay <= 0) return showHostError(context, 'Enter a valid stay price');
+    if (_isEvent) {
+      final p1 = int.tryParse(_slot1Ctrl.text.trim());
+      final p2 = int.tryParse(_slot2Ctrl.text.trim());
+      if (p1 == null || p1 <= 0) return showHostError(context, 'Enter a valid 1st slot price');
+      if (p2 == null || p2 <= 0) return showHostError(context, 'Enter a valid 2nd slot price');
+      s1 = p1;
+      s2 = p2;
+    } else {
+      final p = int.tryParse(_stayCtrl.text.trim());
+      if (p == null || p <= 0) return showHostError(context, 'Enter a valid price');
+      s1 = p;
+      s2 = p;
+      stay = p;
     }
     setState(() => _saving = true);
     final res = await HostApiService.updateRates(
@@ -157,6 +210,8 @@ class _HostVenueRatesViewState extends State<HostVenueRatesView> {
       slot1: s1,
       slot2: s2,
       stayRate: stay,
+      propertyId: _propertyId,
+      unitId: _unitId,
     );
     if (!mounted) return;
     setState(() => _saving = false);
@@ -178,7 +233,7 @@ class _HostVenueRatesViewState extends State<HostVenueRatesView> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          if (_halls.isNotEmpty) _hallChips(),
+          if (_isEvent && _halls.length > 1) _hallChips(),
           const SizedBox(height: 12),
           _calendar(),
           if (_error == null) ..._form(),
@@ -211,7 +266,17 @@ class _HostVenueRatesViewState extends State<HostVenueRatesView> {
                 side: const BorderSide(color: _kBorder),
                 onSelected: (_) {
                   if (h == _hall) return;
-                  setState(() => _hall = h);
+                  String? nextUnitId;
+                  for (final u in _units) {
+                    if ('${u['roomName'] ?? u['name'] ?? ''}' == h) {
+                      nextUnitId = (u['_id'] ?? u['id'] ?? u['unitId'])?.toString();
+                      break;
+                    }
+                  }
+                  setState(() {
+                    _hall = h;
+                    if (nextUnitId != null) _unitId = nextUnitId;
+                  });
                   _load();
                 },
               ),
@@ -303,10 +368,38 @@ class _HostVenueRatesViewState extends State<HostVenueRatesView> {
   }
 
   Widget _dayCell(DateTime d) {
-    final day = _days[_iso(d)];
-    final s1 = day is Map && day['slot1'] is num ? _k(day['slot1'] as num) : '-';
-    final s2 = day is Map && day['slot2'] is num ? _k(day['slot2'] as num) : '-';
+    final now = DateTime.now();
+    final past = d.isBefore(DateTime(now.year, now.month, now.day));
+    if (past) {
+      return Container(
+        decoration: BoxDecoration(
+          color: const Color(0xFFF5F5F7),
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: Center(
+          child: Text(
+            '${d.day}',
+            style: GoogleFonts.poppins(
+              fontSize: 12,
+              fontWeight: FontWeight.w500,
+              color: _kMuted.withValues(alpha: 0.45),
+            ),
+          ),
+        ),
+      );
+    }
+    final day = _days[_iso(d)] ?? _days[_shortIso(d)];
     final small = GoogleFonts.poppins(fontSize: 9, color: _kPurple, height: 1.2);
+    final List<Widget> priceWidgets;
+    if (_isEvent) {
+      final s1 = day is Map && day['slot1'] is num ? _k(day['slot1'] as num) : '-';
+      final s2 = day is Map && day['slot2'] is num ? _k(day['slot2'] as num) : '-';
+      priceWidgets = [Text(s1, style: small), Text(s2, style: small)];
+    } else {
+      final raw = day is Map ? (day['stayRate'] ?? day['price'] ?? day['slot1']) : null;
+      final p = raw is num ? _k(raw) : '-';
+      priceWidgets = [Text(p, style: small)];
+    }
     return Container(
       decoration: BoxDecoration(
         color: _kPurple.withValues(alpha: 0.05),
@@ -319,8 +412,7 @@ class _HostVenueRatesViewState extends State<HostVenueRatesView> {
             '${d.day}',
             style: GoogleFonts.poppins(fontSize: 12, fontWeight: FontWeight.w600, color: _kInk),
           ),
-          Text(s1, style: small),
-          Text(s2, style: small),
+          ...priceWidgets,
         ],
       ),
     );
@@ -335,25 +427,28 @@ class _HostVenueRatesViewState extends State<HostVenueRatesView> {
       _dateField(_from, () => _pickDate(true)),
       const HostQuestion('Rate change to', topSpace: 14),
       _dateField(_to, () => _pickDate(false)),
-      const HostQuestion('1st Slot', topSpace: 14),
-      HostTextField(controller: _slot1Ctrl, hint: '₹ 85,000', numeric: true),
-      const HostQuestion('2nd Slot', topSpace: 14),
-      HostTextField(controller: _slot2Ctrl, hint: '₹ 90,000', numeric: true),
-      const HostQuestion('In case of stay', topSpace: 14),
-      HostTextField(
-        controller: _stayCtrl,
-        hint: '₹ 4,500',
-        numeric: true,
-        onChanged: (_) => setState(() {}),
-      ),
-      if (int.tryParse(_stayCtrl.text) != null && _stayCtrl.text.length > 3)
-        Padding(
-          padding: const EdgeInsets.only(top: 4),
-          child: Text(
-            '₹ ${_inr(int.parse(_stayCtrl.text))}',
-            style: GoogleFonts.poppins(fontSize: 12, color: _kMuted),
-          ),
+      if (_isEvent) ...[
+        const HostQuestion('1st Slot', topSpace: 14),
+        HostTextField(controller: _slot1Ctrl, hint: '₹ 85,000', numeric: true),
+        const HostQuestion('2nd Slot', topSpace: 14),
+        HostTextField(controller: _slot2Ctrl, hint: '₹ 90,000', numeric: true),
+      ] else ...[
+        const HostQuestion('Price', topSpace: 14),
+        HostTextField(
+          controller: _stayCtrl,
+          hint: '₹ 4,500',
+          numeric: true,
+          onChanged: (_) => setState(() {}),
         ),
+        if (int.tryParse(_stayCtrl.text) != null && _stayCtrl.text.length > 3)
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Text(
+              '₹ ${_inr(int.parse(_stayCtrl.text))}',
+              style: GoogleFonts.poppins(fontSize: 12, color: _kMuted),
+            ),
+          ),
+      ],
       const SizedBox(height: 24),
       HostBottomButton(
         text: _saving ? 'Applying...' : label,

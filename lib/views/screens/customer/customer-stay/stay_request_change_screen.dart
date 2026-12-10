@@ -2,6 +2,7 @@
 import 'package:flutter/material.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../data/customer_static_data.dart';
+import '../../../../services/customer_stay_service.dart';
 import '../../../widgets/custom_button.dart';
 import '../../../widgets/customer_booking_widgets.dart';
 
@@ -9,7 +10,8 @@ import '../../../widgets/customer_booking_widgets.dart';
 /// Static UI; "Save & next" just returns to the previous screen.
 class StayRequestChangeScreen extends StatelessWidget {
   final StayBookingDraft draft;
-  const StayRequestChangeScreen({super.key, this.draft = const StayBookingDraft()});
+  final String? bookingId;
+  const StayRequestChangeScreen({super.key, this.draft = const StayBookingDraft(), this.bookingId});
 
   @override
   Widget build(BuildContext context) {
@@ -45,7 +47,29 @@ class StayRequestChangeScreen extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 14),
-              CustomButton(text: 'Save & next', onPressed: () => Navigator.maybePop(context)),
+              CustomButton(
+                text: 'Save & next',
+                onPressed: () async {
+                  if (bookingId != null && bookingId!.trim().isNotEmpty) {
+                    final res = await CustomerStayService.requestBookingChange(
+                      bookingId!,
+                      {
+                        'rooms': draft.rooms,
+                        'adults': draft.adults,
+                        'children': draft.children,
+                      },
+                    );
+                    if (!context.mounted) return;
+                    if (res['success'] != true) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(content: Text(res['message']?.toString() ?? 'Could not save change request.')),
+                      );
+                      return;
+                    }
+                  }
+                  if (context.mounted) Navigator.maybePop(context);
+                },
+              ),
             ],
           ),
           const SizedBox(height: 16),

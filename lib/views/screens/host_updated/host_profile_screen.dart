@@ -101,8 +101,6 @@ class _HostProfileScreenState extends State<HostProfileScreen> {
       _MenuItem(Icons.help_outline_rounded, 'Help & support', () => _comingSoon('Help & support')),
       _MenuItem(Icons.description_outlined, 'Terms & conditions',
           () => _comingSoon('Terms & conditions')),
-      _MenuItem(Icons.notifications_none_rounded, 'Notification Preferences',
-          () => _open(const HostNotificationPrefsScreen())),
       _MenuItem(Icons.settings_outlined, 'Settings', () => _comingSoon('Settings')),
     ];
 
@@ -265,95 +263,6 @@ class _HostPersonalInfoScreenState extends State<HostPersonalInfoScreen> {
               style: GoogleFonts.poppins(fontSize: 12, color: _kMuted)),
         ],
       ],
-    );
-  }
-}
-
-/// Notification Preferences: toggles loaded and saved through the service.
-class HostNotificationPrefsScreen extends StatefulWidget {
-  const HostNotificationPrefsScreen({super.key});
-
-  @override
-  State<HostNotificationPrefsScreen> createState() => _HostNotificationPrefsScreenState();
-}
-
-class _HostNotificationPrefsScreenState extends State<HostNotificationPrefsScreen> {
-  static const _labels = <String, String>{
-    'newBookings': 'New bookings',
-    'bookingRequests': 'Booking requests',
-    'messages': 'Messages',
-    'paymentUpdates': 'Payment updates',
-    'promotions': 'Offers and promotions',
-  };
-
-  Map<String, bool>? _prefs;
-  String? _error;
-
-  @override
-  void initState() {
-    super.initState();
-    _load();
-  }
-
-  Future<void> _load() async {
-    setState(() => _error = null);
-    final res = await HostApiService.getNotificationPreferences();
-    if (!mounted) return;
-    if (res['success'] == true && res['preferences'] is Map) {
-      setState(() => _prefs = (res['preferences'] as Map).map((k, v) => MapEntry('$k', v == true)));
-    } else {
-      setState(() => _error = res['message']?.toString() ?? 'Could not load preferences');
-    }
-  }
-
-  Future<void> _toggle(String key, bool value) async {
-    final previous = _prefs![key] ?? false;
-    setState(() => _prefs![key] = value);
-    final res = await HostApiService.setNotificationPreferences({key: value});
-    if (!mounted) return;
-    if (res['success'] != true) {
-      setState(() => _prefs![key] = previous);
-      showHostError(context, res['message']?.toString() ?? 'Could not save preference');
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: Colors.white,
-      body: SafeArea(
-        child: Column(
-          children: [
-            HostTopBar(title: 'Notification Preferences', onBack: () => Navigator.pop(context)),
-            Expanded(
-              child: _error != null
-                  ? Center(
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(_error!, style: const TextStyle(color: Colors.redAccent)),
-                          TextButton(onPressed: _load, child: const Text('Retry')),
-                        ],
-                      ),
-                    )
-                  : _prefs == null
-                      ? const Center(child: CircularProgressIndicator())
-                      : ListView(
-                          padding: const EdgeInsets.symmetric(horizontal: 12),
-                          children: [
-                            for (final e in _labels.entries)
-                              SwitchListTile(
-                                activeThumbColor: _kPurple,
-                                title: Text(e.value, style: GoogleFonts.poppins(fontSize: 15)),
-                                value: _prefs![e.key] ?? false,
-                                onChanged: (v) => _toggle(e.key, v),
-                              ),
-                          ],
-                        ),
-            ),
-          ],
-        ),
-      ),
     );
   }
 }

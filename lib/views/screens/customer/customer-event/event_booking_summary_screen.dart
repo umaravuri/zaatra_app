@@ -1,141 +1,278 @@
-// Figma: 1:2847 (Booking Summary - event hall)
+// Figma: 1:2960 (Booking summary & 50% advance payment)
 import 'package:flutter/material.dart';
 import '../../../../core/constants/app_colors.dart';
-import '../../../../data/customer_event_static_data.dart';
+import '../../../../models/event_models.dart';
+import '../../../../services/event_api_service.dart';
 import '../../../widgets/custom_button.dart';
-import '../../../widgets/customer_booking_widgets.dart';
 import 'event_booking_confirmed_screen.dart';
 
-/// "Booking Summary" for an event hall: event details, coupon and totals.
-/// Static UI backed by [EventBookingDraft].
+/// Screen 9: Booking Summary, Coupons & 50% Advance Payment.
 class EventBookingSummaryScreen extends StatefulWidget {
-  final EventBookingDraft draft;
-  const EventBookingSummaryScreen({super.key, this.draft = const EventBookingDraft()});
+  final String bookingId;
+
+  const EventBookingSummaryScreen({super.key, required this.bookingId});
 
   @override
-  State<EventBookingSummaryScreen> createState() => _EventBookingSummaryScreenState();
+  State<EventBookingSummaryScreen> createState() =>
+      _EventBookingSummaryScreenState();
 }
 
 class _EventBookingSummaryScreenState extends State<EventBookingSummaryScreen> {
-  final _coupon = TextEditingController();
-  bool _agreed = true;
-  String? _couponMessage;
+  EventSummaryModel? _summary;
+  List<EventCoupon> _coupons = [];
+  bool _loading = true;
+  String? _error;
+  bool _termsAccepted = false;
+  bool _paying = false;
+  final _couponCtrl = TextEditingController();
+
+  @override
+  void initState() {
+    super.initState();
+    _loadData();
+  }
 
   @override
   void dispose() {
-    _coupon.dispose();
+    _couponCtrl.dispose();
     super.dispose();
+  }
+
+  Future<void> _loadData() async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final results = await Future.wait([
+        EventApiService.getBookingSummary(widget.bookingId),
+        EventApiService.getCoupons(),
+      ]);
+      if (!mounted) return;
+      final summary = results[0] as EventSummaryModel;
+      setState(() {
+        _summary = summary;
+        _coupons = results[1] as List<EventCoupon>;
+        _termsAccepted = summary.termsAgreed;
+        _loading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _error = e.toString().replaceFirst('Exception: ', '');
+        _loading = false;
+      });
+    }
+  }
+
+  Future<void> _applyCoupon(String code) async {
+    if (code.trim().isEmpty) return;
+    try {
+      await EventApiService.applyCoupon(widget.bookingId, code.trim());
+      await _loadData();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Coupon $code applied')),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(e.toString().replaceFirst('Exception: ', ''))),
+        );
+      }
+    }
+  }
+
+  Future<void> _payAndConfirm() async {
+    if (!_termsAccepted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Please accept the terms & conditions.')),
+      );
+      return;
+    }
+    setState(() => _paying = true);
+    try {
+      final initRes = await EventApiService.initiatePayment(widget.bookingId);
+      // Confirm booking with order details (mock or Razorpay checkout result)
+      await EventApiService.confirmBooking(widget.bookingId, {
+        'termsAccepted': true,
+        'paymentMethod': 'RAZORPAY',
+        'razorpayOrderId': initRes.razorpayOrderId,
+        'razorpayPaymentId':
+            initRes.isMock ? 'pay_mock_${DateTime.now().millisecondsSinceEpoch}' : '',
+        'razorpaySignature': initRes.isMock ? 'sig_mock' : '',
+      });
+      if (!mounted) return;
+      Navigator.pushReplacement(
+        context,
+        MaterialPageRoute(
+          builder: (_) =>
+              EventBookingConfirmedScreen(bookingId: widget.bookingId),
+        ),
+      );
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(e.toString().replaceFirst('Exception: ', ''))),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _paying = false);
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    final d = widget.draft;
     return Scaffold(
       backgroundColor: Colors.white,
-      appBar: bookingAppBar(context, 'Booking Summary'),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-        children: [
-          BookingSummaryCard(
-            children: [
-              Row(
-                children: [
-                  const BookingImage(path: kEventHallImage, width: 96, height: 66),
-                  const SizedBox(width: 14),
-                  Expanded(
+      appBar: AppBar(
+        backgroundColor: AppColors.primary,
+        foregroundColor: Colors.white,
+        title: const Text('Booking Summary',
+            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+      ),
+      body: _loading
+          ? const Center(child: CircularProgressIndicator())
+          : _error != null || _summary == null
+              ? Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(24),
                     child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
                       children: [
-                        Text(d.hallName,
-                            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
-                        const SizedBox(height: 6),
-                        Row(children: [
-                          Text(d.city,
-                              style: const TextStyle(
-                                  fontSize: 12, color: AppColors.textSecondary)),
-                          const SizedBox(width: 8),
-                          const Icon(Icons.star_rounded, size: 14, color: Color(0xFFE8590C)),
-                          const Text(' 4.8(1200 reviews)', style: TextStyle(fontSize: 12)),
-                        ]),
-                        const SizedBox(height: 4),
-                        Text('Hall type :  ${d.hallType}',
-                            style: const TextStyle(fontSize: 12)),
+                        Text(_error ?? 'Failed to load summary',
+                            textAlign: TextAlign.center),
+                        const SizedBox(height: 12),
+                        CustomButton(text: 'Retry', onPressed: _loadData),
                       ],
                     ),
                   ),
+                )
+              : _buildBody(_summary!),
+    );
+  }
+
+  Widget _buildBody(EventSummaryModel s) {
+    final propName = (s.property['name'] ?? 'Event Venue').toString();
+    final eventDate = (s.eventSummary['date'] ?? '').toString();
+    final timeWindow = (s.eventSummary['timeWindow'] ?? '').toString();
+
+    return Column(
+      children: [
+        Expanded(
+          child: ListView(
+            padding: const EdgeInsets.all(16),
+            children: [
+              Text(propName,
+                  style: const TextStyle(
+                      fontSize: 16, fontWeight: FontWeight.w700)),
+              const SizedBox(height: 4),
+              Text('$eventDate • $timeWindow',
+                  style: const TextStyle(
+                      fontSize: 12, color: AppColors.textSecondary)),
+              const SizedBox(height: 16),
+              Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: _couponCtrl,
+                      decoration: InputDecoration(
+                        hintText: 'Enter coupon code',
+                        border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(10)),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  ElevatedButton(
+                    onPressed: () => _applyCoupon(_couponCtrl.text),
+                    child: const Text('Apply'),
+                  ),
                 ],
               ),
-              const SizedBox(height: 10),
-              BookingInfoRow(icon: Icons.schedule_rounded, text: 'Event  :  ${d.event}'),
-              BookingInfoRow(
-                  icon: Icons.event_available_outlined, text: 'Time   :  ${d.time}'),
-              BookingInfoRow(
-                  icon: Icons.people_outline_rounded, text: 'Guest  :  ${d.guests} Guest'),
-              BookingInfoRow(
-                  icon: Icons.auto_awesome_outlined, text: 'Decoration : ${d.decoration}'),
-              BookingInfoRow(icon: Icons.speaker_outlined, text: 'DJ / Sounds : ${d.dj}'),
-              BookingInfoRow(
-                  icon: Icons.restaurant_outlined, text: 'Veg Plate  : ${d.vegPlates}'),
-              BookingInfoRow(
-                  icon: Icons.restaurant_outlined, text: 'Non-Veg Plate  : ${d.nonVegPlates}'),
-              const SizedBox(height: 6),
-              Text('Rs {d.taxes.round()} taxes and charges',
-                  style: const TextStyle(fontSize: 12, color: AppColors.primary)),
-              const SizedBox(height: 14),
-              CouponRow(
-                controller: _coupon,
-                appliedMessage: _couponMessage,
-                onApply: () => setState(() => _couponMessage =
-                    _coupon.text.trim().isEmpty ? null : 'Coupon saves 500 applied'),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          BookingSummaryCard(
-            children: [
-              BookingPriceLine(label: 'Ground Total', value: d.totalLabel),
-              const BookingPriceLine(label: 'Pay Now (0%)', value: '₹ 0'),
-              BookingPriceLine(label: 'Pay at venue', value: d.totalLabel),
-            ],
-          ),
-          const SizedBox(height: 14),
-          Row(
-            children: [
-              Checkbox(
-                value: _agreed,
-                activeColor: AppColors.textPrimary,
-                onChanged: (v) => setState(() => _agreed = v ?? false),
-              ),
-              const Expanded(
-                child: Text.rich(
-                  TextSpan(
-                    style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
-                    children: [
-                      TextSpan(text: 'Agree to '),
-                      TextSpan(
-                          text: 'booking terms',
-                          style: TextStyle(decoration: TextDecoration.underline)),
-                      TextSpan(text: ' & '),
-                      TextSpan(
-                          text: 'cancellation policy',
-                          style: TextStyle(decoration: TextDecoration.underline)),
-                    ],
-                  ),
+              if (_coupons.isNotEmpty) ...[
+                const SizedBox(height: 10),
+                Wrap(
+                  spacing: 8,
+                  children: _coupons
+                      .map((c) => ActionChip(
+                            label: Text(c.code),
+                            onPressed: () {
+                              _couponCtrl.text = c.code;
+                              _applyCoupon(c.code);
+                            },
+                          ))
+                      .toList(),
+                ),
+              ],
+              const SizedBox(height: 16),
+              Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFFAFAFC),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: const Color(0xFFEFEDF6)),
+                ),
+                child: Column(
+                  children: [
+                    _row('Subtotal', '₹${s.subtotal.toInt()}'),
+                    _row('Taxes & Charges', '₹${s.taxesAndCharges.toInt()}'),
+                    if (s.discountAmount > 0)
+                      _row('Discount (${s.couponCode})',
+                          '- ₹${s.discountAmount.toInt()}'),
+                    const Divider(),
+                    _row('Grand Total', '₹${s.grandTotal.toInt()}', bold: true),
+                    _row('Pay Now (${s.payNowPercentage}%)',
+                        '₹${s.payNowAmount.toInt()}',
+                        bold: true),
+                    _row('Pay at Venue', '₹${s.payAtVenueAmount.toInt()}'),
+                  ],
                 ),
               ),
+              const SizedBox(height: 12),
+              CheckboxListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('I accept the terms and conditions',
+                    style: TextStyle(fontSize: 13)),
+                value: _termsAccepted,
+                onChanged: (v) => setState(() => _termsAccepted = v ?? false),
+              ),
             ],
           ),
-          const SizedBox(height: 40),
-          CustomButton(
-            text: 'Continue',
-            onPressed: !_agreed
-                ? null
-                : () => Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                          builder: (_) => EventBookingConfirmedScreen(draft: d)),
-                    ),
+        ),
+        Container(
+          padding: EdgeInsets.fromLTRB(
+              16, 12, 16, MediaQuery.of(context).padding.bottom + 12),
+          decoration: const BoxDecoration(
+            color: Colors.white,
+            border: Border(top: BorderSide(color: Color(0xFFEFEDF6))),
           ),
+          child: CustomButton(
+            text: _paying
+                ? 'Processing...'
+                : 'Pay ₹${s.payNowAmount.toInt()} & Confirm',
+            onPressed: _paying ? () {} : _payAndConfirm,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _row(String label, String value, {bool bold = false}) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Text(label,
+              style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: bold ? FontWeight.w700 : FontWeight.w400)),
+          Text(value,
+              style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: bold ? FontWeight.w700 : FontWeight.w600)),
         ],
       ),
     );

@@ -16,8 +16,16 @@ const String _kDefaultHall = 'Main Hall 1';
 String _fmt(TimeOfDay t) {
   final h = t.hourOfPeriod == 0 ? 12 : t.hourOfPeriod;
   final m = t.minute.toString().padLeft(2, '0');
-  return 'm ${t.period == DayPeriod.am ? 'AM' : 'PM'}';
+  return '${h.toString().padLeft(2, '0')}:$m ${t.period == DayPeriod.am ? 'AM' : 'PM'}';
 }
+
+String _hm(TimeOfDay t) {
+  final h = t.hourOfPeriod == 0 ? 12 : t.hourOfPeriod;
+  final m = t.minute.toString().padLeft(2, '0');
+  return '${h.toString().padLeft(2, '0')}:$m';
+}
+
+String _ampm(TimeOfDay t) => t.period == DayPeriod.am ? 'AM' : 'PM';
 
 TimeOfDay? _parse(String s) {
   final m = RegExp(r'^\s*(\d{1,2}):(\d{2})\s*(AM|PM)\s*$', caseSensitive: false).firstMatch(s);
@@ -31,9 +39,18 @@ int _mins(TimeOfDay t) => t.hour * 60 + t.minute;
 
 /// Figma: frame 1228744542 (node 1:5338)
 class HostSlotTimingsScreen extends StatefulWidget {
-  const HostSlotTimingsScreen({super.key, this.hall = _kDefaultHall});
+  const HostSlotTimingsScreen({
+    super.key,
+    this.hall = _kDefaultHall,
+    this.slot,
+    this.propertyId,
+    this.unitId,
+  });
 
   final String hall;
+  final int? slot;
+  final String? propertyId;
+  final String? unitId;
 
   @override
   State<HostSlotTimingsScreen> createState() => _HostSlotTimingsScreenState();
@@ -62,12 +79,15 @@ class _HostSlotTimingsScreenState extends State<HostSlotTimingsScreen> {
       hall: widget.hall,
       year: now.year,
       month: now.month,
+      propertyId: widget.propertyId,
+      unitId: widget.unitId,
     );
     if (!mounted) return;
     final times = res['slotTimes'];
-    if (res['success'] == true && times is Map) {
-      final s1 = '${times['slot1']}'.split(RegExp(r'\s+-\s+'));
-      final s2 = '${times['slot2']}'.split(RegExp(r'\s+-\s+'));
+    if (res['success'] == true) {
+      final map = times is Map ? times : const {};
+      final s1 = '${map['slot1'] ?? '06:00 AM - 01:00 PM'}'.split(RegExp(r'\s+-\s+'));
+      final s2 = '${map['slot2'] ?? '04:00 PM - 11:00 PM'}'.split(RegExp(r'\s+-\s+'));
       setState(() {
         _loading = false;
         if (s1.length == 2) {
@@ -91,6 +111,10 @@ class _HostSlotTimingsScreenState extends State<HostSlotTimingsScreen> {
     final t = await showTimePicker(
       context: context,
       initialTime: current ?? const TimeOfDay(hour: 9, minute: 0),
+      builder: (context, child) => MediaQuery(
+        data: MediaQuery.of(context).copyWith(alwaysUse24HourFormat: false),
+        child: child!,
+      ),
     );
     if (t != null) setState(() => onPicked(t));
   }
@@ -109,6 +133,8 @@ class _HostSlotTimingsScreenState extends State<HostSlotTimingsScreen> {
     final res = await HostApiService.setSlotTimings(
       slot1: '${_fmt(a)} - ${_fmt(b)}',
       slot2: '${_fmt(c)} - ${_fmt(d)}',
+      propertyId: widget.propertyId,
+      unitId: widget.unitId,
     );
     if (!mounted) return;
     setState(() => _saving = false);
@@ -129,7 +155,7 @@ class _HostSlotTimingsScreenState extends State<HostSlotTimingsScreen> {
           children: [
             HostTopBar(title: 'Change timings', onBack: () => Navigator.pop(context)),
             Expanded(child: _body()),
-            if (!_loading && _error == null)
+            if (!_loading && _error == null && widget.slot == null)
               Padding(
                 padding: const EdgeInsets.all(20),
                 child: HostBottomButton(
@@ -153,6 +179,48 @@ class _HostSlotTimingsScreenState extends State<HostSlotTimingsScreen> {
             Text(_error!, style: GoogleFonts.poppins(fontSize: 14)),
             TextButton(onPressed: _load, child: const Text('Retry')),
           ],
+        ),
+      );
+    }
+    if (widget.slot != null) {
+      final isFirst = widget.slot == 1;
+      final start = isFirst ? _s1Start : _s2Start;
+      final end = isFirst ? _s1End : _s2End;
+      void setStart(TimeOfDay t) => isFirst ? _s1Start = t : _s2Start = t;
+      void setEnd(TimeOfDay t) => isFirst ? _s1End = t : _s2End = t;
+      return SingleChildScrollView(
+        padding: const EdgeInsets.all(20),
+        child: Container(
+          padding: const EdgeInsets.all(18),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: _kBorder),
+          ),
+          child: Column(
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  _splitTimeBox(start == null ? '--:--' : _hm(start), () => _pick(start, setStart)),
+                  const SizedBox(width: 6),
+                  _splitTimeBox(start == null ? '--' : _ampm(start), () => _pick(start, setStart)),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                    child: Text('to', style: GoogleFonts.poppins(fontSize: 14, color: _kInk)),
+                  ),
+                  _splitTimeBox(end == null ? '--:--' : _hm(end), () => _pick(end, setEnd)),
+                  const SizedBox(width: 6),
+                  _splitTimeBox(end == null ? '--' : _ampm(end), () => _pick(end, setEnd)),
+                ],
+              ),
+              const SizedBox(height: 18),
+              HostBottomButton(
+                text: _saving ? 'Saving...' : 'Save Changes',
+                onPressed: _saving ? null : _save,
+              ),
+            ],
+          ),
         ),
       );
     }
@@ -187,6 +255,22 @@ class _HostSlotTimingsScreenState extends State<HostSlotTimingsScreen> {
       ],
     );
   }
+
+  Widget _splitTimeBox(String text, VoidCallback onTap) => InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(10),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(color: _kBorder),
+          ),
+          child: Text(
+            text,
+            style: GoogleFonts.poppins(fontSize: 14, fontWeight: FontWeight.w500, color: _kInk),
+          ),
+        ),
+      );
 
   Widget _timeBox(TimeOfDay? t, VoidCallback onTap) {
     return InkWell(

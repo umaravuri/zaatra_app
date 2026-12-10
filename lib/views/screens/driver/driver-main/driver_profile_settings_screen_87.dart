@@ -1198,8 +1198,9 @@ class _DriverProfileSettingsScreenState extends State<DriverProfileSettingsScree
     } catch (_) {}
   }
 
-  void _showVehicleInfoModal() {
-    _ensureVehicleLoaded();
+  Future<void> _showVehicleInfoModal() async {
+    await _ensureVehicleLoaded();
+    if (!mounted) return;
     String cleanCtrl(String v) => (v == '-' || v.toLowerCase().contains('merced') || v.toLowerCase().contains('benz')) ? '' : v;
     final nameCtrl = TextEditingController(text: cleanCtrl(_vehicleName));
     final makeCtrl = TextEditingController(text: cleanCtrl(_vehicleMake));

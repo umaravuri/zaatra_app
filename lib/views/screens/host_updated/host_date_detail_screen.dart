@@ -36,6 +36,9 @@ String _ordinal(int d) {
 }
 
 String _dateKey(DateTime d) =>
+    "${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}";
+
+String _shortDateKey(DateTime d) =>
     "${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}";
 
 /// Indian digit grouping, e.g. 145000 -> 1,45,000.
@@ -55,10 +58,20 @@ String _inr(num v) {
 
 /// Figma: frame 1228744547 (node 1:5517)
 class HostDateDetailScreen extends StatefulWidget {
-  const HostDateDetailScreen({super.key, required this.hall, required this.date});
+  const HostDateDetailScreen({
+    super.key,
+    required this.hall,
+    required this.date,
+    this.isEvent = true,
+    this.propertyId,
+    this.unitId,
+  });
 
   final String hall;
   final DateTime date;
+  final bool isEvent;
+  final String? propertyId;
+  final String? unitId;
 
   @override
   State<HostDateDetailScreen> createState() => _HostDateDetailScreenState();
@@ -67,6 +80,7 @@ class HostDateDetailScreen extends StatefulWidget {
 class _HostDateDetailScreenState extends State<HostDateDetailScreen> {
   bool _loading = true;
   bool _changed = false;
+  late bool _isEvent;
   String? _error;
   Map<String, dynamic> _day = {};
   Map<String, dynamic> _slotTimes = {};
@@ -74,6 +88,7 @@ class _HostDateDetailScreenState extends State<HostDateDetailScreen> {
   @override
   void initState() {
     super.initState();
+    _isEvent = widget.isEvent;
     _load();
   }
 
@@ -86,12 +101,20 @@ class _HostDateDetailScreenState extends State<HostDateDetailScreen> {
       hall: widget.hall,
       year: widget.date.year,
       month: widget.date.month,
+      propertyId: widget.propertyId,
+      unitId: widget.unitId,
     );
     if (!mounted) return;
     if (res['success'] == true) {
       final days = Map<String, dynamic>.from(res['days'] ?? {});
       setState(() {
-        _day = Map<String, dynamic>.from(days[_dateKey(widget.date)] ?? {});
+        if (res['isEvent'] is bool) {
+          _isEvent = res['isEvent'] as bool;
+        } else if (res['propertyType'] != null) {
+          _isEvent = res['propertyType'].toString().toLowerCase() == 'event';
+        }
+        _day = Map<String, dynamic>.from(
+            days[_dateKey(widget.date)] ?? days[_shortDateKey(widget.date)] ?? {});
         _slotTimes = Map<String, dynamic>.from(res['slotTimes'] ?? {});
         _loading = false;
       });
@@ -130,6 +153,8 @@ class _HostDateDetailScreenState extends State<HostDateDetailScreen> {
       hall: widget.hall,
       dates: [_dateKey(widget.date)],
       slots: [slot],
+      propertyId: widget.propertyId,
+      unitId: widget.unitId,
     );
     if (!mounted) return;
     if (res['success'] == true) {
@@ -152,54 +177,57 @@ class _HostDateDetailScreenState extends State<HostDateDetailScreen> {
       },
       child: Scaffold(
         backgroundColor: Colors.white,
-        body: SafeArea(
-          child: Column(
-            children: [
-              HostTopBar(title: widget.hall, onBack: _close),
-              Expanded(
-                child: _loading
-                    ? const Center(child: CircularProgressIndicator(color: _purple))
-                    : _error != null
-                        ? _errorView()
-                        : RefreshIndicator(
-                            color: _purple,
-                            onRefresh: _load,
-                            child: ListView(
-                              padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
-                              children: [
-                                Text(heading,
-                                    style: GoogleFonts.poppins(
-                                        fontSize: 16, fontWeight: FontWeight.w600, color: _ink)),
-                                const SizedBox(height: 8),
-                                Row(
+        body: Stack(
+          children: [
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 0,
+              child: IgnorePointer(
+                child: Opacity(
+                  opacity: 0.85,
+                  child: Image.asset(
+                    'assets/images/image 31.png',
+                    fit: BoxFit.fitWidth,
+                    alignment: Alignment.bottomCenter,
+                  ),
+                ),
+              ),
+            ),
+            SafeArea(
+              child: Column(
+                children: [
+                  HostTopBar(title: widget.hall, onBack: _close),
+                  Expanded(
+                    child: _loading
+                        ? const Center(child: CircularProgressIndicator(color: _purple))
+                        : _error != null
+                            ? _errorView()
+                            : RefreshIndicator(
+                                color: _purple,
+                                onRefresh: _load,
+                                child: ListView(
+                                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
                                   children: [
-                                    Expanded(
-                                      child: HostBottomButton(
-                                        text: 'Book Offline',
-                                        onPressed: () =>
-                                            _push(HostBookOfflineScreen(isEvent: true, initialDate: widget.date)),
-                                      ),
-                                    ),
-                                    const SizedBox(width: 12),
-                                    Expanded(
-                                      child: HostBottomButton(
-                                        text: 'Change Timings',
-                                        isSecondary: true,
-                                        onPressed: () => _push(const HostSlotTimingsScreen()),
-                                      ),
-                                    ),
+                                    Text(heading,
+                                        style: GoogleFonts.poppins(
+                                            fontSize: 16, fontWeight: FontWeight.w600, color: _ink)),
+                                    const SizedBox(height: 16),
+                                    _slotCard(1),
+                                    const SizedBox(height: 12),
+                                    _slotCard(2),
                                   ],
                                 ),
-                                const SizedBox(height: 16),
-                                _slotCard(1),
-                                const SizedBox(height: 12),
-                                _slotCard(2),
-                              ],
-                            ),
-                          ),
+                              ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+                    child: HostBottomButton(text: 'Continue', onPressed: _close),
+                  ),
+                ],
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
@@ -288,17 +316,47 @@ class _HostDateDetailScreenState extends State<HostDateDetailScreen> {
       ]);
     }
 
-    if (state == 'available' || state == 'blocked') {
+    if (state == 'available') {
       children.add(const SizedBox(height: 12));
       children.add(
-        state == 'blocked'
-            ? HostBottomButton(text: 'Unblock', isSecondary: true, onPressed: () => _unblock(slot))
-            : HostBottomButton(
-                text: 'Block Slot',
-                isSecondary: true,
-                onPressed: () =>
-                    _push(HostBlockDatesScreen(hall: widget.hall, initialDate: widget.date)),
-              ),
+        Row(
+          children: [
+            _slotActionButton(
+              'Book Offline',
+              () => _push(HostBookOfflineScreen(
+                isEvent: _isEvent,
+                initialDate: widget.date,
+                propertyId: widget.propertyId,
+                unitId: widget.unitId,
+              )),
+            ),
+            const SizedBox(width: 8),
+            _slotActionButton(
+              'Change Timings',
+              () => _push(HostSlotTimingsScreen(
+                hall: widget.hall,
+                slot: slot,
+                propertyId: widget.propertyId,
+                unitId: widget.unitId,
+              )),
+            ),
+            const SizedBox(width: 8),
+            _slotActionButton(
+              'Block Slot',
+              () => _push(HostBlockDatesScreen(
+                hall: widget.hall,
+                initialDate: widget.date,
+                propertyId: widget.propertyId,
+                unitId: widget.unitId,
+              )),
+            ),
+          ],
+        ),
+      );
+    } else if (state == 'blocked') {
+      children.add(const SizedBox(height: 12));
+      children.add(
+        HostBottomButton(text: 'Unblock', isSecondary: true, onPressed: () => _unblock(slot)),
       );
     }
 
@@ -312,6 +370,26 @@ class _HostDateDetailScreenState extends State<HostDateDetailScreen> {
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: children),
     );
   }
+
+  Widget _slotActionButton(String label, VoidCallback onTap) => Expanded(
+        child: OutlinedButton(
+          onPressed: onTap,
+          style: OutlinedButton.styleFrom(
+            foregroundColor: _ink,
+            side: const BorderSide(color: _border),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+            padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
+          ),
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              label,
+              maxLines: 1,
+              style: GoogleFonts.poppins(fontSize: 11, fontWeight: FontWeight.w500, color: _ink),
+            ),
+          ),
+        ),
+      );
 
   Widget _row(String label, dynamic value) => Padding(
         padding: const EdgeInsets.symmetric(vertical: 3),

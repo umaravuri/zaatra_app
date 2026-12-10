@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'login_screen_115.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../../core/navigation/app_navigator.dart';
 import '../../../services/auth_service.dart';
@@ -179,6 +180,28 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
         isHostExisting = await HostService.isOldHost(phone);
       }
 
+      if (isHostExisting) {
+        final rawUser = selectResult['user'] is Map ? selectResult['user'] as Map : null;
+        final incomplete = selectResult['hasProperty'] == false ||
+            selectResult['isRegistered'] == false ||
+            selectResult['registrationComplete'] == false ||
+            selectResult['propertiesCount'] == 0 ||
+            rawUser?['hasProperty'] == false ||
+            rawUser?['isRegistered'] == false ||
+            rawUser?['registrationComplete'] == false ||
+            rawUser?['propertiesCount'] == 0;
+        if (incomplete) {
+          isHostExisting = false;
+        } else {
+          final propsRes = await HostApiService.getHostProperties();
+          if (propsRes['success'] == true &&
+              propsRes['properties'] is List &&
+              (propsRes['properties'] as List).isEmpty) {
+            isHostExisting = false;
+          }
+        }
+      }
+
       if (!mounted) return;
       setState(() {
         _isLoading = false;
@@ -263,30 +286,25 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
           HostRegistrationService.verifiedNewHostPhone = verified;
         }
 
-        _showAccountNotFoundDialog(
-          title: title,
-          message: message,
-          buttonText: buttonText,
-          onRegister: () async {
-            try {
-              final prefs = await SharedPreferences.getInstance();
-              await prefs.remove(AuthService.keyAuthToken);
-              await prefs.remove(AuthService.keyUserId);
-              await prefs.remove(AuthService.keyDriverId);
-              await prefs.remove(AuthService.keyHostId);
-              await prefs.remove('userProfile');
-            } catch (_) {}
+        try {
+          final prefs = await SharedPreferences.getInstance();
+          await prefs.remove(AuthService.keyAuthToken);
+          await prefs.remove(AuthService.keyUserId);
+          await prefs.remove(AuthService.keyDriverId);
+          await prefs.remove(AuthService.keyHostId);
+          await prefs.remove('userProfile');
+        } catch (_) {}
 
-            final verifiedPhone = HostRegistrationService.verifiedNewHostPhone ?? effectivePhone;
-            final baseDraft = HostUpdatedPropertyDraft(
-              hostPhone: verifiedPhone,
-              hostName: effectiveName,
-              hostEmail: effectiveEmail,
-              city: effectiveCity,
-            );
+        final verifiedPhone = HostRegistrationService.verifiedNewHostPhone ?? effectivePhone;
+        final baseDraft = HostUpdatedPropertyDraft(
+          hostPhone: verifiedPhone,
+          hostName: effectiveName,
+          hostEmail: effectiveEmail,
+          city: effectiveCity,
+        );
 
-            // Check if this new host already has an incomplete property draft to resume
-            final draftRes = await HostApiService.getActiveDraft(hostPhone: verifiedPhone);
+        // Check if this new host already has an incomplete property draft to resume
+        final draftRes = await HostApiService.getActiveDraft(hostPhone: verifiedPhone);
             if (!mounted) return;
 
             if (draftRes['success'] == true &&
@@ -329,14 +347,13 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
               }
             }
 
+            if (!mounted) return;
             Navigator.push(
               context,
               MaterialPageRoute(
                 builder: (context) => HostScreen5PropertyType(draft: baseDraft),
               ),
             );
-          },
-        );
       }
       return;
     }
@@ -416,14 +433,7 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
           (route) => false,
         );
       } else {
-        // Case C2: Not registered as Driver -> Display Pop-up Alert Dialog
-        final popup = selectResult['popup'] is Map ? selectResult['popup'] : null;
-        final title = popup?['title']?.toString() ?? 'Driver Account Not Found';
-        final message = selectResult['message']?.toString() ??
-            popup?['message']?.toString() ??
-            "You do not have any account in Zaatra, so please register.";
-        final buttonText = popup?['buttonText']?.toString() ?? 'Register as Driver';
-
+        // Case C2: Not registered as Driver -> Go directly to Tell Us About Yourself
         final initVals = selectResult['initialValues'] is Map ? (selectResult['initialValues'] as Map) : null;
         final cleanName = widget.userName.trim();
         final effectiveName = (initVals?['fullName']?.toString().isNotEmpty == true)
@@ -435,27 +445,20 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
         final effectiveEmail = initVals?['email']?.toString() ?? '';
         final effectiveCity = initVals?['city']?.toString() ?? '';
 
-        _showAccountNotFoundDialog(
-          title: title,
-          message: message,
-          buttonText: buttonText,
-          onRegister: () {
-            Navigator.push(
-              context,
-              MaterialPageRoute(
-                builder: (context) => DriverPersonalInfoScreen(
-                  role: 'Driver',
-                  initialData: {
-                    'fullName': effectiveName,
-                    'name': effectiveName,
-                    'phone': effectivePhone,
-                    'email': effectiveEmail,
-                    'city': effectiveCity,
-                  },
-                ),
-              ),
-            );
-          },
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (context) => DriverPersonalInfoScreen(
+              role: 'Driver',
+              initialData: {
+                'fullName': effectiveName,
+                'name': effectiveName,
+                'phone': effectivePhone,
+                'email': effectiveEmail,
+                'city': effectiveCity,
+              },
+            ),
+          ),
         );
       }
       return;
@@ -511,25 +514,28 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
                   const SizedBox(height: 12),
 
                   // Minimalist Back Button matching 27.png
-                  if (Navigator.canPop(context))
-                    GestureDetector(
-                      onTap: () => Navigator.pop(context),
-                      child: Container(
-                        width: 40,
-                        height: 40,
-                        decoration: const BoxDecoration(
-                          color: Color(0xFFF3EDF7),
-                          shape: BoxShape.circle,
-                        ),
-                        child: const Icon(
-                          Icons.arrow_back_ios_new_rounded,
-                          size: 18,
-                          color: Color(0xFF1D1B20),
-                        ),
+                  GestureDetector(
+                    onTap: () {
+                      Navigator.pushAndRemoveUntil(
+                        context,
+                        MaterialPageRoute(builder: (_) => const LoginScreen()),
+                        (route) => false,
+                      );
+                    },
+                    child: Container(
+                      width: 40,
+                      height: 40,
+                      decoration: const BoxDecoration(
+                        color: Color(0xFFF3EDF7),
+                        shape: BoxShape.circle,
                       ),
-                    )
-                  else
-                    const SizedBox(height: 40),
+                      child: const Icon(
+                        Icons.arrow_back_ios_new_rounded,
+                        size: 18,
+                        color: Color(0xFF1D1B20),
+                      ),
+                    ),
+                  ),
 
                   const SizedBox(height: 36),
 

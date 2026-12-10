@@ -125,7 +125,7 @@ class _StayBookingSummaryScreenState extends State<StayBookingSummaryScreen> {
   }
 
   String _fmtDate(DateTime? d, String? time) =>
-      d == null ? '' : '${d.day} ${_months[d.month - 1]} {time != null ? ', $time' : ''}';
+      d == null ? '' : '${d.day} ${_months[d.month - 1]} ${time != null ? ', $time' : ''}';
 
   @override
   Widget build(BuildContext context) {
@@ -159,7 +159,7 @@ class _StayBookingSummaryScreenState extends State<StayBookingSummaryScreen> {
                           if (s.rating != null) ...[
                             const SizedBox(width: 8),
                             const Icon(Icons.star_rounded, size: 14, color: Colors.grey),
-                            Text(' {s.reviewsCount != null ? '(${s.reviewsCount} reviews)' : ''}',
+                            Text(' ${s.reviewsCount != null ? '(${s.reviewsCount} reviews)' : ''}',
                                 style: const TextStyle(fontSize: 12)),
                           ],
                         ]),
@@ -206,7 +206,7 @@ class _StayBookingSummaryScreenState extends State<StayBookingSummaryScreen> {
               if (q?.roomPriceTotal != null) ...[
                 const SizedBox(height: 12),
                 Text(
-                  'Rs {q.taxesAndCharges != null ? ' : +₹${q.taxesAndCharges!.round()} taxes and charges' : ''}',
+                  q?.taxesAndCharges != null ? ' + ₹${q!.taxesAndCharges!.round()} taxes and charges' : '',
                   style: const TextStyle(fontSize: 12, color: AppColors.primary),
                 ),
               ],

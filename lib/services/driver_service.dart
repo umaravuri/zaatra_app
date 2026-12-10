@@ -1316,7 +1316,7 @@ class DriverService {
 
       final res = await ApiService.get('/drivers/notifications$queryParam');
       final list1 = extractList(res);
-      if (res['success'] == true && list1.isNotEmpty) {
+      if (res['success'] == true) {
         return {
           'success': true,
           'summary': res['summary'] ?? {
@@ -1450,10 +1450,7 @@ class DriverService {
         } catch (_) {}
       }
 
-      final rawItems = res['currentItems'] ?? res['items'] ?? res['data'] ?? res['notifications'];
-      final bool hasItems = rawItems is List && rawItems.isNotEmpty;
-
-      if (res['success'] == true && hasItems) {
+      if (res['success'] == true) {
         return res;
       }
 
@@ -1539,45 +1536,19 @@ class DriverService {
     }
   }
 
-  /// Get Driver Unread/Unseen Notifications Count
-  /// Checks pending booking requests and unread alerts
+  /// Get Driver Unread Notifications Count: GET /api/drivers/notifications/unread-count
   static Future<int> getUnreadNotificationCount() async {
     try {
-      final prefs = await SharedPreferences.getInstance();
-      final seenIds = (prefs.getStringList('driver_seen_notification_ids') ?? <String>[]).toSet();
-      final allSeen = prefs.getBool('driver_all_notifications_seen') ?? false;
-
-      final res = await getDriverNotificationsByTab(tab: 'booking_requests');
-      if (res['success'] == true && res['counts'] is Map) {
-        final counts = res['counts'] as Map;
-        final bookingRequests = (counts['booking_requests'] as num?)?.toInt() ?? 0;
-        int unread = (counts['unreadCount'] as num?)?.toInt() ?? bookingRequests;
-
-        // If tabsData contains other notifications, filter out those seen locally
-        if (res['tabsData'] is Map && res['tabsData']['other'] is List) {
-          final otherList = res['tabsData']['other'] as List;
-          final unreadOther = otherList.where((item) {
-            if (item is Map) {
-              final id = item['id']?.toString() ?? item['_id']?.toString() ?? '';
-              final isRead = item['read'] == true;
-              final isUnread = item['unread'] == true || !isRead;
-              if (seenIds.contains(id)) return false;
-              return isUnread;
-            }
-            return false;
-          }).length;
-          return allSeen ? 0 : (bookingRequests + unreadOther);
-        }
-
-        if (allSeen) {
-          return 0;
-        }
-
-        return unread;
-      }
-
-      if (allSeen) {
-        return 0;
+      final res = await ApiService.get('/drivers/notifications/unread-count');
+      if (res['success'] == true) {
+        final data = res['data'] is Map ? res['data'] as Map : null;
+        final raw = res['unreadCount'] ??
+            res['unread'] ??
+            res['count'] ??
+            data?['unreadCount'] ??
+            data?['unread'];
+        if (raw is num) return raw.toInt();
+        return int.tryParse(raw?.toString() ?? '') ?? 0;
       }
     } catch (_) {}
     return 0;

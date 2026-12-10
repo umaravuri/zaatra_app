@@ -5,6 +5,8 @@ import '../../../../models/hotel_model.dart';
 import '../../../../models/ride_booking_model.dart';
 import '../../../../services/ride_service.dart';
 import '../../../widgets/custom_image_placeholder.dart';
+import '../../../../models/stay/stay_search_query.dart';
+import '../customer-stay/property_detail_screen_62.dart';
 import '../customer-stay/select_room_screen_54.dart';
 import 'customer_rate_ride_sheet.dart';
 import '../../shared/ride_messages_screen.dart';
@@ -242,7 +244,7 @@ class _LiveRideTrackingScreenState extends State<LiveRideTrackingScreen> {
     Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (context) => SelectRoomScreen(propertyId: hotel.id),
+        builder: (context) => PropertyDetailScreen(propertyId: hotel.id, query: const StaySearchQuery()),
       ),
     );
   }

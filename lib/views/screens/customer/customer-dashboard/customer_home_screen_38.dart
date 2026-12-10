@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/navigation/app_navigator.dart';
 import '../../../../models/hotel_model.dart';
+import '../../../../models/stay/stay_search_query.dart';
 import '../../../../models/heritage_place_model.dart';
 import '../../../../services/auth_service.dart';
 import '../../../../services/customer_location_tracking_service.dart';
@@ -50,6 +51,18 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
   List<HeritagePlace> _famousHeritagePlaces = [];
   bool _hasUnreadNotifications = true;
   bool _isLocationBannerVisible = false;
+
+  List<Hotel> get mockHotels => List.generate(
+        5,
+        (i) => Hotel(
+          id: 'stay_$i',
+          name: 'Zaatra Stay ${i + 1}',
+          location: 'Hyderabad',
+          pricePerNight: 2500,
+          rating: 4.5,
+          imageUrl: '',
+        ),
+      );
 
   @override
   void initState() {
@@ -395,7 +408,7 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
       context,
       MaterialPageRoute(
         builder: (context) => StaySearchResultsScreen(
-          locationName: category,
+          query: StaySearchQuery(destination: category),
         ),
       ),
     );
@@ -686,7 +699,7 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
       onTap: () {
         Navigator.push(
           context,
-          MaterialPageRoute(builder: (context) => const StaySearchResultsScreen()),
+          MaterialPageRoute(builder: (context) => const StaySearchResultsScreen(query: StaySearchQuery())),
         );
       },
       child: Container(
@@ -807,7 +820,7 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
         final targetHotel = item.hotelRef ?? mockHotels.first;
         Navigator.push(
           context,
-          MaterialPageRoute(builder: (context) => PropertyDetailScreen(propertyId: targetHotel.id)),
+          MaterialPageRoute(builder: (context) => PropertyDetailScreen(propertyId: targetHotel.id, query: const StaySearchQuery())),
         );
       },
       child: Container(
@@ -1065,7 +1078,7 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
                 context,
                 MaterialPageRoute(
                   builder: (context) => StaySearchResultsScreen(
-                    destinationCity: city['name'],
+                    query: StaySearchQuery(destination: (city['name'] ?? '').toString()),
                   ),
                 ),
               );

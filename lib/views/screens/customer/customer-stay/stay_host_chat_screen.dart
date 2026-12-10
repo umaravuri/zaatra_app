@@ -1,16 +1,24 @@
 import 'package:flutter/material.dart';
 import '../../../../core/constants/app_colors.dart';
+import '../../../../services/customer_stay_service.dart';
+import '../../../../models/stay/stay_booking_session.dart';
+import '../../../../models/stay/stay_search_query.dart';
+import 'stay_booking_summary_screen.dart';
 import 'stay_request_change_screen.dart';
 // import 'stay_checkout_screen_42.dart';
 
 class StayHostChatScreen extends StatefulWidget {
+  final String? bookingId;
   final String? propertyId;
   final String? propertyTitle;
+  final StayBookingSession? session;
 
   const StayHostChatScreen({
     super.key,
+    this.bookingId,
     this.propertyId,
     this.propertyTitle,
+    this.session,
   });
 
   @override
@@ -21,32 +29,54 @@ class _StayHostChatScreenState extends State<StayHostChatScreen> {
   final TextEditingController _messageController = TextEditingController();
   final ScrollController _scrollController = ScrollController();
 
-  final List<Map<String, dynamic>> _messages = [
-    {
-      'isMe': true,
-      'text': 'We stay coming from long distance can you decrease cost',
-      'time': '10:31 AM',
-    },
-    {
-      'isMe': false,
-      'text': 'We are giving, if you change rooms we will give here.',
-      'time': '10:31 AM',
-    },
-  ];
+  @override
+  void initState() {
+    super.initState();
+    if (widget.bookingId != null && widget.bookingId!.trim().isNotEmpty) {
+      _loadHostChat();
+    }
+  }
+
+  Future<void> _loadHostChat() async {
+    final res = await CustomerStayService.getHostChat(widget.bookingId!);
+    if (!mounted || res['success'] != true) return;
+    final rawMsgs = res['messages'];
+    if (rawMsgs is List) {
+      setState(() {
+        _messages
+          ..clear()
+          ..addAll(rawMsgs.whereType<Map>().map((m) => Map<String, dynamic>.from(m)));
+      });
+    }
+  }
+
+  final List<Map<String, dynamic>> _messages = [];
 
 
-  void _sendMessage() {
+  Future<void> _sendMessage() async {
     final text = _messageController.text.trim();
     if (text.isEmpty) return;
 
     setState(() {
       _messages.add({
         'isMe': true,
+        'sender': 'customer',
         'text': text,
-        'time': '10:35 AM',
+        'messageType': 'text',
+        'formattedTime': 'Now',
+        'time': 'Now',
       });
       _messageController.clear();
     });
+
+    if (widget.bookingId != null && widget.bookingId!.trim().isNotEmpty) {
+      final res = await CustomerStayService.sendHostChatMessage(widget.bookingId!, text);
+      if (mounted && res['success'] != true) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(res['message']?.toString() ?? 'Failed to send message.')),
+        );
+      }
+    }
 
     Future.delayed(const Duration(milliseconds: 100), () {
       if (_scrollController.hasClients) {
@@ -149,8 +179,8 @@ class _StayHostChatScreenState extends State<StayHostChatScreen> {
                   // Chat Message Bubbles matching request 4.png
                   ..._messages.map((msg) {
                     final isMe = msg['isMe'] as bool;
-                    final text = msg['text'] as String;
-                    final time = msg['time'] as String;
+                    final text = (msg['text'] ?? '').toString();
+                    final time = (msg['time'] ?? msg['formattedTime'] ?? '').toString();
 
                     return Align(
                       alignment: isMe ? Alignment.centerRight : Alignment.centerLeft,
@@ -348,7 +378,7 @@ class _StayHostChatScreenState extends State<StayHostChatScreen> {
                   onPressed: () {
                     Navigator.push(
                       context,
-                      MaterialPageRoute(builder: (_) => const StayRequestChangeScreen()),
+                      MaterialPageRoute(builder: (_) => StayRequestChangeScreen(bookingId: widget.bookingId)),
                     );
                   },
                   style: OutlinedButton.styleFrom(
@@ -369,9 +399,30 @@ class _StayHostChatScreenState extends State<StayHostChatScreen> {
               const SizedBox(width: 10),
               Expanded(
                 child: ElevatedButton(
-                  onPressed: () {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('Checkout is temporarily unavailable')),
+                  onPressed: () async {
+                    if (widget.bookingId != null && widget.bookingId!.trim().isNotEmpty) {
+                      final res = await CustomerStayService.acceptHostProposal(widget.bookingId!);
+                      if (!mounted) return;
+                      if (res['success'] != true) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(content: Text(res['message']?.toString() ?? 'Could not accept proposal.')),
+                        );
+                        return;
+                      }
+                    }
+                    if (!mounted) return;
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => StayBookingSummaryScreen(
+                          session: widget.session ??
+                              StayBookingSession(
+                                propertyId: widget.propertyId ?? '',
+                                propertyTitle: widget.propertyTitle ?? '',
+                                query: const StaySearchQuery(),
+                              ),
+                        ),
+                      ),
                     );
                   },
                   style: ElevatedButton.styleFrom(
