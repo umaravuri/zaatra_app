@@ -134,7 +134,7 @@ class _HostEventScreen13CapacityStageDiningState
                       children: [
                         Text(
                           'What is the guest hall seating capacity?',
-                          style: GoogleFonts.poppins(
+                          style: TextStyle(
                             fontSize: 15,
                             fontWeight: FontWeight.w600,
                             color: const Color(0xFF1E1E24),
@@ -146,7 +146,7 @@ class _HostEventScreen13CapacityStageDiningState
 
                         Text(
                           'What is the guest hall capacity?',
-                          style: GoogleFonts.poppins(
+                          style: TextStyle(
                             fontSize: 15,
                             fontWeight: FontWeight.w600,
                             color: const Color(0xFF1E1E24),
@@ -162,7 +162,7 @@ class _HostEventScreen13CapacityStageDiningState
                         // Stage Location
                         Text(
                           'Where is the stage located?',
-                          style: GoogleFonts.poppins(
+                          style: TextStyle(
                             fontSize: 15,
                             fontWeight: FontWeight.w600,
                             color: const Color(0xFF1E1E24),
@@ -197,7 +197,7 @@ class _HostEventScreen13CapacityStageDiningState
 
                         Text(
                           'What is the size of stage? (optional)',
-                          style: GoogleFonts.poppins(
+                          style: TextStyle(
                             fontSize: 14,
                             fontWeight: FontWeight.w500,
                             color: const Color(0xFF2E2E38),
@@ -235,7 +235,7 @@ class _HostEventScreen13CapacityStageDiningState
                         // Dining Area
                         Text(
                           'The Dining Area is already covered in Event Hall Area?',
-                          style: GoogleFonts.poppins(
+                          style: TextStyle(
                             fontSize: 15,
                             fontWeight: FontWeight.w600,
                             color: const Color(0xFF1E1E24),
@@ -258,7 +258,7 @@ class _HostEventScreen13CapacityStageDiningState
 
                         Text(
                           'Where do guest eat?',
-                          style: GoogleFonts.poppins(
+                          style: TextStyle(
                             fontSize: 15,
                             fontWeight: FontWeight.w600,
                             color: const Color(0xFF1E1E24),
@@ -291,7 +291,7 @@ class _HostEventScreen13CapacityStageDiningState
 
                         Text(
                           'What is the size of dining area (optional)',
-                          style: GoogleFonts.poppins(
+                          style: TextStyle(
                             fontSize: 14,
                             fontWeight: FontWeight.w500,
                             color: const Color(0xFF2E2E38),
@@ -325,7 +325,7 @@ class _HostEventScreen13CapacityStageDiningState
 
                         Text(
                           'What is the guest Dining capacity?',
-                          style: GoogleFonts.poppins(
+                          style: TextStyle(
                             fontSize: 15,
                             fontWeight: FontWeight.w600,
                             color: const Color(0xFF1E1E24),
@@ -360,14 +360,14 @@ class _HostEventScreen13CapacityStageDiningState
   }) {
     return TextField(
       controller: controller,
-      style: GoogleFonts.poppins(
+      style: TextStyle(
         fontSize: 15,
         fontWeight: FontWeight.w500,
         color: const Color(0xFF1E1E24),
       ),
       decoration: InputDecoration(
         hintText: hint,
-        hintStyle: GoogleFonts.poppins(fontSize: 14, color: const Color(0xFFA0A0B0)),
+        hintStyle: TextStyle(fontSize: 14, color: const Color(0xFFA0A0B0)),
         contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
@@ -406,7 +406,7 @@ class _HostEventScreen13CapacityStageDiningState
             color: Color(0xFF1E1E24),
             size: 24,
           ),
-          style: GoogleFonts.poppins(
+          style: TextStyle(
             fontSize: 14,
             fontWeight: FontWeight.w400,
             color: const Color(0xFF1E1E24),
@@ -446,7 +446,7 @@ class _HostEventScreen13CapacityStageDiningState
             const SizedBox(width: 14),
             Text(
               title,
-              style: GoogleFonts.poppins(
+              style: TextStyle(
                 fontSize: 14,
                 fontWeight: FontWeight.w400,
                 color: const Color(0xFF1E1E24),
@@ -492,7 +492,7 @@ class _HostEventScreen13CapacityStageDiningState
             const SizedBox(width: 10),
             Text(
               title,
-              style: GoogleFonts.poppins(
+              style: TextStyle(
                 fontSize: 13.5,
                 fontWeight: FontWeight.w400,
                 color: const Color(0xFF2E2E38),

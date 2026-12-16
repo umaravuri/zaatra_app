@@ -254,7 +254,7 @@ class _HostVenueRatesViewState extends State<HostVenueRatesView> {
               child: ChoiceChip(
                 label: Text(
                   h,
-                  style: GoogleFonts.poppins(
+                  style: TextStyle(
                     fontSize: 13,
                     color: h == _hall ? Colors.white : _kInk,
                   ),
@@ -308,7 +308,7 @@ class _HostVenueRatesViewState extends State<HostVenueRatesView> {
                 child: Center(
                   child: Text(
                     '${_kMonths[_month.month - 1]} ${_month.year}',
-                    style: GoogleFonts.poppins(
+                    style: TextStyle(
                       fontSize: 15,
                       fontWeight: FontWeight.w600,
                       color: _kInk,
@@ -327,7 +327,7 @@ class _HostVenueRatesViewState extends State<HostVenueRatesView> {
               for (final w in _kWeekdays)
                 Expanded(
                   child: Center(
-                    child: Text(w, style: GoogleFonts.poppins(fontSize: 11, color: _kMuted)),
+                    child: Text(w, style: TextStyle(fontSize: 11, color: _kMuted)),
                   ),
                 ),
             ],
@@ -343,7 +343,7 @@ class _HostVenueRatesViewState extends State<HostVenueRatesView> {
               padding: const EdgeInsets.symmetric(vertical: 20),
               child: Column(
                 children: [
-                  Text(_error!, textAlign: TextAlign.center, style: GoogleFonts.poppins(fontSize: 13)),
+                  Text(_error!, textAlign: TextAlign.center, style: TextStyle(fontSize: 13)),
                   TextButton(onPressed: _load, child: const Text('Retry')),
                 ],
               ),
@@ -379,7 +379,7 @@ class _HostVenueRatesViewState extends State<HostVenueRatesView> {
         child: Center(
           child: Text(
             '${d.day}',
-            style: GoogleFonts.poppins(
+            style: TextStyle(
               fontSize: 12,
               fontWeight: FontWeight.w500,
               color: _kMuted.withValues(alpha: 0.45),
@@ -389,7 +389,7 @@ class _HostVenueRatesViewState extends State<HostVenueRatesView> {
       );
     }
     final day = _days[_iso(d)] ?? _days[_shortIso(d)];
-    final small = GoogleFonts.poppins(fontSize: 9, color: _kPurple, height: 1.2);
+    final small = TextStyle(fontSize: 9, color: _kPurple, height: 1.2);
     final List<Widget> priceWidgets;
     if (_isEvent) {
       final s1 = day is Map && day['slot1'] is num ? _k(day['slot1'] as num) : '-';
@@ -410,7 +410,7 @@ class _HostVenueRatesViewState extends State<HostVenueRatesView> {
         children: [
           Text(
             '${d.day}',
-            style: GoogleFonts.poppins(fontSize: 12, fontWeight: FontWeight.w600, color: _kInk),
+            style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: _kInk),
           ),
           ...priceWidgets,
         ],
@@ -429,9 +429,9 @@ class _HostVenueRatesViewState extends State<HostVenueRatesView> {
       _dateField(_to, () => _pickDate(false)),
       if (_isEvent) ...[
         const HostQuestion('1st Slot', topSpace: 14),
-        HostTextField(controller: _slot1Ctrl, hint: '₹ 85,000', numeric: true),
+        HostTextField(controller: _slot1Ctrl, hint: '₹ 85,000', numeric: true, maxLength: 8),
         const HostQuestion('2nd Slot', topSpace: 14),
-        HostTextField(controller: _slot2Ctrl, hint: '₹ 90,000', numeric: true),
+        HostTextField(controller: _slot2Ctrl, hint: '₹ 90,000', numeric: true, maxLength: 8),
       ] else ...[
         const HostQuestion('Price', topSpace: 14),
         HostTextField(
@@ -445,7 +445,7 @@ class _HostVenueRatesViewState extends State<HostVenueRatesView> {
             padding: const EdgeInsets.only(top: 4),
             child: Text(
               '₹ ${_inr(int.parse(_stayCtrl.text))}',
-              style: GoogleFonts.poppins(fontSize: 12, color: _kMuted),
+              style: TextStyle(fontSize: 12, color: _kMuted),
             ),
           ),
       ],
@@ -472,7 +472,7 @@ class _HostVenueRatesViewState extends State<HostVenueRatesView> {
             Expanded(
               child: Text(
                 d == null ? 'Select date' : '${_short(d)}, ${d.year}',
-                style: GoogleFonts.poppins(
+                style: TextStyle(
                   fontSize: 15,
                   fontWeight: FontWeight.w500,
                   color: d == null ? _kMuted : _kInk,
@@ -516,7 +516,7 @@ class _RatesResultPage extends StatelessWidget {
                     Text(
                       'Rates changed successfully',
                       textAlign: TextAlign.center,
-                      style: GoogleFonts.poppins(
+                      style: TextStyle(
                         fontSize: 20,
                         fontWeight: FontWeight.w600,
                         color: _kInk,

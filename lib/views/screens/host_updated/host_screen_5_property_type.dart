@@ -168,7 +168,7 @@ class _HostScreen5PropertyTypeState extends State<HostScreen5PropertyType> {
                     const SizedBox(height: 8),
                     Text(
                       'List your property on zatara and start your bookings?',
-                      style: GoogleFonts.poppins(
+                      style: TextStyle(
                         fontSize: 16,
                         fontWeight: FontWeight.w600,
                         color: const Color(0xFF1E1E24),
@@ -178,7 +178,7 @@ class _HostScreen5PropertyTypeState extends State<HostScreen5PropertyType> {
                     const SizedBox(height: 8),
                     Text(
                       'To get started, choose the type of property you want to list',
-                      style: GoogleFonts.poppins(
+                      style: TextStyle(
                         fontSize: 14,
                         fontWeight: FontWeight.w400,
                         color: const Color(0xFF757585),
@@ -237,11 +237,10 @@ class _HostScreen5PropertyTypeState extends State<HostScreen5PropertyType> {
                                 ),
                                 const SizedBox(width: 10),
                                 Expanded(
-                                  child: Text(
-                                    title,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: GoogleFonts.poppins(
+                                  child: _AutoScrollText(
+                                    text: title,
+                                    active: isSelected,
+                                    style: TextStyle(
                                       fontSize: 14,
                                       fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
                                       color: const Color(0xFF1E1E24),
@@ -271,6 +270,86 @@ class _HostScreen5PropertyTypeState extends State<HostScreen5PropertyType> {
           ],
         ),
       ),
+    );
+  }
+}
+
+class _AutoScrollText extends StatefulWidget {
+  const _AutoScrollText({required this.text, required this.active, required this.style});
+  final String text;
+  final bool active;
+  final TextStyle style;
+
+  @override
+  State<_AutoScrollText> createState() => _AutoScrollTextState();
+}
+
+class _AutoScrollTextState extends State<_AutoScrollText> {
+  final _ctrl = ScrollController();
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.active) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _loop());
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant _AutoScrollText oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.active && !oldWidget.active) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _loop());
+    } else if (!widget.active && oldWidget.active && _ctrl.hasClients) {
+      _ctrl.jumpTo(0);
+    }
+  }
+
+  Future<void> _loop() async {
+    while (mounted && widget.active) {
+      await Future.delayed(const Duration(milliseconds: 100));
+      if (!mounted || !widget.active || !_ctrl.hasClients) break;
+      final max = _ctrl.position.maxScrollExtent;
+      if (max <= 0) break;
+      await _ctrl.animateTo(
+        max,
+        duration: Duration(milliseconds: (max * 28).round().clamp(1200, 5000)),
+        curve: Curves.linear,
+      );
+      if (!mounted || !widget.active || !_ctrl.hasClients) break;
+      _ctrl.jumpTo(0);
+    }
+  }
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final tp = TextPainter(
+          text: TextSpan(text: widget.text, style: widget.style),
+          maxLines: 1,
+          textDirection: TextDirection.ltr,
+        )..layout();
+        final overflows = tp.width > constraints.maxWidth;
+        if (!overflows) {
+          return Text(widget.text, maxLines: 1, style: widget.style);
+        }
+        return SingleChildScrollView(
+          controller: _ctrl,
+          scrollDirection: Axis.horizontal,
+          child: Text(
+            widget.active ? '${widget.text}     ${widget.text}' : widget.text,
+            maxLines: 1,
+            style: widget.style,
+          ),
+        );
+      },
     );
   }
 }

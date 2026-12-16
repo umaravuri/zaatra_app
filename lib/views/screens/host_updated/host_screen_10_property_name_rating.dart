@@ -123,7 +123,7 @@ class _HostScreen10PropertyNameRatingState extends State<HostScreen10PropertyNam
                     const SizedBox(height: 10),
                     Text(
                       'Enter your property name',
-                      style: GoogleFonts.poppins(
+                      style: TextStyle(
                         fontSize: 14,
                         fontWeight: FontWeight.w500,
                         color: const Color(0xFF1E1E24),
@@ -138,14 +138,14 @@ class _HostScreen10PropertyNameRatingState extends State<HostScreen10PropertyNam
                       ),
                       child: TextField(
                         controller: _nameController,
-                        style: GoogleFonts.poppins(
+                        style: TextStyle(
                           fontSize: 14,
                           color: const Color(0xFF1E1E24),
                         ),
                         decoration: InputDecoration(
                           contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
                           hintText: 'Hall 1',
-                          hintStyle: GoogleFonts.poppins(
+                          hintStyle: TextStyle(
                             fontSize: 14,
                             color: const Color(0xFFA0A0B2),
                           ),
@@ -156,7 +156,7 @@ class _HostScreen10PropertyNameRatingState extends State<HostScreen10PropertyNam
                     const SizedBox(height: 10),
                     Text(
                       'This name will be seen by guests when they search for a place to stay.',
-                      style: GoogleFonts.poppins(
+                      style: TextStyle(
                         fontSize: 13,
                         color: const Color(0xFF555566),
                         height: 1.4,
@@ -165,7 +165,7 @@ class _HostScreen10PropertyNameRatingState extends State<HostScreen10PropertyNam
                     const SizedBox(height: 6),
                     RichText(
                       text: TextSpan(
-                        style: GoogleFonts.poppins(fontSize: 12, color: const Color(0xFF757585), height: 1.4),
+                        style: TextStyle(fontSize: 12, color: const Color(0xFF757585), height: 1.4),
                         children: const [
                           TextSpan(
                             text: 'Example : ',
@@ -182,7 +182,7 @@ class _HostScreen10PropertyNameRatingState extends State<HostScreen10PropertyNam
                     const SizedBox(height: 12),
                     Text(
                       'What is Star rating of your Property?',
-                      style: GoogleFonts.poppins(
+                      style: TextStyle(
                         fontSize: 14,
                         fontWeight: FontWeight.w600,
                         color: const Color(0xFF1E1E24),
@@ -200,7 +200,7 @@ class _HostScreen10PropertyNameRatingState extends State<HostScreen10PropertyNam
                     const SizedBox(height: 12),
                     Text(
                       'Are you a property management company or party of a group or chain?',
-                      style: GoogleFonts.poppins(
+                      style: TextStyle(
                         fontSize: 14,
                         fontWeight: FontWeight.w600,
                         color: const Color(0xFF1E1E24),
@@ -263,7 +263,7 @@ class _HostScreen10PropertyNameRatingState extends State<HostScreen10PropertyNam
             if (stars == 0)
               Text(
                 'N/A',
-                style: GoogleFonts.poppins(
+                style: TextStyle(
                   fontSize: 13,
                   fontWeight: FontWeight.w500,
                   color: const Color(0xFF555566),
@@ -311,7 +311,7 @@ class _HostScreen10PropertyNameRatingState extends State<HostScreen10PropertyNam
             const SizedBox(width: 12),
             Text(
               title,
-              style: GoogleFonts.poppins(
+              style: TextStyle(
                 fontSize: 13,
                 fontWeight: FontWeight.w400,
                 color: const Color(0xFF555566),

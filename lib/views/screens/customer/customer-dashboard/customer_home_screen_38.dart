@@ -1,12 +1,16 @@
 import 'package:flutter/material.dart';
+import '../../../../services/customer_payment_request_service.dart';
+import '../../../../services/ride_socket_service.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/navigation/app_navigator.dart';
+import '../../../../models/customer_dashboard_models.dart';
 import '../../../../models/hotel_model.dart';
 import '../../../../models/stay/stay_search_query.dart';
 import '../../../../models/heritage_place_model.dart';
 import '../../../../services/auth_service.dart';
+import '../../../../services/customer_dashboard_service.dart';
 import '../../../../services/customer_location_tracking_service.dart';
 import '../../../../services/customer_notification_service.dart';
 import '../../../../services/google_maps_service.dart';
@@ -51,6 +55,16 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
   List<HeritagePlace> _famousHeritagePlaces = [];
   bool _hasUnreadNotifications = true;
   bool _isLocationBannerVisible = false;
+  CustomerDashboardResponse? _dashboard;
+
+  Future<void> _loadDashboard() async {
+    try {
+      final res = await CustomerDashboardService.getDashboard();
+      if (mounted) {
+        setState(() => _dashboard = res);
+      }
+    } catch (_) {}
+  }
 
   List<Hotel> get mockHotels => List.generate(
         5,
@@ -76,6 +90,19 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
     _loadFeaturedHeritagePlace();
     _initCurrentLocation();
     _checkUnreadNotifications();
+    _loadDashboard();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      CustomerPaymentRequestService.instance.checkPendingRequests();
+    });
+    RideSocketService.socket?.on('booking:payment_requested', _onPaymentRequested);
+  }
+
+  void _onPaymentRequested(dynamic data) {
+    if (!mounted || data is! Map) return;
+    CustomerPaymentRequestService.instance.handleIncomingRequest(
+      Map<String, dynamic>.from(data),
+      context: context,
+    );
   }
 
   bool _isLocationPopupOpen = false;
@@ -258,8 +285,27 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
                 },
               ),
               Expanded(
-                child: SingleChildScrollView(
-                  child: Column(
+                child: Stack(
+                  children: [
+                    Positioned(
+                      left: 0,
+                      right: 0,
+                      bottom: 0,
+                      child: IgnorePointer(
+                        child: Image.asset(
+                          'assets/images/image 31.png',
+                          width: double.infinity,
+                          fit: BoxFit.fitWidth,
+                          alignment: Alignment.bottomCenter,
+                          errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+                        ),
+                      ),
+                    ),
+                    RefreshIndicator(
+                      onRefresh: _loadDashboard,
+                      child: SingleChildScrollView(
+                        physics: const AlwaysScrollableScrollPhysics(),
+                        child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       // 1. Top Purple Header Section with 3 Hero Cards matching 38.png
@@ -280,116 +326,139 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
                             const SizedBox(height: 20),
 
                             // Section 1: Recent Search
-                            _buildSectionHeader(
-                              'Recent Search',
-                              onViewAll: () => _navigateToStayResults('Recent Search'),
-                            ),
-                            const SizedBox(height: 12),
-                            _buildPropertyCarousel(
-                              items: _getRecentSearchItems(),
-                              carouselHeight: 250,
-                            ),
+                            if ((_dashboard?.recentSearches ?? []).isNotEmpty) ...[
+                              _buildSectionHeader(
+                                'Recent Search',
+                                onViewAll: () => _navigateToStayResults('Recent Search'),
+                              ),
+                              const SizedBox(height: 6),
+                              _buildPropertyCarousel(
+                                items: _getRecentSearchItems(),
+                                carouselHeight: 250,
+                              ),
+                            ],
 
-                            const SizedBox(height: 24),
+                            const SizedBox(height: 6),
 
                             // Section 2: Recent Cities
-                            _buildSectionHeader(
-                              'Recent Cities',
-                              onViewAll: () {
-                                Navigator.push(
-                                  context,
-                                  MaterialPageRoute(
-                                    builder: (context) => const CityDetailScreen(city: 'Hyderabad'),
-                                  ),
-                                );
-                              },
-                            ),
-                            const SizedBox(height: 12),
+                            if ((_dashboard?.recentCities ?? []).isNotEmpty) ...[
+                              _buildSectionHeader(
+                                'Recent Cities',
+                                onViewAll: () {
+                                  Navigator.push(
+                                    context,
+                                    MaterialPageRoute(
+                                      builder: (context) => const CityDetailScreen(city: 'Hyderabad'),
+                                    ),
+                                  );
+                                },
+                              ),
+                            ],
+                            const SizedBox(height: 6),
                             _buildRecentCitiesCarousel(),
 
-                            const SizedBox(height: 24),
+                            const SizedBox(height: 6),
 
                             // Section 3: Hotels
-                            _buildSectionHeader(
-                              'Hotels',
-                              onViewAll: () => _navigateToStayResults('Hotels'),
-                            ),
-                            const SizedBox(height: 12),
-                            _buildPropertyCarousel(
-                              items: _getHotelItems(),
-                              carouselHeight: 250,
-                            ),
+                            if ((_dashboard?.hotels ?? []).isNotEmpty) ...[
+                              _buildSectionHeader(
+                                'Hotels',
+                                onViewAll: () => _navigateToStayResults('Hotels'),
+                              ),
+                              const SizedBox(height: 6),
+                              _buildPropertyCarousel(
+                                items: _getHotelItems(),
+                                carouselHeight: 250,
+                              ),
+                              const SizedBox(height: 6),
+                            ],
 
-                            const SizedBox(height: 24),
+                            const SizedBox(height: 6),
 
                             // Section 4: Resorts
-                            _buildSectionHeader(
-                              'Resorts',
-                              onViewAll: () => _navigateToStayResults('Resorts'),
-                            ),
-                            const SizedBox(height: 12),
-                            _buildPropertyCarousel(
-                              items: _getResortItems(),
-                              carouselHeight: 250,
-                            ),
+                            if ((_dashboard?.resorts ?? []).isNotEmpty) ...[
+                              _buildSectionHeader(
+                                'Resorts',
+                                onViewAll: () => _navigateToStayResults('Resorts'),
+                              ),
+                              const SizedBox(height: 6),
+                              _buildPropertyCarousel(
+                                items: _getResortItems(),
+                                carouselHeight: 250,
+                              ),
+                              const SizedBox(height: 6),
+                            ],
 
-                            const SizedBox(height: 24),
+                            const SizedBox(height: 6),
 
                             // Section 5: Banquet Halls
-                            _buildSectionHeader(
-                              'Banquet Halls',
-                              onViewAll: () => _navigateToStayResults('Banquet Halls'),
-                            ),
-                            const SizedBox(height: 12),
-                            _buildPropertyCarousel(
-                              items: _getBanquetHallItems(),
-                              carouselHeight: 250,
-                            ),
+                            if ((_dashboard?.banquetHalls ?? []).isNotEmpty) ...[
+                              _buildSectionHeader(
+                                'Banquet Halls',
+                                onViewAll: () => _navigateToStayResults('Banquet Halls'),
+                              ),
+                              const SizedBox(height: 6),
+                              _buildPropertyCarousel(
+                                items: _getBanquetHallItems(),
+                                carouselHeight: 250,
+                              ),
+                              const SizedBox(height: 6),
+                            ],
 
-                            const SizedBox(height: 24),
+                            const SizedBox(height: 6),
 
                             // Section 6: Farms Stays
-                            _buildSectionHeader(
-                              'Farms Stays',
-                              onViewAll: () => _navigateToStayResults('Farms Stays'),
-                            ),
-                            const SizedBox(height: 12),
-                            _buildPropertyCarousel(
-                              items: _getFarmStayItems(),
-                              carouselHeight: 250,
-                            ),
+                            if ((_dashboard?.farmStays ?? []).isNotEmpty) ...[
+                              _buildSectionHeader(
+                                'Farms Stays',
+                                onViewAll: () => _navigateToStayResults('Farms Stays'),
+                              ),
+                              const SizedBox(height: 6),
+                              _buildPropertyCarousel(
+                                items: _getFarmStayItems(),
+                                carouselHeight: 250,
+                              ),
+                            ],
 
-                            const SizedBox(height: 24),
+                            const SizedBox(height: 6),
 
                             // Section 7: Heritage & Historic
-                            _buildSectionHeader(
-                              'Heritage & Historic',
-                              onViewAll: () {
-                                Navigator.push(
-                                  context,
-                                  MaterialPageRoute(builder: (context) => const HeritagePlacesScreen()),
-                                );
-                              },
-                            ),
-                            const SizedBox(height: 12),
+                            if ((_dashboard?.heritagePlaces ?? []).isNotEmpty) ...[
+                              _buildSectionHeader(
+                                'Heritage & Historic',
+                                onViewAll: () {
+                                  Navigator.push(
+                                    context,
+                                    MaterialPageRoute(builder: (context) => const HeritagePlacesScreen()),
+                                  );
+                                },
+                              ),
+                            ],
+                            const SizedBox(height: 6),
                             _buildHeritageCarousel(),
 
-                            const SizedBox(height: 24),
+                            const SizedBox(height: 6),
 
                             // Section 8: Reviews
-                            _buildSectionHeader(
-                              'Reviews',
-                              onViewAll: () => _navigateToStayResults('Reviews'),
-                            ),
-                            const SizedBox(height: 12),
-                            _buildReviewsCarousel(),
+                            if ((_dashboard?.reviews ?? []).isNotEmpty) ...[
+                              _buildSectionHeader(
+                                'Reviews',
+                                onViewAll: () => _navigateToStayResults('Reviews'),
+                              ),
+                              const SizedBox(height: 6),
+                              _buildReviewsCarousel(),
+                              const SizedBox(height: 6),
+                            ],
 
-                            const SizedBox(height: 28),
+                            const SizedBox(height: 18),
                           ],
                         ),
                       ),
                     ],
                   ),
+                ),
+                    ),
+                  ],
                 ),
               ),
 
@@ -416,26 +485,35 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
 
   // 1. Top Purple Header Section matching 38.png
   Widget _buildTopHeader() {
-    return Container(
-      width: double.infinity,
-      decoration: const BoxDecoration(
-        gradient: LinearGradient(
-          colors: [Color(0xFF6B3EE8), Color(0xFF5328B8)],
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
+    return Stack(
+      children: [
+        Positioned(
+          top: 0,
+          left: 0,
+          right: 0,
+          bottom: 72,
+          child: Container(
+            width: double.infinity,
+            decoration: const BoxDecoration(
+              gradient: LinearGradient(
+                colors: [Color(0xFF6B3EE8), Color(0xFF5328B8)],
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+              ),
+              borderRadius: BorderRadius.only(
+                bottomLeft: Radius.circular(28),
+                bottomRight: Radius.circular(28),
+              ),
+            ),
+          ),
         ),
-        borderRadius: BorderRadius.only(
-          bottomLeft: Radius.circular(28),
-          bottomRight: Radius.circular(28),
-        ),
-      ),
-      child: SafeArea(
-        top: !_isLocationBannerVisible,
-        bottom: false,
-        child: Padding(
-          padding: EdgeInsets.fromLTRB(16, _isLocationBannerVisible ? 10 : 12, 16, 20),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+        SafeArea(
+          top: !_isLocationBannerVisible,
+          bottom: false,
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(16, _isLocationBannerVisible ? 10 : 12, 16, 12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               // Greeting & Profile Row
               Row(
@@ -594,6 +672,7 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
           ),
         ),
       ),
+      ],
     );
   }
 
@@ -695,14 +774,7 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
 
   // 2. Explore Your Next Destination Promo Banner matching 38.png
   Widget _buildPromoBanner() {
-    return GestureDetector(
-      onTap: () {
-        Navigator.push(
-          context,
-          MaterialPageRoute(builder: (context) => const StaySearchResultsScreen(query: StaySearchQuery())),
-        );
-      },
-      child: Container(
+    return Container(
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(16),
           boxShadow: [
@@ -755,7 +827,6 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
             ),
           ),
         ),
-      ),
     );
   }
 
@@ -817,10 +888,14 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
   Widget _buildPropertyCard(DashboardPropertyData item, bool isFav) {
     return GestureDetector(
       onTap: () {
-        final targetHotel = item.hotelRef ?? mockHotels.first;
         Navigator.push(
           context,
-          MaterialPageRoute(builder: (context) => PropertyDetailScreen(propertyId: targetHotel.id, query: const StaySearchQuery())),
+          MaterialPageRoute(
+            builder: (context) => PropertyDetailScreen(
+              propertyId: item.id,
+              query: const StaySearchQuery(),
+            ),
+          ),
         );
       },
       child: Container(
@@ -1056,387 +1131,79 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
 
   // 5. Recent Cities Carousel matching 38.png
   Widget _buildRecentCitiesCarousel() {
-    final cities = [
-      {'name': 'Hyderabaad', 'image': 'assets/images/customer_dashboard_stay_sample.png'},
-      {'name': 'Goa', 'image': 'assets/images/customer_dashboard_stay_sample.png'},
-      {'name': 'Jaipur', 'image': 'assets/images/customer_dashboard_stay_sample.png'},
-      {'name': 'Bengaluru', 'image': 'assets/images/customer_dashboard_stay_sample.png'},
-    ];
-
+    final cities = _dashboard?.recentCities ?? [];
+    if (cities.isEmpty) return const SizedBox.shrink();
     return SizedBox(
-      height: 175,
+      height: 110,
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
         itemCount: cities.length,
-        separatorBuilder: (_, __) => const SizedBox(width: 14),
+        separatorBuilder: (_, __) => const SizedBox(width: 12),
         itemBuilder: (context, index) {
-          final city = cities[index];
-          final isFav = _favoriteIds.contains('city_${city['name']}');
+          final c = cities[index];
           return GestureDetector(
-            onTap: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (context) => StaySearchResultsScreen(
-                    query: StaySearchQuery(destination: (city['name'] ?? '').toString()),
-                  ),
+            onTap: () => _navigateToStayResults(c.city),
+            child: Column(
+              children: [
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(14),
+                  child: c.image.startsWith('http')
+                      ? Image.network(c.image, width: 78, height: 78, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const Icon(Icons.location_city, size: 40))
+                      : const Icon(Icons.location_city, size: 40),
                 ),
-              );
-            },
-            child: SizedBox(
-              width: 168,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Stack(
-                    children: [
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(14),
-                        child: Image.asset(
-                          city['image']!,
-                          height: 140,
-                          width: double.infinity,
-                          fit: BoxFit.cover,
-                          errorBuilder: (_, __, ___) => Container(
-                            height: 140,
-                            color: const Color(0xFFF3EDF7),
-                            child: const Center(
-                              child: Icon(Icons.location_city_rounded, size: 36, color: AppColors.primary),
-                            ),
-                          ),
-                        ),
-                      ),
-                      Positioned(
-                        top: 8,
-                        right: 8,
-                        child: GestureDetector(
-                          onTap: () => _toggleFavorite('city_${city['name']}'),
-                          child: Container(
-                            padding: const EdgeInsets.all(5),
-                            decoration: const BoxDecoration(
-                              color: Colors.white,
-                              shape: BoxShape.circle,
-                            ),
-                            child: Icon(
-                              isFav ? Icons.favorite_rounded : Icons.favorite_outline_rounded,
-                              color: const Color(0xFFFF5252),
-                              size: 15,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  Row(
-                    children: [
-                      const Icon(Icons.location_on_outlined, size: 14, color: AppColors.textPrimary),
-                      const SizedBox(width: 4),
-                      Expanded(
-                        child: Text(
-                          city['name']!,
-                          style: const TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w500,
-                            color: AppColors.textPrimary,
-                          ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
+                const SizedBox(height: 6),
+                Text(c.city, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+              ],
             ),
           );
         },
       ),
     );
   }
-
-  // 6. Heritage & Historic Carousel matching 38.png
   Widget _buildHeritageCarousel() {
-    final heritageItems = [
-      {
-        'id': 'HP-MAN-1',
-        'title': 'Manchariala Fort',
-        'location': 'Hyderabad , telengana',
-        'rating': '★ 4.2 (70 reviews)',
-        'distance': '5 KM away',
-        'image': 'assets/images/customer_dashboard_heritage_sample.png',
-      },
-      {
-        'id': 'HP-MAN-2',
-        'title': 'Golconda Fort Heritage',
-        'location': 'Hyderabad , telengana',
-        'rating': '★ 4.8 (120 reviews)',
-        'distance': '12 KM away',
-        'image': 'assets/images/customer_dashboard_heritage_sample.png',
-      },
-    ];
-
-    return SizedBox(
-      height: 250,
-      child: ListView.separated(
-        scrollDirection: Axis.horizontal,
-        itemCount: heritageItems.length,
-        separatorBuilder: (_, __) => const SizedBox(width: 14),
-        itemBuilder: (context, index) {
-          final item = heritageItems[index];
-          return GestureDetector(
-            onTap: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (context) => HeritageDetailScreen(
-                    placeId: item['id']!,
-                    initialPlace: _featuredHeritagePlace,
-                  ),
-                ),
-              );
-            },
-            child: Container(
-              width: 185,
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: AppColors.border.withValues(alpha: 0.6)),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.03),
-                    blurRadius: 8,
-                    offset: const Offset(0, 2),
-                  ),
-                ],
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Stack(
-                    children: [
-                      ClipRRect(
-                        borderRadius: const BorderRadius.only(
-                          topLeft: Radius.circular(16),
-                          topRight: Radius.circular(16),
-                        ),
-                        child: Image.asset(
-                          item['image']!,
-                          height: 140,
-                          width: double.infinity,
-                          fit: BoxFit.cover,
-                          errorBuilder: (_, __, ___) => Container(
-                            height: 140,
-                            color: const Color(0xFFF3EDF7),
-                            child: const Center(
-                              child: Icon(Icons.castle_rounded, size: 36, color: AppColors.primary),
-                            ),
-                          ),
-                        ),
-                      ),
-                      Positioned(
-                        top: 8,
-                        right: 8,
-                        child: Container(
-                          padding: const EdgeInsets.all(5),
-                          decoration: const BoxDecoration(
-                            color: Colors.white,
-                            shape: BoxShape.circle,
-                          ),
-                          child: const Icon(Icons.share_outlined, color: AppColors.textPrimary, size: 14),
-                        ),
-                      ),
-                    ],
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          item['title']!,
-                          style: const TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.bold,
-                            color: AppColors.textPrimary,
-                          ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        const SizedBox(height: 3),
-                        Row(
-                          children: [
-                            const Icon(Icons.location_on_outlined, size: 11, color: Color(0xFFFF5252)),
-                            const SizedBox(width: 2),
-                            Expanded(
-                              child: Text(
-                                item['location']!,
-                                style: const TextStyle(fontSize: 10, color: AppColors.textSecondary),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 5),
-                        Row(
-                          children: [
-                            Text(
-                              item['rating']!,
-                              style: const TextStyle(fontSize: 9.5, fontWeight: FontWeight.bold, color: Color(0xFFE65100)),
-                            ),
-                            const SizedBox(width: 6),
-                            Text(
-                              item['distance']!,
-                              style: const TextStyle(fontSize: 9.5, color: AppColors.textSecondary),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          );
-        },
-      ),
+    final items = _dashboard?.heritagePlaces ?? [];
+    if (items.isEmpty) return const SizedBox.shrink();
+    return _buildPropertyCarousel(
+      items: _mapDashboardCards(items),
+      carouselHeight: 250,
     );
   }
-
-  // 7. Reviews Carousel matching 38.png
   Widget _buildReviewsCarousel() {
-    final reviews = [
-      {
-        'title': 'Sri Sai Hotel & Resorts',
-        'quote': 'Its very good resort & nice amenities',
-        'author': 'Mr . Kumar , Hyderabad.',
-        'rating': '4.2',
-        'image': 'assets/images/customer_dashboard_heritage_sample.png',
-      },
-      {
-        'title': 'Sri Sai Hotel & Resorts',
-        'quote': 'Its very good resort & nice amenities',
-        'author': 'Mr . Kumar , Hyderabad.',
-        'rating': '4.2',
-        'image': 'assets/images/customer_dashboard_heritage_sample.png',
-      },
-    ];
-
+    final revs = _dashboard?.reviews ?? [];
+    if (revs.isEmpty) return const SizedBox.shrink();
     return SizedBox(
-      height: 255,
+      height: 170,
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
-        itemCount: reviews.length,
-        separatorBuilder: (_, __) => const SizedBox(width: 14),
+        itemCount: revs.length,
+        separatorBuilder: (_, __) => const SizedBox(width: 12),
         itemBuilder: (context, index) {
-          final rev = reviews[index];
+          final r = revs[index];
           return Container(
-            width: 185,
+            width: 260,
+            padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
               color: Colors.white,
               borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: AppColors.border.withValues(alpha: 0.6)),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.03),
-                  blurRadius: 8,
-                  offset: const Offset(0, 2),
-                ),
-              ],
+              border: Border.all(color: const Color(0xFFEAE6F2)),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Stack(
+                Row(
                   children: [
-                    ClipRRect(
-                      borderRadius: const BorderRadius.only(
-                        topLeft: Radius.circular(16),
-                        topRight: Radius.circular(16),
-                      ),
-                      child: Image.asset(
-                        rev['image']!,
-                        height: 140,
-                        width: double.infinity,
-                        fit: BoxFit.cover,
-                        errorBuilder: (_, __, ___) => Container(
-                          height: 140,
-                          color: const Color(0xFFF3EDF7),
-                          child: const Center(
-                            child: Icon(Icons.hotel_rounded, size: 36, color: AppColors.primary),
-                          ),
-                        ),
-                      ),
-                    ),
-                    Positioned(
-                      top: 8,
-                      left: 8,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFFFA000),
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            const Icon(Icons.star_rounded, size: 10, color: Colors.white),
-                            const SizedBox(width: 2),
-                            Text(
-                              rev['rating']!,
-                              style: const TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: Colors.white),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                    Positioned(
-                      top: 8,
-                      right: 8,
-                      child: Container(
-                        padding: const EdgeInsets.all(5),
-                        decoration: const BoxDecoration(
-                          color: Colors.white,
-                          shape: BoxShape.circle,
-                        ),
-                        child: const Icon(Icons.share_outlined, color: AppColors.textPrimary, size: 14),
-                      ),
-                    ),
+                    const Icon(Icons.star_rounded, color: Color(0xFFFFB800), size: 16),
+                    const SizedBox(width: 4),
+                    Text('${r.rating}', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12.5)),
+                    const Spacer(),
+                    Text(r.reviewerCity, style: const TextStyle(fontSize: 11, color: AppColors.textSecondary)),
                   ],
                 ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        rev['title']!,
-                        style: const TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.bold,
-                          color: AppColors.textPrimary,
-                        ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      const SizedBox(height: 3),
-                      Text(
-                        rev['quote']!,
-                        style: const TextStyle(fontSize: 10, color: AppColors.textSecondary),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        rev['author']!,
-                        style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.bold, color: AppColors.textPrimary),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ],
-                  ),
-                ),
+                const SizedBox(height: 6),
+                Text(r.targetTitle, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14), maxLines: 1, overflow: TextOverflow.ellipsis),
+                const SizedBox(height: 4),
+                Expanded(child: Text(r.comment, style: const TextStyle(fontSize: 12, color: AppColors.textSecondary), maxLines: 3, overflow: TextOverflow.ellipsis)),
+                Text(r.reviewerName, style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600)),
               ],
             ),
           );
@@ -1444,206 +1211,65 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
       ),
     );
   }
-
-  // Datasets for Category Sections
-  List<DashboardPropertyData> _getRecentSearchItems() {
-    return [
-      DashboardPropertyData(
-        id: 'RS-1',
-        title: 'Best luxury stay',
-        location: 'Jaipur, Rajasthan',
-        priceAmount: '₹ 4,000',
-        priceUnit: ' / Night',
-        rating: 4.2,
-        distance: '5 KM away',
-        imageAsset: 'assets/images/customer_dashboard_stay_sample.png',
-        hotelRef: mockHotels[1],
-      ),
-      DashboardPropertyData(
-        id: 'RS-2',
-        title: 'Best luxury stay',
-        location: 'Jaipur, Rajasthan',
-        priceAmount: '₹ 4,000',
-        priceUnit: ' / Night',
-        rating: 4.2,
-        distance: '5 KM away',
-        imageAsset: 'assets/images/customer_dashboard_stay_sample.png',
-        hotelRef: mockHotels[2],
-      ),
-    ];
+  List<DashboardPropertyData> _mapDashboardCards(List<DashboardCardItem> items) {
+    return items
+        .map((c) => DashboardPropertyData(
+              id: c.propertyId.isNotEmpty ? c.propertyId : c.id,
+              title: c.title,
+              location: c.location.isNotEmpty ? c.location : c.city,
+              priceAmount: '₹${c.pricePerNight.toStringAsFixed(0)}',
+              priceUnit: 'Night',
+              rating: c.rating,
+              distance: c.distanceText,
+              imageAsset: c.image,
+            ))
+        .toList();
   }
 
-  List<DashboardPropertyData> _getHotelItems() {
-    return [
-      DashboardPropertyData(
-        id: 'HT-1',
-        title: 'Best luxury stay',
-        location: 'Jaipur, Rajasthan',
-        priceAmount: '₹ 4,000',
-        priceUnit: ' / Night',
-        rating: 4.2,
-        distance: '5 KM away',
-        imageAsset: 'assets/images/customer_dashboard_stay_sample.png',
-        hotelRef: mockHotels[0],
-      ),
-      DashboardPropertyData(
-        id: 'HT-2',
-        title: 'Best luxury stay',
-        location: 'Jaipur, Rajasthan',
-        priceAmount: '₹ 4,000',
-        priceUnit: ' / Night',
-        rating: 4.2,
-        distance: '5 KM away',
-        imageAsset: 'assets/images/customer_dashboard_stay_sample.png',
-        hotelRef: mockHotels[1],
-      ),
-    ];
-  }
+  List<DashboardPropertyData> _getRecentSearchItems() =>
+      _mapDashboardCards(_dashboard?.recentSearches ?? []);
 
-  List<DashboardPropertyData> _getResortItems() {
-    return [
-      DashboardPropertyData(
-        id: 'RS-RT-1',
-        title: 'Best luxury stay',
-        location: 'Jaipur, Rajasthan',
-        priceAmount: '₹ 4,000',
-        priceUnit: ' / Night',
-        rating: 4.2,
-        distance: '5 KM away',
-        imageAsset: 'assets/images/customer_dashboard_stay_sample.png',
-        hotelRef: mockHotels[2],
-      ),
-      DashboardPropertyData(
-        id: 'RS-RT-2',
-        title: 'Best luxury stay',
-        location: 'Jaipur, Rajasthan',
-        priceAmount: '₹ 4,000',
-        priceUnit: ' / Night',
-        rating: 4.2,
-        distance: '5 KM away',
-        imageAsset: 'assets/images/customer_dashboard_stay_sample.png',
-        hotelRef: mockHotels[3],
-      ),
-    ];
-  }
+  List<DashboardPropertyData> _getHotelItems() =>
+      _mapDashboardCards(_dashboard?.hotels ?? []);
 
-  List<DashboardPropertyData> _getBanquetHallItems() {
-    return [
-      DashboardPropertyData(
-        id: 'BQ-1',
-        title: 'Best luxury stay',
-        location: 'Jaipur, Rajasthan',
-        priceAmount: '₹ 40,000',
-        priceUnit: ' Per Event',
-        rating: 4.2,
-        distance: '5 KM away',
-        imageAsset: 'assets/images/customer_dashboard_stay_sample.png',
-        hotelRef: mockHotels[4],
-      ),
-      DashboardPropertyData(
-        id: 'BQ-2',
-        title: 'Best luxury stay',
-        location: 'Jaipur, Rajasthan',
-        priceAmount: '',
-        priceUnit: '',
-        hasPlatePricing: true,
-        vegPrice: '₹ 600 / Plate',
-        nonVegPrice: '₹ 900 / Plate',
-        rating: 4.2,
-        distance: '5 KM away',
-        imageAsset: 'assets/images/customer_dashboard_stay_sample.png',
-        hotelRef: mockHotels[4],
-      ),
-    ];
-  }
+  List<DashboardPropertyData> _getResortItems() =>
+      _mapDashboardCards(_dashboard?.resorts ?? []);
 
-  List<DashboardPropertyData> _getFarmStayItems() {
-    return [
-      DashboardPropertyData(
-        id: 'FS-1',
-        title: 'Best luxury stay',
-        location: 'Jaipur, Rajasthan',
-        priceAmount: '₹ 4,000',
-        priceUnit: ' / Night',
-        rating: 4.2,
-        distance: '5 KM away',
-        imageAsset: 'assets/images/customer_dashboard_stay_sample.png',
-        hotelRef: mockHotels[3],
-      ),
-      DashboardPropertyData(
-        id: 'FS-2',
-        title: 'Best luxury stay',
-        location: 'Jaipur, Rajasthan',
-        priceAmount: '₹ 4,000',
-        priceUnit: ' / Night',
-        rating: 4.2,
-        distance: '5 KM away',
-        imageAsset: 'assets/images/customer_dashboard_stay_sample.png',
-        hotelRef: mockHotels[3],
-      ),
-    ];
-  }
+  List<DashboardPropertyData> _getBanquetHallItems() =>
+      _mapDashboardCards(_dashboard?.banquetHalls ?? []);
 
-  // Bottom Navigation Bar
+  List<DashboardPropertyData> _getFarmStayItems() =>
+      _mapDashboardCards(_dashboard?.farmStays ?? []);
+
   Widget _buildBottomNavigationBar() {
-    return Container(
-      decoration: BoxDecoration(
-        color: Colors.white,
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.06),
-            blurRadius: 10,
-            offset: const Offset(0, -3),
-          ),
-        ],
-      ),
-      child: BottomNavigationBar(
-        currentIndex: _currentNavIndex,
-        onTap: (index) {
-          // Other tabs open their own screen, so the dashboard keeps Home
-          // highlighted (otherwise the pushed tab stays highlighted on return).
-          if (index == 0) {
-            setState(() => _currentNavIndex = 0);
-          } else if (index == 1) {
-            Navigator.push(context, MaterialPageRoute(builder: (context) => const MyWishlistScreen()));
-          } else if (index == 2) {
-            Navigator.push(context, MaterialPageRoute(builder: (context) => const CustomerMyBookingsScreenUpdated()));
-          } else if (index == 3) {
-            Navigator.push(context, MaterialPageRoute(builder: (context) => const CustomerMessagesScreen()));
-          } else if (index == 4) {
-            Navigator.push(context, MaterialPageRoute(builder: (context) => const CustomerProfileScreen()));
-          }
-        },
-        type: BottomNavigationBarType.fixed,
-        backgroundColor: Colors.white,
-        selectedItemColor: const Color(0xFF673AB7),
-        unselectedItemColor: AppColors.textSecondary,
-        selectedFontSize: 12,
-        unselectedFontSize: 12,
-        elevation: 0,
-        items: const [
-          BottomNavigationBarItem(
-            icon: Icon(Icons.home_filled),
-            label: 'Home',
-          ),
-          BottomNavigationBarItem(
-            icon: Icon(Icons.favorite_outline_rounded),
-            label: 'Wishlist',
-          ),
-          BottomNavigationBarItem(
-            icon: Icon(Icons.calendar_month_outlined),
-            label: 'Booking',
-          ),
-          BottomNavigationBarItem(
-            icon: Icon(Icons.chat_bubble_outline_rounded),
-            label: 'Message',
-          ),
-          BottomNavigationBarItem(
-            icon: Icon(Icons.person_outline_rounded),
-            label: 'Profile',
-          ),
-        ],
-      ),
+    return BottomNavigationBar(
+      currentIndex: _currentNavIndex,
+      onTap: (idx) {
+        if (idx == 0) {
+          setState(() => _currentNavIndex = 0);
+          return;
+        }
+        final Widget? target = switch (idx) {
+          1 => const MyWishlistScreen(),
+          2 => const CustomerMyBookingsScreenUpdated(),
+          3 => const CustomerMessagesScreen(),
+          4 => const CustomerProfileScreen(),
+          _ => null,
+        };
+        if (target != null) {
+          Navigator.push(context, MaterialPageRoute(builder: (_) => target));
+        }
+      },
+      type: BottomNavigationBarType.fixed,
+      selectedItemColor: AppColors.primary,
+      unselectedItemColor: AppColors.textSecondary,
+      items: const [
+        BottomNavigationBarItem(icon: Icon(Icons.home_rounded), label: 'Home'),
+        BottomNavigationBarItem(icon: Icon(Icons.favorite_border_rounded), label: 'Wishlist'),
+        BottomNavigationBarItem(icon: Icon(Icons.calendar_today_outlined), label: 'Booking'),
+        BottomNavigationBarItem(icon: Icon(Icons.chat_bubble_outline_rounded), label: 'Message'),
+        BottomNavigationBarItem(icon: Icon(Icons.person_outline_rounded), label: 'Profile'),
+      ],
     );
   }
 }

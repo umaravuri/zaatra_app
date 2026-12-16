@@ -302,7 +302,7 @@ class _HostScreen8LocationMapState extends State<HostScreen8LocationMap> {
   Widget _buildFieldLabel(String label) {
     return Text(
       label,
-      style: GoogleFonts.poppins(
+      style: TextStyle(
         fontSize: 14,
         fontWeight: FontWeight.w500,
         color: const Color(0xFF1E1E24),
@@ -333,7 +333,7 @@ class _HostScreen8LocationMapState extends State<HostScreen8LocationMap> {
         onTap: onTap,
         maxLength: maxLength,
         inputFormatters: inputFormatters,
-        style: GoogleFonts.poppins(
+        style: TextStyle(
           fontSize: 14,
           color: const Color(0xFF1E1E24),
         ),
@@ -343,7 +343,7 @@ class _HostScreen8LocationMapState extends State<HostScreen8LocationMap> {
           contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
           prefixIcon: prefixIcon,
           hintText: hintText,
-          hintStyle: GoogleFonts.poppins(
+          hintStyle: TextStyle(
             fontSize: 14,
             color: const Color(0xFFA0A0B2),
           ),
@@ -364,7 +364,7 @@ class _HostScreen8LocationMapState extends State<HostScreen8LocationMap> {
       ),
       child: Text(
         'India',
-        style: GoogleFonts.poppins(
+        style: TextStyle(
           fontSize: 14,
           fontWeight: FontWeight.w500,
           color: const Color(0xFF1E1E24),
@@ -405,7 +405,7 @@ class _HostScreen8LocationMapState extends State<HostScreen8LocationMap> {
             Expanded(
               child: Text(
                 'Update the address when moving the pin on the google map',
-                style: GoogleFonts.poppins(
+                style: TextStyle(
                   fontSize: 13,
                   fontWeight: FontWeight.w400,
                   color: const Color(0xFF555566),

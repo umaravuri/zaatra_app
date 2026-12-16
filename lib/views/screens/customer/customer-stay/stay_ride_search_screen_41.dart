@@ -1,6 +1,9 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import '../../../../core/constants/app_colors.dart';
+import '../../../../models/place_location_model.dart';
 import '../../../../models/stay/stay_search_query.dart';
+import '../../../../services/google_maps_service.dart';
 import 'stay_search_results_screen_45.dart';
 
 class StayRideSearchScreen extends StatefulWidget {
@@ -29,6 +32,12 @@ class _StayRideSearchScreenState extends State<StayRideSearchScreen> {
   int _children = 0;
   bool _travellingWithPets = false;
 
+  Timer? _debounce;
+  List<PlaceAutocompletePrediction> _suggestions = [];
+  double? _selectedLat;
+  double? _selectedLng;
+  bool _detectingLocation = false;
+
   @override
   void initState() {
     super.initState();
@@ -41,8 +50,72 @@ class _StayRideSearchScreenState extends State<StayRideSearchScreen> {
 
   @override
   void dispose() {
+    _debounce?.cancel();
     _destinationController.dispose();
     super.dispose();
+  }
+
+  void _onDestinationChanged(String value) {
+    _selectedLat = null;
+    _selectedLng = null;
+    _debounce?.cancel();
+    final query = value.trim();
+    if (query.length < 2) {
+      setState(() => _suggestions = []);
+      return;
+    }
+    _debounce = Timer(const Duration(milliseconds: 350), () async {
+      final results = await GoogleMapsService.getAutocompleteSuggestions(query);
+      if (!mounted) return;
+      setState(() => _suggestions = results);
+    });
+  }
+
+  Future<void> _selectSuggestion(PlaceAutocompletePrediction p) async {
+    setState(() {
+      _destinationController.text = p.mainText.isNotEmpty ? p.mainText : p.description;
+      _suggestions = [];
+    });
+    final details = await GoogleMapsService.getPlaceDetails(p.placeId);
+    if (!mounted || details == null) return;
+    setState(() {
+      _selectedLat = details.latitude;
+      _selectedLng = details.longitude;
+      if (details.formattedAddress.isNotEmpty) {
+        _destinationController.text = details.formattedAddress;
+      }
+    });
+  }
+
+  Future<void> _useCurrentLocation() async {
+    setState(() => _detectingLocation = true);
+    try {
+      var loc = await GoogleMapsService.getCurrentLocation();
+      if (loc != null && loc.formattedAddress.isEmpty) {
+        loc = await GoogleMapsService.reverseGeocode(
+              loc.latitude,
+              loc.longitude,
+            ) ??
+            loc;
+      }
+      if (!mounted) return;
+      if (loc == null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Could not detect current location')),
+        );
+        return;
+      }
+      setState(() {
+        _selectedLat = loc!.latitude;
+        _selectedLng = loc.longitude;
+        _destinationController.text = loc.formattedAddress.isNotEmpty
+            ? loc.formattedAddress
+            : '${loc.latitude}, ${loc.longitude}';
+        _suggestions = [];
+      });
+    } finally {
+      if (mounted) setState(() => _detectingLocation = false);
+    }
   }
 
   static const _months = [
@@ -143,6 +216,8 @@ class _StayRideSearchScreenState extends State<StayRideSearchScreen> {
             adults: _adults,
             children: _children,
             travellingWithPets: _travellingWithPets,
+            lat: _selectedLat,
+            lng: _selectedLng,
           ),
         ),
       ),
@@ -217,6 +292,7 @@ class _StayRideSearchScreenState extends State<StayRideSearchScreen> {
                                 const SizedBox(height: 2),
                                 TextField(
                                   controller: _destinationController,
+                                  onChanged: _onDestinationChanged,
                                   style: const TextStyle(
                                     fontSize: 16,
                                     fontWeight: FontWeight.bold,
@@ -224,16 +300,65 @@ class _StayRideSearchScreenState extends State<StayRideSearchScreen> {
                                   ),
                                   decoration: const InputDecoration(
                                     isDense: true,
+                                    filled: false,
                                     contentPadding: EdgeInsets.zero,
                                     border: InputBorder.none,
+                                    enabledBorder: InputBorder.none,
+                                    focusedBorder: InputBorder.none,
+                                    disabledBorder: InputBorder.none,
                                     hintText: 'Enter city or property',
                                   ),
                                 ),
                               ],
                             ),
                           ),
+                          IconButton(
+                            tooltip: 'Use current location',
+                            onPressed: _detectingLocation ? null : _useCurrentLocation,
+                            icon: _detectingLocation
+                                ? const SizedBox(
+                                    width: 18,
+                                    height: 18,
+                                    child: CircularProgressIndicator(strokeWidth: 2),
+                                  )
+                                : const Icon(Icons.my_location, size: 20, color: AppColors.primary),
+                          ),
                         ],
                       ),
+                      if (_suggestions.isNotEmpty)
+                        Container(
+                          margin: const EdgeInsets.only(top: 10),
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(color: const Color(0xFFEAE7F2)),
+                            boxShadow: [
+                              BoxShadow(
+                                color: Colors.black.withValues(alpha: 0.05),
+                                blurRadius: 8,
+                                offset: const Offset(0, 2),
+                              ),
+                            ],
+                          ),
+                          child: Column(
+                            children: [
+                              for (final p in _suggestions)
+                                ListTile(
+                                  dense: true,
+                                  leading: const Icon(Icons.place_outlined,
+                                      size: 18, color: AppColors.primary),
+                                  title: Text(
+                                    p.mainText.isNotEmpty ? p.mainText : p.description,
+                                    style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
+                                  ),
+                                  subtitle: p.secondaryText.isNotEmpty
+                                      ? Text(p.secondaryText, style: const TextStyle(fontSize: 11))
+                                      : null,
+                                  onTap: () => _selectSuggestion(p),
+                                ),
+                            ],
+                          ),
+                        ),
 
                       const Padding(
                         padding: EdgeInsets.symmetric(vertical: 16),

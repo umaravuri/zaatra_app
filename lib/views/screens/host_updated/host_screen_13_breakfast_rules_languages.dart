@@ -98,7 +98,7 @@ class _HostScreen13BreakfastRulesLanguagesState extends State<HostScreen13Breakf
       builder: (ctx) => AlertDialog(
         title: Text(
           'Add Language',
-          style: GoogleFonts.poppins(fontSize: 16, fontWeight: FontWeight.w600),
+          style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
         ),
         content: TextField(
           controller: controller,
@@ -226,7 +226,7 @@ class _HostScreen13BreakfastRulesLanguagesState extends State<HostScreen13Breakf
                     const SizedBox(height: 8),
                     Text(
                       'Do you serve guests breakfast?',
-                      style: GoogleFonts.poppins(
+                      style: TextStyle(
                         fontSize: 16,
                         fontWeight: FontWeight.w600,
                         color: const Color(0xFF1E1E24),
@@ -249,7 +249,7 @@ class _HostScreen13BreakfastRulesLanguagesState extends State<HostScreen13Breakf
                     const SizedBox(height: 12),
                     Text(
                       'Children',
-                      style: GoogleFonts.poppins(
+                      style: TextStyle(
                         fontSize: 16,
                         fontWeight: FontWeight.w600,
                         color: const Color(0xFF1E1E24),
@@ -258,7 +258,7 @@ class _HostScreen13BreakfastRulesLanguagesState extends State<HostScreen13Breakf
                     const SizedBox(height: 6),
                     Text(
                       'Do you allow children?',
-                      style: GoogleFonts.poppins(
+                      style: TextStyle(
                         fontSize: 14,
                         fontWeight: FontWeight.w500,
                         color: const Color(0xFF1E1E24),
@@ -281,7 +281,7 @@ class _HostScreen13BreakfastRulesLanguagesState extends State<HostScreen13Breakf
                     const SizedBox(height: 12),
                     Text(
                       'What language do you or your staff speak?',
-                      style: GoogleFonts.poppins(
+                      style: TextStyle(
                         fontSize: 15,
                         fontWeight: FontWeight.w600,
                         color: const Color(0xFF1E1E24),
@@ -290,7 +290,7 @@ class _HostScreen13BreakfastRulesLanguagesState extends State<HostScreen13Breakf
                     const SizedBox(height: 4),
                     Text(
                       'Select Languages',
-                      style: GoogleFonts.poppins(
+                      style: TextStyle(
                         fontSize: 13,
                         color: const Color(0xFF757585),
                       ),
@@ -318,7 +318,7 @@ class _HostScreen13BreakfastRulesLanguagesState extends State<HostScreen13Breakf
                         onPressed: _showAddLanguageDialog,
                         child: Text(
                           'Add Additional Language',
-                          style: GoogleFonts.poppins(
+                          style: TextStyle(
                             fontSize: 14,
                             fontWeight: FontWeight.w600,
                             color: const Color(0xFF1E1E24),
@@ -372,7 +372,7 @@ class _HostScreen13BreakfastRulesLanguagesState extends State<HostScreen13Breakf
             const SizedBox(width: 12),
             Text(
               title,
-              style: GoogleFonts.poppins(
+              style: TextStyle(
                 fontSize: 14,
                 fontWeight: FontWeight.w400,
                 color: const Color(0xFF424252),
@@ -411,7 +411,7 @@ class _HostScreen13BreakfastRulesLanguagesState extends State<HostScreen13Breakf
                 language,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: GoogleFonts.poppins(
+                style: TextStyle(
                   fontSize: 13,
                   fontWeight: FontWeight.w400,
                   color: const Color(0xFF424252),

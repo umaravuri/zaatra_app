@@ -87,7 +87,7 @@ class HostQuestion extends StatelessWidget {
       padding: EdgeInsets.only(top: topSpace, bottom: 10),
       child: Text(
         text,
-        style: GoogleFonts.poppins(
+        style: TextStyle(
           fontSize: 15,
           fontWeight: FontWeight.w600,
           color: _kInk,
@@ -134,7 +134,7 @@ class HostRadioRow extends StatelessWidget {
             Expanded(
               child: Text(
                 title,
-                style: GoogleFonts.poppins(fontSize: 14, color: _kInk),
+                style: TextStyle(fontSize: 14, color: _kInk),
               ),
             ),
           ],
@@ -181,7 +181,7 @@ class HostCheckRow extends StatelessWidget {
             Expanded(
               child: Text(
                 title,
-                style: GoogleFonts.poppins(fontSize: 14, color: _kInk),
+                style: TextStyle(fontSize: 14, color: _kInk),
               ),
             ),
           ],
@@ -285,6 +285,8 @@ class HostTextField extends StatelessWidget {
   final String hint;
   final bool numeric;
   final int maxLines;
+  final int? maxLength;
+  final List<TextInputFormatter>? inputFormatters;
   final ValueChanged<String>? onChanged;
 
   const HostTextField({
@@ -293,6 +295,8 @@ class HostTextField extends StatelessWidget {
     required this.hint,
     this.numeric = false,
     this.maxLines = 1,
+    this.maxLength,
+    this.inputFormatters,
     this.onChanged,
   });
 
@@ -305,13 +309,15 @@ class HostTextField extends StatelessWidget {
     return TextField(
       controller: controller,
       maxLines: maxLines,
+      maxLength: maxLength,
       onChanged: onChanged,
       keyboardType: numeric ? TextInputType.number : TextInputType.multiline,
-      inputFormatters: numeric ? [FilteringTextInputFormatter.digitsOnly] : null,
-      style: GoogleFonts.poppins(fontSize: 15, fontWeight: FontWeight.w500, color: _kInk),
+      inputFormatters: inputFormatters ?? (numeric ? [FilteringTextInputFormatter.digitsOnly] : null),
+      style: TextStyle(fontSize: 15, fontWeight: FontWeight.w500, color: _kInk),
       decoration: InputDecoration(
+        counterText: maxLength != null ? '' : null,
         hintText: hint,
-        hintStyle: GoogleFonts.poppins(fontSize: 14, color: _kMuted),
+        hintStyle: TextStyle(fontSize: 14, color: _kMuted),
         contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
         border: border(_kBorder),
         enabledBorder: border(_kBorder),

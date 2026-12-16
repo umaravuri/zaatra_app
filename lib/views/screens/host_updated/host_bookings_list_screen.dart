@@ -36,7 +36,10 @@ String formatInr(double v) {
 /// Figma: frame 1228744553 (node 1:6021)
 /// Figma: frame 1228744554 (node 1:6108)
 class HostBookingsListScreen extends StatefulWidget {
-  const HostBookingsListScreen({super.key});
+  const HostBookingsListScreen({super.key, this.initialTab = 0, this.onBack});
+
+  final int initialTab;
+  final VoidCallback? onBack;
 
   @override
   State<HostBookingsListScreen> createState() => _HostBookingsListScreenState();
@@ -49,11 +52,68 @@ class _HostBookingsListScreenState extends State<HostBookingsListScreen> {
   bool _loading = true;
   String? _error;
   List<HostBooking> _bookings = [];
+  bool _hasStay = true;
+  bool _hasEvent = true;
+  String? _stayPropertyId;
+  String? _eventPropertyId;
 
   @override
   void initState() {
     super.initState();
+    _status = _tabs[widget.initialTab.clamp(0, _tabs.length - 1)];
     _load();
+    _loadPropertyCapabilities();
+  }
+
+  Future<void> _loadPropertyCapabilities() async {
+    final res = await HostApiService.getHostProperties();
+    if (!mounted || res['success'] != true) return;
+    final list = (res['properties'] as List?) ?? const [];
+    if (list.isEmpty) return;
+
+    bool hasStay = false;
+    bool hasEvent = false;
+    String? stayPropId;
+    String? eventPropId;
+
+    for (final raw in list) {
+      if (raw is! Map) continue;
+      final pid = (raw['propertyId'] ?? raw['_id'] ?? '').toString().trim();
+      final purpose = (raw['listingPurpose'] ?? '').toString().toLowerCase();
+      final ptype = (raw['propertyType'] ?? raw['category'] ?? '').toString().toLowerCase();
+      final isEventOnly = purpose == 'event' ||
+          (purpose.isEmpty && (ptype.contains('hall') || ptype.contains('banquet')));
+      if (purpose == 'both') {
+        hasStay = true;
+        hasEvent = true;
+        stayPropId ??= pid;
+        eventPropId ??= pid;
+      } else if (isEventOnly) {
+        hasEvent = true;
+        eventPropId ??= pid;
+      } else {
+        hasStay = true;
+        stayPropId ??= pid;
+      }
+    }
+
+    if (hasStay || hasEvent) {
+      setState(() {
+        _hasStay = hasStay;
+        _hasEvent = hasEvent;
+        _stayPropertyId = stayPropId;
+        _eventPropertyId = eventPropId;
+      });
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant HostBookingsListScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.initialTab != widget.initialTab) {
+      _status = _tabs[widget.initialTab.clamp(0, _tabs.length - 1)];
+      _load();
+    }
   }
 
   Future<void> _load() async {
@@ -88,7 +148,12 @@ class _HostBookingsListScreenState extends State<HostBookingsListScreen> {
   Future<void> _bookOffline(bool isEvent) async {
     await Navigator.push(
       context,
-      MaterialPageRoute(builder: (_) => HostBookOfflineScreen(isEvent: isEvent)),
+      MaterialPageRoute(
+        builder: (_) => HostBookOfflineScreen(
+          isEvent: isEvent,
+          propertyId: isEvent ? _eventPropertyId : _stayPropertyId,
+        ),
+      ),
     );
     if (mounted) _load();
   }
@@ -118,47 +183,69 @@ class _HostBookingsListScreenState extends State<HostBookingsListScreen> {
 
   Widget _header() {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 12, 12, 8),
+      padding: const EdgeInsets.fromLTRB(8, 12, 12, 8),
       child: Row(
         children: [
+          IconButton(
+            onPressed: widget.onBack ?? () => Navigator.maybePop(context),
+            icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 20, color: _ink),
+            tooltip: 'Back to dashboard',
+          ),
           Expanded(
             child: Text(
               'Booking',
-              style: GoogleFonts.poppins(
+              style: TextStyle(
                 fontSize: 22,
                 fontWeight: FontWeight.w600,
                 color: _ink,
               ),
             ),
           ),
-          PopupMenuButton<bool>(
-            onSelected: _bookOffline,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-            itemBuilder: (_) => [
-              PopupMenuItem(value: false, child: Text('Stay', style: GoogleFonts.poppins())),
-              PopupMenuItem(value: true, child: Text('Event', style: GoogleFonts.poppins())),
-            ],
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              decoration: BoxDecoration(
-                color: _purple.withValues(alpha: 0.1),
-                borderRadius: BorderRadius.circular(20),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Icon(Icons.add_rounded, size: 18, color: _purple),
-                  const SizedBox(width: 4),
-                  Text(
-                    'Book offline',
-                    style: GoogleFonts.poppins(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w500,
-                      color: _purple,
-                    ),
-                  ),
-                ],
-              ),
+          if (_hasStay && !_hasEvent)
+            InkWell(
+              onTap: () => _bookOffline(false),
+              borderRadius: BorderRadius.circular(20),
+              child: _bookOfflinePill(),
+            )
+          else if (_hasEvent && !_hasStay)
+            InkWell(
+              onTap: () => _bookOffline(true),
+              borderRadius: BorderRadius.circular(20),
+              child: _bookOfflinePill(),
+            )
+          else
+            PopupMenuButton<bool>(
+              onSelected: _bookOffline,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+              itemBuilder: (_) => [
+                if (_hasStay) PopupMenuItem(value: false, child: Text('Stay', style: TextStyle())),
+                if (_hasEvent) PopupMenuItem(value: true, child: Text('Event', style: TextStyle())),
+              ],
+              child: _bookOfflinePill(),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _bookOfflinePill() {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: BoxDecoration(
+        color: _purple.withValues(alpha: 0.1),
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Icon(Icons.add_rounded, size: 18, color: _purple),
+          const SizedBox(width: 4),
+          Text(
+            'Book offline',
+            style: TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w500,
+              color: _purple,
             ),
           ),
         ],
@@ -184,7 +271,7 @@ class _HostBookingsListScreenState extends State<HostBookingsListScreen> {
               selectedColor: _purple,
               backgroundColor: Colors.white,
               side: const BorderSide(color: _border),
-              labelStyle: GoogleFonts.poppins(
+              labelStyle: TextStyle(
                 fontSize: 13,
                 fontWeight: FontWeight.w500,
                 color: selected ? Colors.white : _ink,
@@ -210,7 +297,7 @@ class _HostBookingsListScreenState extends State<HostBookingsListScreen> {
               Text(
                 _error!,
                 textAlign: TextAlign.center,
-                style: GoogleFonts.poppins(fontSize: 14, color: _grey),
+                style: TextStyle(fontSize: 14, color: _grey),
               ),
               const SizedBox(height: 12),
               OutlinedButton(onPressed: _load, child: const Text('Retry')),
@@ -230,7 +317,7 @@ class _HostBookingsListScreenState extends State<HostBookingsListScreen> {
                 Center(
                   child: Text(
                     'No $_status bookings',
-                    style: GoogleFonts.poppins(fontSize: 15, color: _grey),
+                    style: TextStyle(fontSize: 15, color: _grey),
                   ),
                 ),
               ],
@@ -298,7 +385,7 @@ class _HostBookingsListScreenState extends State<HostBookingsListScreen> {
                   children: [
                     Text(
                       b.propertyName,
-                      style: GoogleFonts.poppins(
+                      style: TextStyle(
                         fontSize: 15,
                         fontWeight: FontWeight.w600,
                         color: _ink,
@@ -306,7 +393,7 @@ class _HostBookingsListScreenState extends State<HostBookingsListScreen> {
                     ),
                     Text(
                       'Confirm ID : ${b.confirmId}',
-                      style: GoogleFonts.poppins(fontSize: 12, color: _grey),
+                      style: TextStyle(fontSize: 12, color: _grey),
                     ),
                   ],
                 ),
@@ -320,7 +407,7 @@ class _HostBookingsListScreenState extends State<HostBookingsListScreen> {
                   ),
                   child: Text(
                     chip,
-                    style: GoogleFonts.poppins(
+                    style: TextStyle(
                       fontSize: 11,
                       fontWeight: FontWeight.w600,
                       color: chipColor,
@@ -332,17 +419,17 @@ class _HostBookingsListScreenState extends State<HostBookingsListScreen> {
           const SizedBox(height: 10),
           Text(
             b.unitName,
-            style: GoogleFonts.poppins(
+            style: TextStyle(
               fontSize: 13,
               fontWeight: FontWeight.w500,
               color: _ink,
             ),
           ),
-          Text(b.source, style: GoogleFonts.poppins(fontSize: 12, color: _grey)),
+          Text(b.source, style: TextStyle(fontSize: 12, color: _grey)),
           if (b.customerName.isNotEmpty)
             Text(
               b.customerName,
-              style: GoogleFonts.poppins(fontSize: 12, color: _grey),
+              style: TextStyle(fontSize: 12, color: _grey),
             ),
           const SizedBox(height: 10),
           Wrap(
@@ -361,7 +448,7 @@ class _HostBookingsListScreenState extends State<HostBookingsListScreen> {
               const SizedBox(width: 4),
               Text(
                 '${b.guests} Guests',
-                style: GoogleFonts.poppins(fontSize: 12, color: _grey),
+                style: TextStyle(fontSize: 12, color: _grey),
               ),
               if (b.checkInLabel.isNotEmpty) ...[
                 const SizedBox(width: 12),
@@ -369,7 +456,7 @@ class _HostBookingsListScreenState extends State<HostBookingsListScreen> {
                   child: Text(
                     b.checkInLabel,
                     overflow: TextOverflow.ellipsis,
-                    style: GoogleFonts.poppins(fontSize: 12, color: _grey),
+                    style: TextStyle(fontSize: 12, color: _grey),
                   ),
                 ),
               ],
@@ -389,7 +476,7 @@ class _HostBookingsListScreenState extends State<HostBookingsListScreen> {
               ),
               child: Text(
                 'View Details',
-                style: GoogleFonts.poppins(fontSize: 14, fontWeight: FontWeight.w600),
+                style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
               ),
             ),
           ),
@@ -401,7 +488,7 @@ class _HostBookingsListScreenState extends State<HostBookingsListScreen> {
   Widget _money(String label, double v) {
     return Text(
       '$label ${formatInr(v)}',
-      style: GoogleFonts.poppins(
+      style: TextStyle(
         fontSize: 12,
         fontWeight: FontWeight.w500,
         color: _ink,

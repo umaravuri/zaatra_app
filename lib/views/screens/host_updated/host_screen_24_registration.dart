@@ -23,10 +23,10 @@ class HostScreen24Registration extends StatefulWidget {
 class _HostScreen24RegistrationState extends State<HostScreen24Registration> {
   late HostUpdatedPropertyDraft _draft;
 
-  final String _goalDashboard = 'Manage your property from dashboard';
+  final String _goalDashboard = 'Manage all your properties from dashboard';
   final String _goalBookings =
-      'Get Booking and make money from guests browser our site';
-  final String _goalCalendar = 'Saying your calender';
+      'Get reservations and make money from guests';
+  final String _goalCalendar = 'Save and sync your calendar with other platforms';
 
   late String _selectedGoal;
   bool _certifiedLegitimate = false;
@@ -175,7 +175,7 @@ class _HostScreen24RegistrationState extends State<HostScreen24Registration> {
                               children: [
                                 Text(
                                   'Finish your registration',
-                                  style: GoogleFonts.poppins(
+                                  style: TextStyle(
                                     fontSize: 16,
                                     fontWeight: FontWeight.w600,
                                     color: const Color(0xFF1E1E24),
@@ -183,31 +183,11 @@ class _HostScreen24RegistrationState extends State<HostScreen24Registration> {
                                 ),
                                 const SizedBox(height: 18),
 
-                                // Radio 1: Dashboard
-                                _buildGoalRadio(
-                                  text: _goalDashboard,
-                                  isSelected: _selectedGoal == _goalDashboard,
-                                  onTap: () => setState(
-                                      () => _selectedGoal = _goalDashboard),
-                                ),
-                                const SizedBox(height: 16),
-
-                                // Radio 2: Bookings (Selected in wireframe 9.png)
-                                _buildGoalRadio(
-                                  text: _goalBookings,
-                                  isSelected: _selectedGoal == _goalBookings,
-                                  onTap: () => setState(
-                                      () => _selectedGoal = _goalBookings),
-                                ),
-                                const SizedBox(height: 16),
-
-                                // Radio 3: Calendar
-                                _buildGoalRadio(
-                                  text: _goalCalendar,
-                                  isSelected: _selectedGoal == _goalCalendar,
-                                  onTap: () => setState(
-                                      () => _selectedGoal = _goalCalendar),
-                                ),
+                                _buildFeatureItem(_goalDashboard),
+                                const SizedBox(height: 14),
+                                _buildFeatureItem(_goalBookings),
+                                const SizedBox(height: 14),
+                                _buildFeatureItem(_goalCalendar),
                                 const SizedBox(height: 24),
 
                                 // Divider matching 9.png
@@ -264,7 +244,7 @@ class _HostScreen24RegistrationState extends State<HostScreen24Registration> {
                                             _completion == null
                                                 ? 'Complete Registratation'
                                                 : 'View registration result',
-                                            style: GoogleFonts.poppins(
+                                            style: TextStyle(
                                               fontSize: 15,
                                               fontWeight: FontWeight.w600,
                                               color: Colors.white,
@@ -283,7 +263,7 @@ class _HostScreen24RegistrationState extends State<HostScreen24Registration> {
                                             openLater: true),
                                     child: Text(
                                       'Complete Registratation & open later',
-                                      style: GoogleFonts.poppins(
+                                      style: TextStyle(
                                         fontSize: 14,
                                         fontWeight: FontWeight.w500,
                                         color: const Color(0xFF555566),
@@ -302,6 +282,25 @@ class _HostScreen24RegistrationState extends State<HostScreen24Registration> {
                 ),
               ),
             )));
+  }
+
+  Widget _buildFeatureItem(String text) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Padding(
+          padding: EdgeInsets.only(top: 2),
+          child: Icon(Icons.check_circle_rounded, size: 20, color: Color(0xFF5E42C2)),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Text(
+            text,
+            style: const TextStyle(fontSize: 14, color: Color(0xFF333344), height: 1.4),
+          ),
+        ),
+      ],
+    );
   }
 
   Widget _buildGoalRadio({
@@ -332,7 +331,7 @@ class _HostScreen24RegistrationState extends State<HostScreen24Registration> {
           Expanded(
             child: Text(
               text,
-              style: GoogleFonts.poppins(
+              style: TextStyle(
                 fontSize: 14,
                 fontWeight: FontWeight.w400,
                 color: const Color(0xFF333340),
@@ -380,7 +379,7 @@ class _HostScreen24RegistrationState extends State<HostScreen24Registration> {
           Expanded(
             child: Text(
               text,
-              style: GoogleFonts.poppins(
+              style: TextStyle(
                 fontSize: 13.5,
                 fontWeight: FontWeight.w400,
                 color: const Color(0xFF555566),
@@ -463,7 +462,7 @@ class _CongratulationsDialog extends StatelessWidget {
             Text(
               title,
               textAlign: TextAlign.center,
-              style: GoogleFonts.poppins(
+              style: TextStyle(
                 fontSize: 17,
                 fontWeight: FontWeight.w700,
                 color: const Color(0xFF1E1E24),
@@ -487,7 +486,7 @@ class _CongratulationsDialog extends StatelessWidget {
                 onPressed: onHome,
                 child: Text(
                   'Go Home',
-                  style: GoogleFonts.poppins(
+                  style: TextStyle(
                     fontSize: 15,
                     fontWeight: FontWeight.w600,
                     color: Colors.white,

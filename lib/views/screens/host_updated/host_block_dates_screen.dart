@@ -201,7 +201,7 @@ class _HostBlockDatesScreenState extends State<HostBlockDatesScreen> {
                       children: [
                         Text(
                           'Choose multiple dates and slots',
-                          style: GoogleFonts.poppins(fontSize: 13, color: const Color(0xFF6E6E82)),
+                          style: TextStyle(fontSize: 13, color: const Color(0xFF6E6E82)),
                         ),
                         const SizedBox(height: 12),
                         _buildCalendar(),
@@ -276,7 +276,7 @@ class _HostBlockDatesScreenState extends State<HostBlockDatesScreen> {
                 child: Center(
                   child: Text(
                     '${_kMonths[_month.month - 1]} ${_month.year}',
-                    style: GoogleFonts.poppins(
+                    style: TextStyle(
                       fontSize: 15,
                       fontWeight: FontWeight.w600,
                       color: _kInk,
@@ -295,7 +295,7 @@ class _HostBlockDatesScreenState extends State<HostBlockDatesScreen> {
               for (final w in _kWeekdays)
                 Expanded(
                   child: Center(
-                    child: Text(w, style: GoogleFonts.poppins(fontSize: 11, color: _kMuted)),
+                    child: Text(w, style: TextStyle(fontSize: 11, color: _kMuted)),
                   ),
                 ),
             ],
@@ -311,7 +311,7 @@ class _HostBlockDatesScreenState extends State<HostBlockDatesScreen> {
               padding: const EdgeInsets.symmetric(vertical: 20),
               child: Column(
                 children: [
-                  Text(_loadError!, textAlign: TextAlign.center, style: GoogleFonts.poppins(fontSize: 13)),
+                  Text(_loadError!, textAlign: TextAlign.center, style: TextStyle(fontSize: 13)),
                   TextButton(onPressed: _load, child: const Text('Retry')),
                 ],
               ),
@@ -355,7 +355,7 @@ class _HostBlockDatesScreenState extends State<HostBlockDatesScreen> {
         ),
         child: Text(
           '${d.day}',
-          style: GoogleFonts.poppins(
+          style: TextStyle(
             fontSize: 13,
             fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
             color: selected
@@ -409,7 +409,7 @@ class _BlockedResultPage extends StatelessWidget {
                       Text(
                         '$summary are blocked',
                         textAlign: TextAlign.center,
-                        style: GoogleFonts.poppins(
+                        style: TextStyle(
                           fontSize: 20,
                           fontWeight: FontWeight.w600,
                           color: _kInk,

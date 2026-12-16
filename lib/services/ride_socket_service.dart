@@ -3,19 +3,20 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:socket_io_client/socket_io_client.dart' as io;
 import 'api_service.dart';
 
-/// Manages the Socket.IO connection for real-time ride location sharing.
+/// Manages the Socket.IO connection for real-time updates across rides and chat.
 class RideSocketService {
   static io.Socket? _socket;
+  static io.Socket? get socket => _socket;
   static String? _joinedRideId;
 
-  static Future<void> connectAndJoinRide({
-    required String rideId,
-    void Function(Map<String, dynamic> payload)? onLocationRequested,
-    void Function(Map<String, dynamic> payload)? onLocationTerminated,
-  }) async {
+  /// Ensures a Socket.IO connection is initialized and authenticated via `join_user`
+  /// so host and customer chat screens receive `chat:new_message` / `chat:offer_updated`.
+  static Future<void> ensureConnected() async {
     final prefs = await SharedPreferences.getInstance();
     final token = prefs.getString('authToken') ?? '';
-    if (token.isEmpty) return;
+    final userId = prefs.getString('userId') ?? prefs.getString('hostId') ?? '';
+    final phone = prefs.getString('userPhone') ?? prefs.getString('hostPhone') ?? '';
+    if (token.isEmpty && userId.isEmpty && phone.isEmpty) return;
 
     final hostUrl = ApiService.baseUrl.replaceAll(RegExp(r'/api/?$'), '');
 
@@ -24,15 +25,22 @@ class RideSocketService {
         hostUrl,
         io.OptionBuilder()
             .setTransports(['websocket', 'polling'])
-            .setAuth({'token': token})
+            .setAuth({if (token.isNotEmpty) 'token': token})
             .enableAutoConnect()
             .build(),
       );
       _socket!.onConnect((_) {
         debugPrint('[RideSocketService] Connected to $hostUrl');
-        _socket?.emit('join_user', {'token': token});
+        _socket?.emit('join_user', {
+          if (token.isNotEmpty) 'token': token,
+          if (userId.isNotEmpty) 'userId': userId,
+          if (phone.isNotEmpty) 'phone': phone,
+        });
         if (_joinedRideId != null && _joinedRideId!.isNotEmpty) {
           _socket?.emit('join_ride', {'rideId': _joinedRideId});
+        }
+        if (_joinedConversationId != null && _joinedConversationId!.isNotEmpty) {
+          _socket?.emit('join_room', {'conversationId': _joinedConversationId});
         }
       });
       _socket!.on('rooms_joined', (data) {
@@ -47,7 +55,41 @@ class RideSocketService {
       _socket!.onConnectError((err) {
         debugPrint('[RideSocketService] Connect error: $err');
       });
+    } else if (!_socket!.connected) {
+      _socket!.connect();
     }
+  }
+
+  static String? _joinedConversationId;
+
+  /// Joins a conversation room so real-time chat/offer events reach this client.
+  static Future<void> joinConversation(String conversationId) async {
+    final cid = conversationId.trim();
+    if (cid.isEmpty) return;
+    _joinedConversationId = cid;
+    await ensureConnected();
+    if (_socket != null && _socket!.connected) {
+      _socket!.emit('join_room', {'conversationId': cid});
+    }
+  }
+
+  /// Leaves a conversation room when the chat screen is disposed.
+  static void leaveConversation(String conversationId) {
+    final cid = conversationId.trim();
+    if (cid.isEmpty) return;
+    if (_joinedConversationId == cid) _joinedConversationId = null;
+    if (_socket != null && _socket!.connected) {
+      _socket!.emit('leave_room', {'conversationId': cid});
+    }
+  }
+
+  static Future<void> connectAndJoinRide({
+    required String rideId,
+    void Function(Map<String, dynamic> payload)? onLocationRequested,
+    void Function(Map<String, dynamic> payload)? onLocationTerminated,
+  }) async {
+    await ensureConnected();
+    if (_socket == null) return;
 
     _socket!.off('passenger:location_requested');
     if (onLocationRequested != null) {
@@ -109,5 +151,6 @@ class RideSocketService {
     _socket?.dispose();
     _socket = null;
     _joinedRideId = null;
+    _joinedConversationId = null;
   }
 }

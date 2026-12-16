@@ -311,8 +311,16 @@ class _LoginScreenState extends State<LoginScreen> {
                             keyboardType: TextInputType.phone,
                             textInputAction: TextInputAction.done,
                             maxLength: 10,
+                            maxLengthEnforcement: MaxLengthEnforcement.enforced,
                             onSubmitted: (_) => _handleLogin(),
                             inputFormatters: [
+                              TextInputFormatter.withFunction((oldValue, newValue) {
+                                final digits = newValue.text.replaceAll(RegExp(r'\D'), '');
+                                if (digits.length > 10 && newValue.text.length > oldValue.text.length) {
+                                  return oldValue;
+                                }
+                                return newValue;
+                              }),
                               IndianPhoneNumberFormatter(),
                             ],
                             style: const TextStyle(

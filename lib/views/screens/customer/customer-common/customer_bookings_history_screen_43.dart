@@ -7,6 +7,7 @@ import '../../../../services/booking_service.dart';
 import '../customer-stay/booking_details_screen_49.dart';
 import '../customer-stay/customer_home_screen_38.dart';
 import '../customer-stay/heritage_places_screen.dart';
+import '../customer-stay/stay_rate_sheet.dart';
 import '../customer-ride/customer_rate_ride_sheet.dart';
 import '../customer-ride/ride_awaiting_confirmation_screen.dart';
 import '../customer-ride/ride_confirmed_detail_screen_112.dart';
@@ -696,6 +697,56 @@ class _CustomerBookingsHistoryScreenState extends State<CustomerBookingsHistoryS
                         ),
                       ),
                     ),
+                ],
+              ),
+            ],
+            if (booking.category.toLowerCase() != 'ride' &&
+                booking.state == BookingState.completed) ...[
+              const SizedBox(height: 10),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  InkWell(
+                    onTap: () {
+                      final isEvent = booking.category.toLowerCase().contains('event') ||
+                          booking.category.toLowerCase().contains('banquet');
+                      StayRateSheet.show(
+                        context,
+                        bookingId: booking.refId,
+                        propertyId: booking.rawJson['propertyId']?.toString(),
+                        propertyTitle: booking.title,
+                        propertyLocation: booking.destinationLocation,
+                        isEvent: isEvent,
+                      );
+                    },
+                    borderRadius: BorderRadius.circular(8),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFF3EDF7),
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(color: AppColors.primary.withValues(alpha: 0.3)),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(Icons.star_rounded, size: 15, color: Color(0xFFFF6D00)),
+                          const SizedBox(width: 4),
+                          Text(
+                            booking.category.toLowerCase().contains('event') ||
+                                    booking.category.toLowerCase().contains('banquet')
+                                ? 'Rate Event'
+                                : 'Rate Stay',
+                            style: const TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.bold,
+                              color: AppColors.primary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
                 ],
               ),
             ],

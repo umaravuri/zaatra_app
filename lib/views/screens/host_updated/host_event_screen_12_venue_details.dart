@@ -119,7 +119,7 @@ class _HostEventScreen12VenueDetailsState extends State<HostEventScreen12VenueDe
 
                         Text(
                           'You have selected',
-                          style: GoogleFonts.poppins(
+                          style: TextStyle(
                             fontSize: 14,
                             fontWeight: FontWeight.w500,
                             color: const Color(0xFF2E2E38),
@@ -156,7 +156,7 @@ class _HostEventScreen12VenueDetailsState extends State<HostEventScreen12VenueDe
                         // Where is the Event will happen Indoor / outdoor?
                         Text(
                           'Where is the Event will happen Indoor / outdoor?',
-                          style: GoogleFonts.poppins(
+                          style: TextStyle(
                             fontSize: 14,
                             fontWeight: FontWeight.w500,
                             color: const Color(0xFF2E2E38),
@@ -203,7 +203,7 @@ class _HostEventScreen12VenueDetailsState extends State<HostEventScreen12VenueDe
                         // Where we can expect event to happen?
                         Text(
                           'Where we can expect event to happen?',
-                          style: GoogleFonts.poppins(
+                          style: TextStyle(
                             fontSize: 14,
                             fontWeight: FontWeight.w500,
                             color: const Color(0xFF2E2E38),
@@ -238,7 +238,7 @@ class _HostEventScreen12VenueDetailsState extends State<HostEventScreen12VenueDe
                         // Dimensions (optional)
                         Text(
                           'Event hall any of 3 guests including size? (optional)',
-                          style: GoogleFonts.poppins(
+                          style: TextStyle(
                             fontSize: 14,
                             fontWeight: FontWeight.w500,
                             color: const Color(0xFF2E2E38),
@@ -273,7 +273,7 @@ class _HostEventScreen12VenueDetailsState extends State<HostEventScreen12VenueDe
                         // Where do guests sit?
                         Text(
                           'Where do guests sit?',
-                          style: GoogleFonts.poppins(
+                          style: TextStyle(
                             fontSize: 14,
                             fontWeight: FontWeight.w500,
                             color: const Color(0xFF2E2E38),
@@ -332,7 +332,7 @@ class _HostEventScreen12VenueDetailsState extends State<HostEventScreen12VenueDe
             color: Color(0xFF1E1E24),
             size: 24,
           ),
-          style: GoogleFonts.poppins(
+          style: TextStyle(
             fontSize: 14,
             fontWeight: FontWeight.w400,
             color: const Color(0xFF1E1E24),
@@ -382,7 +382,7 @@ class _HostEventScreen12VenueDetailsState extends State<HostEventScreen12VenueDe
             Expanded(
               child: Text(
                 title,
-                style: GoogleFonts.poppins(
+                style: TextStyle(
                   fontSize: 13,
                   fontWeight: FontWeight.w400,
                   color: const Color(0xFF2E2E38),

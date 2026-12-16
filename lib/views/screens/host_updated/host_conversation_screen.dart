@@ -2,8 +2,12 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:url_launcher/url_launcher.dart';
 
+import '../../../core/utils/ist_time.dart';
 import '../../../services/host_api_service.dart';
+import '../../../services/ride_socket_service.dart';
+import 'host_counter_offer_screen.dart';
 import '../../widgets/chat_window_widgets.dart';
 import 'widgets/host_form_widgets.dart';
 
@@ -61,14 +65,51 @@ class _HostConversationScreenState extends State<HostConversationScreen> {
     return s == 'pending' || s == 'countered';
   }
 
+  Timer? _pollTimer;
+
   @override
   void initState() {
     super.initState();
     _load();
+    _initSocket();
+    // Only poll when Socket.IO is disconnected so connected clients create zero polling load.
+    _pollTimer = Timer.periodic(
+      const Duration(seconds: 10),
+      (_) {
+        if (RideSocketService.socket?.connected != true) {
+          _load(silent: true);
+        }
+      },
+    );
+  }
+
+  Future<void> _initSocket() async {
+    await RideSocketService.joinConversation(widget.conversationId);
+    if (!mounted) return;
+    RideSocketService.socket?.off('chat:new_message', _onSocketUpdate);
+    RideSocketService.socket?.off('chat:offer_updated', _onSocketUpdate);
+    RideSocketService.socket?.off('connect', _onSocketUpdate);
+    RideSocketService.socket?.on('chat:new_message', _onSocketUpdate);
+    RideSocketService.socket?.on('chat:offer_updated', _onSocketUpdate);
+    RideSocketService.socket?.on('connect', _onSocketUpdate);
+  }
+
+  void _onSocketUpdate(dynamic data) {
+    if (!mounted) return;
+    if (data is Map) {
+      final cid = (data['conversationId'] ?? '').toString();
+      if (cid.isNotEmpty && cid != widget.conversationId) return;
+    }
+    _load(silent: true);
   }
 
   @override
   void dispose() {
+    RideSocketService.socket?.off('chat:new_message', _onSocketUpdate);
+    RideSocketService.socket?.off('chat:offer_updated', _onSocketUpdate);
+    RideSocketService.socket?.off('connect', _onSocketUpdate);
+    RideSocketService.leaveConversation(widget.conversationId);
+    _pollTimer?.cancel();
     _timer?.cancel();
     _input.dispose();
     _scroll.dispose();
@@ -77,17 +118,33 @@ class _HostConversationScreenState extends State<HostConversationScreen> {
 
   Map<String, dynamic> _toMap(Object? c) => Map<String, dynamic>.from(c as Map);
 
-  Future<void> _load() async {
-    setState(() {
-      _loading = true;
-      _error = null;
-    });
+  int _lastMessageCount = 0;
+
+  Future<void> _load({bool silent = false}) async {
+    if (!silent) {
+      setState(() {
+        _loading = true;
+        _error = null;
+      });
+    }
     final res = await HostApiService.getConversation(widget.conversationId);
     if (!mounted) return;
     if (res['success'] == true) {
-      _applyConversation(_toMap(res['conversation']), resetTimer: true);
-      setState(() => _loading = false);
-    } else {
+      final conv = _toMap(res['conversation']);
+      final msgCount = (conv['messages'] as List?)?.length ?? 0;
+      final shouldScroll = !silent || msgCount != _lastMessageCount;
+      _lastMessageCount = msgCount;
+      _applyConversation(
+        conv,
+        resetTimer: !silent || _timer == null,
+        scrollToBottom: shouldScroll,
+      );
+      if (!silent) {
+        setState(() => _loading = false);
+      } else {
+        setState(() {});
+      }
+    } else if (!silent) {
       setState(() {
         _loading = false;
         _error = res['message']?.toString() ?? 'Could not load conversation';
@@ -95,20 +152,27 @@ class _HostConversationScreenState extends State<HostConversationScreen> {
     }
   }
 
-  void _applyConversation(Map<String, dynamic> conv, {bool resetTimer = false}) {
+  void _applyConversation(
+    Map<String, dynamic> conv, {
+    bool resetTimer = false,
+    bool scrollToBottom = true,
+  }) {
     _conv = conv;
     if (resetTimer) {
       _remaining = (_request?['expiresInSeconds'] as num?)?.toInt() ?? 0;
       _startTimer();
     }
-    _scrollToEnd();
+    if (scrollToBottom) _scrollToEnd();
   }
 
   void _startTimer() {
     _timer?.cancel();
     if (!_isOpen || _remaining <= 0) return;
     _timer = Timer.periodic(const Duration(seconds: 1), (t) {
-      if (!mounted) return;
+      if (!mounted) {
+        t.cancel();
+        return;
+      }
       setState(() {
         _remaining--;
         if (_remaining <= 0 || !_isOpen) t.cancel();
@@ -144,12 +208,8 @@ class _HostConversationScreenState extends State<HostConversationScreen> {
     if (res['success'] == true) {
       _input.clear();
       _changed = true;
-      setState(() {
-        final conv = res['conversation'];
-        if (conv != null) {
-          _applyConversation(_toMap(conv));
-        }
-      });
+      await _load(silent: true);
+      _scrollToEnd();
     } else {
       showHostError(context, res['message']?.toString() ?? 'Could not send message');
     }
@@ -159,16 +219,16 @@ class _HostConversationScreenState extends State<HostConversationScreen> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text(title, style: GoogleFonts.poppins(fontWeight: FontWeight.w600)),
-        content: Text(body, style: GoogleFonts.poppins(fontSize: 14)),
+        title: Text(title, style: TextStyle(fontWeight: FontWeight.w600)),
+        content: Text(body, style: TextStyle(fontSize: 14)),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
-            child: Text('Cancel', style: GoogleFonts.poppins(color: Colors.black54)),
+            child: Text('Cancel', style: TextStyle(color: Colors.black54)),
           ),
           TextButton(
             onPressed: () => Navigator.pop(ctx, true),
-            child: Text(yes, style: GoogleFonts.poppins(color: _purple)),
+            child: Text(yes, style: TextStyle(color: _purple)),
           ),
         ],
       ),
@@ -196,11 +256,9 @@ class _HostConversationScreenState extends State<HostConversationScreen> {
     setState(() => _busy = false);
     if (res['success'] == true) {
       _changed = true;
-      setState(() {
-        final conv = res['conversation'];
-        if (conv != null) _applyConversation(_toMap(conv));
-        _timer?.cancel();
-      });
+      _timer?.cancel();
+      await _load(silent: true);
+      if (!mounted) return;
       if (accept) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
@@ -216,37 +274,57 @@ class _HostConversationScreenState extends State<HostConversationScreen> {
   Future<void> _counter() async {
     final req = _request;
     if (req == null || _busy) return;
-    final result = await showModalBottomSheet<Map<String, dynamic>>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.white,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      builder: (_) => _CounterOfferSheet(
-        details: _toMap(req['details']),
-        price: (req['price'] as num?) ?? 0,
-        taxes: (req['taxes'] as num?) ?? 0,
+    final details = _toMap(req['details']);
+    final moduleType = (req['moduleType'] ?? _conv?['moduleType'] ?? 'event').toString();
+    final result = await Navigator.push<Map<String, dynamic>>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => HostCounterOfferScreen(
+          moduleType: moduleType,
+          initialTerms: {
+            ...details,
+            'price': req['price'] ?? 0,
+            'taxes': req['taxes'] ?? 0,
+          },
+        ),
       ),
     );
     if (result == null || !mounted) return;
     setState(() => _busy = true);
+    final cleanDetails = Map<String, dynamic>.from(result)
+      ..remove('moduleType')
+      ..remove('price')
+      ..remove('taxes');
     final res = await HostApiService.sendCounterOffer(
       conversationId: widget.conversationId,
-      details: result['details'] as Map<String, dynamic>,
-      price: result['price'] as num,
-      taxes: result['taxes'] as num,
+      moduleType: moduleType,
+      details: cleanDetails,
+      price: (result['price'] as num?) ?? 0,
+      taxes: (result['taxes'] as num?) ?? 0,
     );
     if (!mounted) return;
     setState(() => _busy = false);
     if (res['success'] == true) {
       _changed = true;
-      setState(() {
-        final conv = res['conversation'];
-        if (conv != null) _applyConversation(_toMap(conv));
-      });
+      await _load(silent: true);
+      if (mounted) _scrollToEnd();
     } else {
       showHostError(context, res['message']?.toString() ?? 'Could not send counter offer');
+    }
+  }
+
+  Future<void> _callCustomer() async {
+    final raw = (_conv?['customerPhone'] ?? _conv?['participantPhone'] ?? _conv?['phone'] ?? '').toString();
+    final clean = raw.replaceAll(RegExp(r'[^0-9+]'), '');
+    if (clean.isEmpty) {
+      if (mounted) showHostError(context, 'Customer phone number is not available');
+      return;
+    }
+    final uri = Uri.parse('tel:$clean');
+    try {
+      await launchUrl(uri);
+    } catch (_) {
+      if (mounted) showHostError(context, 'Could not open phone dialer');
     }
   }
 
@@ -254,16 +332,8 @@ class _HostConversationScreenState extends State<HostConversationScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final title = (_conv?['name'] ?? '').toString();
-    final req = _request;
-    final String barTitle;
-    if (req == null) {
-      barTitle = title;
-    } else if (req['kind'] == 'event') {
-      barTitle = _eventTitle(req, title);
-    } else {
-      barTitle = 'Request';
-    }
+    final title = (_conv?['customerName'] ?? _conv?['name'] ?? '').toString().trim();
+    final barTitle = title.isNotEmpty ? title : 'Guest';
 
     return PopScope(
       canPop: false,
@@ -276,7 +346,9 @@ class _HostConversationScreenState extends State<HostConversationScreen> {
           child: Column(
             children: [
               ChatWindowHeader(
-                contactName: barTitle.isNotEmpty ? barTitle : 'Guest',
+                contactName: barTitle,
+                showTabs: false,
+                onCallTap: _callCustomer,
                 onBackTap: () => Navigator.pop(context, _changed),
               ),
               Expanded(child: _content()),
@@ -289,8 +361,35 @@ class _HostConversationScreenState extends State<HostConversationScreen> {
 
   String _eventTitle(Map<String, dynamic> req, String fallback) {
     final details = req['details'] as Map?;
-    final hall = details?['Hall']?.toString();
+    final hall = (details?['Hall'] ?? details?['hall'])?.toString();
     return (hall == null || hall.isEmpty) ? fallback : hall;
+  }
+
+  static bool _isOfferMsg(Map<String, dynamic> m) {
+    final t = (m['messageType'] ?? '').toString();
+    return t == 'offer_card' || t == 'proposal_card';
+  }
+
+  static String _prettyFieldLabel(String key) {
+    const labels = <String, String>{
+      'checkIn': 'Check-in',
+      'checkOut': 'Check-out',
+      'roomType': 'Room Type',
+      'rooms': 'Rooms',
+      'adults': 'Adults',
+      'children': 'Children',
+      'eventType': 'Event',
+      'event': 'Event',
+      'date': 'Date',
+      'time': 'Time',
+      'hall': 'Hall',
+      'guests': 'Guest',
+      'vegPlates': 'Veg plate',
+      'nonVegPlates': 'Non veg plate',
+      'acRooms': 'AC rooms',
+      'deluxeRooms': 'Deluxe rooms',
+    };
+    return labels[key] ?? key;
   }
 
   Widget _content() {
@@ -305,13 +404,13 @@ class _HostConversationScreenState extends State<HostConversationScreen> {
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 24),
               child: Text(_error!,
-                  textAlign: TextAlign.center, style: GoogleFonts.poppins(fontSize: 14)),
+                  textAlign: TextAlign.center, style: TextStyle(fontSize: 14)),
             ),
             const SizedBox(height: 12),
             ElevatedButton(
               onPressed: _load,
               style: ElevatedButton.styleFrom(backgroundColor: _purple),
-              child: Text('Retry', style: GoogleFonts.poppins(color: Colors.white)),
+              child: Text('Retry', style: TextStyle(color: Colors.white)),
             ),
           ],
         ),
@@ -320,16 +419,19 @@ class _HostConversationScreenState extends State<HostConversationScreen> {
 
     final req = _request;
     final messages = (_conv?['messages'] as List? ?? []).map(_toMap).toList();
+    final hasOfferCards = messages.any(_isOfferMsg);
+    final latestOfferIdx = messages.lastIndexWhere(_isOfferMsg);
     final children = <Widget>[];
 
-    if (req != null) {
-      if (_isOpen) {
-        children.add(_banner());
-        children.add(const SizedBox(height: 12));
-      }
+    if (req != null && _isOpen) {
+      children.add(_banner());
+      children.add(const SizedBox(height: 12));
+    }
+
+    if (req != null && !hasOfferCards) {
       children.add(Text(
         'Customer : ${_conv?['name'] ?? ''}',
-        style: GoogleFonts.poppins(fontSize: 14, fontWeight: FontWeight.w500),
+        style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500),
       ));
       children.add(const SizedBox(height: 10));
       children.add(_requestBubble(req));
@@ -340,9 +442,13 @@ class _HostConversationScreenState extends State<HostConversationScreen> {
       children.add(const SizedBox(height: 16));
     }
 
-    for (final m in messages) {
-      // For requests the details bubble already shows the first customer note.
-      children.add(_messageBubble(m));
+    for (var i = 0; i < messages.length; i++) {
+      final m = messages[i];
+      if (_isOfferMsg(m)) {
+        children.add(_offerCardBubble(m, isLatest: i == latestOfferIdx));
+      } else {
+        children.add(_messageBubble(m));
+      }
     }
 
     return Column(
@@ -359,6 +465,193 @@ class _HostConversationScreenState extends State<HostConversationScreen> {
     );
   }
 
+  Widget _offerCardBubble(Map<String, dynamic> m, {required bool isLatest}) {
+    final fromHost = (m['from'] ?? m['sender']) == 'host';
+    final pd = m['proposalData'] is Map
+        ? Map<String, dynamic>.from(m['proposalData'] as Map)
+        : <String, dynamic>{};
+    final details = pd['details'] is Map
+        ? Map<String, dynamic>.from(pd['details'] as Map)
+        : <String, dynamic>{};
+    final price = (pd['price'] ?? pd['proposedAmount'] ?? 0) as num;
+    final taxes = (pd['taxes'] ?? pd['proposedTaxAmount'] ?? 0) as num;
+    final note = (pd['note'] ?? '').toString().trim();
+    final moduleType = (pd['moduleType'] ?? _conv?['moduleType'] ?? 'stay').toString().toLowerCase();
+    final latestReq = _request;
+    final status = (m['offerStatus'] ?? (isLatest && latestReq != null ? latestReq['status'] : null) ?? 'pending')
+        .toString()
+        .toLowerCase();
+    final time = formatIstTime(m['formattedTime'] ?? m['time'] ?? m['timestamp']);
+    final canAct = isLatest && !fromHost && status == 'pending' && _remaining > 0;
+
+    final Color badgeBg;
+    final Color badgeFg;
+    final String badgeText;
+    switch (status) {
+      case 'accepted':
+        badgeBg = const Color(0xFFE7F7EE);
+        badgeFg = const Color(0xFF157F3D);
+        badgeText = 'Accepted';
+        break;
+      case 'declined':
+        badgeBg = const Color(0xFFFDECEC);
+        badgeFg = const Color(0xFFB42318);
+        badgeText = 'Declined';
+        break;
+      case 'countered':
+        badgeBg = const Color(0xFFF2F2F5);
+        badgeFg = const Color(0xFF666675);
+        badgeText = 'Countered';
+        break;
+      case 'expired':
+        badgeBg = const Color(0xFFFFF4E5);
+        badgeFg = const Color(0xFFB54708);
+        badgeText = 'Expired';
+        break;
+      default:
+        badgeBg = _purple.withValues(alpha: 0.12);
+        badgeFg = _purple;
+        badgeText = 'Pending';
+    }
+
+    final priceLine = moduleType == 'event'
+        ? '₹${_inr(price)} + ₹${_inr(taxes)} taxes and charges'
+        : 'Rs. ${_inr(price)} + ₹${_inr(taxes)} taxes and charges';
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 14),
+      child: Column(
+        crossAxisAlignment: fromHost ? CrossAxisAlignment.end : CrossAxisAlignment.start,
+        children: [
+          Container(
+            width: MediaQuery.of(context).size.width * 0.84,
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(
+                color: status == 'pending' ? _purple.withValues(alpha: 0.45) : const Color(0xFFE5E4ED),
+                width: status == 'pending' ? 1.4 : 1,
+              ),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.04),
+                  blurRadius: 8,
+                  offset: const Offset(0, 2),
+                ),
+              ],
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Icon(
+                      Icons.local_offer_outlined,
+                      size: 16,
+                      color: status == 'countered' ? Colors.black45 : _purple,
+                    ),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        fromHost ? 'Host Counter-Offer' : 'Customer Offer Request',
+                        style: TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w600,
+                          color: status == 'countered' ? Colors.black54 : _purple,
+                        ),
+                      ),
+                    ),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                      decoration: BoxDecoration(
+                        color: badgeBg,
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Text(
+                        badgeText,
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                          color: badgeFg,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                const Divider(height: 1, color: Color(0xFFEEEAF7)),
+                const SizedBox(height: 10),
+                for (final e in details.entries)
+                  if ('${e.value}'.trim().isNotEmpty && e.key != 'note')
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 4),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          SizedBox(
+                            width: 105,
+                            child: Text(
+                              _prettyFieldLabel(e.key),
+                              style: const TextStyle(fontSize: 12.5, color: Colors.black54),
+                            ),
+                          ),
+                          const Text(': ', style: TextStyle(fontSize: 12.5, color: Colors.black54)),
+                          Expanded(
+                            child: Text(
+                              '${e.value}',
+                              style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                const SizedBox(height: 6),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFF6F4FC),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Text(
+                    priceLine,
+                    style: const TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: _purple,
+                    ),
+                  ),
+                ),
+                if (note.isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    'Note: $note',
+                    style: const TextStyle(fontSize: 12.5, color: Colors.black87),
+                  ),
+                ],
+                if (time.isNotEmpty) ...[
+                  const SizedBox(height: 6),
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: Text(
+                      time,
+                      style: const TextStyle(fontSize: 10, color: Colors.black45),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          if (canAct) ...[
+            const SizedBox(height: 8),
+            _actions(),
+          ],
+        ],
+      ),
+    );
+  }
+
   Widget _banner() {
     final expired = _remaining <= 0;
     return Container(
@@ -372,7 +665,7 @@ class _HostConversationScreenState extends State<HostConversationScreen> {
         expired
             ? 'This request has expired'
             : 'Reply within ${_mmss(_remaining)} to avoid cancellation',
-        style: GoogleFonts.poppins(
+        style: TextStyle(
             fontSize: 13, fontWeight: FontWeight.w500, color: _purple),
       ),
     );
@@ -390,7 +683,7 @@ class _HostConversationScreenState extends State<HostConversationScreen> {
       for (final e in details.entries) '${e.key} : ${e.value}',
       priceLine,
     ];
-    final style = GoogleFonts.poppins(fontSize: 13, color: Colors.white, height: 1.5);
+    final style = TextStyle(fontSize: 13, color: Colors.white, height: 1.5);
     return Align(
       alignment: Alignment.centerRight,
       child: Container(
@@ -409,7 +702,7 @@ class _HostConversationScreenState extends State<HostConversationScreen> {
               alignment: Alignment.centerRight,
               child: Text(
                 _firstMessageTime(),
-                style: GoogleFonts.poppins(
+                style: TextStyle(
                     fontSize: 10, color: Colors.white.withValues(alpha: 0.8)),
               ),
             ),
@@ -455,7 +748,7 @@ class _HostConversationScreenState extends State<HostConversationScreen> {
         ),
         child: Text(
           label,
-          style: GoogleFonts.poppins(
+          style: TextStyle(
             fontSize: 12,
             fontWeight: FontWeight.w500,
             color: filled ? Colors.white : color,
@@ -468,7 +761,7 @@ class _HostConversationScreenState extends State<HostConversationScreen> {
   Widget _messageBubble(Map<String, dynamic> m) {
     final from = m['from'];
     final text = (m['text'] ?? '').toString();
-    final time = (m['time'] ?? '').toString();
+    final time = formatIstTime(m['formattedTime'] ?? m['time'] ?? m['timestamp']);
 
     if (from == 'system') {
       return Padding(
@@ -482,7 +775,7 @@ class _HostConversationScreenState extends State<HostConversationScreen> {
             ),
             child: Text(text,
                 textAlign: TextAlign.center,
-                style: GoogleFonts.poppins(fontSize: 12, color: Colors.black54)),
+                style: TextStyle(fontSize: 12, color: Colors.black54)),
           ),
         ),
       );
@@ -587,7 +880,7 @@ class _CounterOfferSheetState extends State<_CounterOfferSheet> {
   Widget _label(String text) => Padding(
         padding: const EdgeInsets.only(top: 12, bottom: 6),
         child: Text(text,
-            style: GoogleFonts.poppins(fontSize: 13, fontWeight: FontWeight.w500)),
+            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500)),
       );
 
   @override
@@ -601,7 +894,7 @@ class _CounterOfferSheetState extends State<_CounterOfferSheet> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text('Counter offer',
-                  style: GoogleFonts.poppins(fontSize: 18, fontWeight: FontWeight.w600)),
+                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
               for (final e in _fields.entries) ...[
                 _label(e.key),
                 HostTextField(controller: e.value, hint: e.key),
@@ -621,7 +914,7 @@ class _CounterOfferSheetState extends State<_CounterOfferSheet> {
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
                   ),
                   child: Text('Send',
-                      style: GoogleFonts.poppins(
+                      style: TextStyle(
                           color: Colors.white, fontWeight: FontWeight.w600)),
                 ),
               ),

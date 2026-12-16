@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'api_service.dart';
 import 'host_api_service.dart';
 import 'host_registration_service.dart';
+import 'ride_socket_service.dart';
 import '../core/config/app_env.dart';
 import '../views/screens/authorization/login_screen_115.dart';
 import '../views/screens/authorization/role_selection_screen_27.dart';
@@ -429,6 +430,8 @@ class AuthService {
     final prefs = await SharedPreferences.getInstance();
     final nowMs = DateTime.now().toUtc().millisecondsSinceEpoch;
 
+    RideSocketService.disconnect();
+
     await prefs.setString(keyAuthToken, token);
     await prefs.setString(keySelectedRole, role.toLowerCase());
     await prefs.setString(keyCurrentUserRole, role.toLowerCase());
@@ -436,12 +439,18 @@ class AuthService {
 
     if (userId != null && userId.isNotEmpty) {
       await prefs.setString(keyUserId, userId);
+    } else {
+      await prefs.remove(keyUserId);
     }
     if (driverId != null && driverId.isNotEmpty) {
       await prefs.setString(keyDriverId, driverId);
+    } else {
+      await prefs.remove(keyDriverId);
     }
     if (hostId != null && hostId.isNotEmpty) {
       await prefs.setString(keyHostId, hostId);
+    } else {
+      await prefs.remove(keyHostId);
     }
     if (userProfile != null) {
       await prefs.setString('userProfile', jsonEncode(userProfile));

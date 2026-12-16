@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
+import 'services/customer_payment_request_service.dart';
 import 'core/config/app_env.dart';
 import 'core/navigation/app_navigator.dart';
 import 'core/theme/app_theme.dart';
@@ -23,9 +25,12 @@ class ZaatraApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
+      navigatorKey: CustomerPaymentRequestService.navigatorKey,
       title: 'Zaatra',
       debugShowCheckedModeBanner: false,
-      theme: AppTheme.lightTheme,
+      theme: AppTheme.lightTheme.copyWith(
+        textTheme: GoogleFonts.poppinsTextTheme(AppTheme.lightTheme.textTheme),
+      ),
       home: initialScreen ?? const SplashScreen(),
       routes: {
         AppRoutes.splash: (context) => const SplashScreen(),

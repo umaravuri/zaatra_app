@@ -98,7 +98,7 @@ class _HostScreen20InvoicingState extends State<HostScreen20Invoicing> {
                   children: [
                     Text(
                       'What name should be invoice',
-                      style: GoogleFonts.poppins(
+                      style: TextStyle(
                         fontSize: 16,
                         fontWeight: FontWeight.w600,
                         color: const Color(0xFF1E1E24),
@@ -107,13 +107,13 @@ class _HostScreen20InvoicingState extends State<HostScreen20Invoicing> {
                     const SizedBox(height: 12),
                     TextField(
                       controller: _invoiceNameController,
-                      style: GoogleFonts.poppins(
+                      style: TextStyle(
                         fontSize: 14,
                         color: const Color(0xFF1E1E24),
                       ),
                       decoration: InputDecoration(
                         hintText: 'Enter Here',
-                        hintStyle: GoogleFonts.poppins(
+                        hintStyle: TextStyle(
                           fontSize: 14,
                           color: const Color(0xFFA0A0B0),
                         ),
@@ -135,7 +135,7 @@ class _HostScreen20InvoicingState extends State<HostScreen20Invoicing> {
                     const SizedBox(height: 28),
                     Text(
                       'Does this receive have the same address as your property',
-                      style: GoogleFonts.poppins(
+                      style: TextStyle(
                         fontSize: 15,
                         fontWeight: FontWeight.w600,
                         color: const Color(0xFF1E1E24),
@@ -202,7 +202,7 @@ class _HostScreen20InvoicingState extends State<HostScreen20Invoicing> {
             const SizedBox(width: 14),
             Text(
               title,
-              style: GoogleFonts.poppins(
+              style: TextStyle(
                 fontSize: 15,
                 fontWeight: FontWeight.w400,
                 color: const Color(0xFF1E1E24),

@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../../models/host_updated_property_draft_model.dart';
 import '../../../services/host_api_service.dart';
@@ -109,6 +110,17 @@ class _HostScreen17UnitDetailsState extends State<HostScreen17UnitDetails> {
   // 13. Rules & Safety
   late TextEditingController _propertyRulesController;
   late TextEditingController _safetySecurityController;
+  final TextEditingController _cancellationPolicyController = TextEditingController();
+  final TextEditingController _childRatesController = TextEditingController();
+  final TextEditingController _singleBedCtrl = TextEditingController(text: '0');
+  final TextEditingController _doubleBedCtrl = TextEditingController(text: '0');
+  final TextEditingController _largeBedCtrl = TextEditingController(text: '0');
+  final TextEditingController _extraLargeBedCtrl = TextEditingController(text: '0');
+
+  bool _editingRatePlan = false;
+  bool _editingCancellationPolicy = false;
+  bool _editingChildRates = false;
+  final Map<int, TextEditingController> _occupancyRateControllers = {};
 
   @override
   void initState() {
@@ -116,11 +128,15 @@ class _HostScreen17UnitDetailsState extends State<HostScreen17UnitDetails> {
     _draft = widget.draft;
     // Restore values when editing an existing unit; otherwise start empty.
     final unit = widget.currentUnit ?? const <String, dynamic>{};
-    _roomsCountController = TextEditingController(text: unit['roomsCount']?.toString() ?? '1');
+    _roomsCountController = TextEditingController(text: unit['roomsCount']?.toString() ?? '');
     _roomSizeController = TextEditingController(text: '25');
     _priceController = TextEditingController(text: unit['pricePerNight']?.toString() ?? '');
     _propertyRulesController = TextEditingController(text: unit['rules']?.toString() ?? '');
     _safetySecurityController = TextEditingController(text: unit['safety']?.toString() ?? '');
+    _singleBedCtrl.text = '$_singleBeds';
+    _doubleBedCtrl.text = '$_doubleBeds';
+    _largeBedCtrl.text = '$_largeBeds';
+    _extraLargeBedCtrl.text = '$_extraLargeBeds';
   }
 
   @override
@@ -131,6 +147,15 @@ class _HostScreen17UnitDetailsState extends State<HostScreen17UnitDetails> {
     _priceController.dispose();
     _propertyRulesController.dispose();
     _safetySecurityController.dispose();
+    _cancellationPolicyController.dispose();
+    _childRatesController.dispose();
+    _singleBedCtrl.dispose();
+    _doubleBedCtrl.dispose();
+    _largeBedCtrl.dispose();
+    _extraLargeBedCtrl.dispose();
+    for (final c in _occupancyRateControllers.values) {
+      c.dispose();
+    }
     super.dispose();
   }
 
@@ -191,9 +216,31 @@ class _HostScreen17UnitDetailsState extends State<HostScreen17UnitDetails> {
       'parking': _parkingAvailability,
       'roomAmenities': {'general': _selectedAmenities.toList(), 'outdoorViews': _selectedOutdoor.toList(), 'foodDrink': _selectedFoodDrink.toList()},
       'timings': {'checkInFrom': _checkInFrom, 'checkInUntil': _checkInUntil, 'checkOutFrom': _checkOutFrom, 'checkOutUntil': _checkOutUntil},
-      'pricing': {'basePrice': _basePrice, 'currency': 'INR', 'couponCode': _coupon},
-      'cancellationPolicy': {'cancelWithin24hFeeWaived': _freeCancellation24h, 'cancelFreeBefore18hArrival': _freeCancellationBefore18},
-      'childRates': {'childrenStayFree': _childrenStayFree},
+      'pricing': {
+        'basePrice': _basePrice,
+        'currency': 'INR',
+        'couponCode': _coupon,
+        if (_occupancyRateControllers.isNotEmpty)
+          'customOccupancyRates': [
+            for (final e in _occupancyRateControllers.entries)
+              if (num.tryParse(e.value.text.replaceAll(',', '').trim()) != null)
+                {
+                  'guests': e.key,
+                  'price': num.parse(e.value.text.replaceAll(',', '').trim()),
+                },
+          ],
+      },
+      'cancellationPolicy': {
+        'cancelWithin24hFeeWaived': _freeCancellation24h,
+        'cancelFreeBefore18hArrival': _freeCancellationBefore18,
+        if (_cancellationPolicyController.text.trim().isNotEmpty)
+          'customText': _cancellationPolicyController.text.trim(),
+      },
+      'childRates': {
+        'childrenStayFree': _childrenStayFree,
+        if (_childRatesController.text.trim().isNotEmpty)
+          'customText': _childRatesController.text.trim(),
+      },
       'nonRefundableRatePlan': {'enabled': _nonRefundableGuestsCannotCancel, 'discountPercent': _nonRefundableDiscount10 ? 10 : 0},
       'propertyRules': _propertyRulesController.text.trim(), 'safetySecurity': _safetySecurityController.text.trim(),
     };
@@ -283,7 +330,7 @@ class _HostScreen17UnitDetailsState extends State<HostScreen17UnitDetails> {
                     // 2. How many rooms
                     _buildSectionTitle('How many rooms of this type do you have?'),
                     const SizedBox(height: 8),
-                    _buildSimpleTextField(controller: _roomsCountController, hint: '2', isNumeric: true),
+                    _buildSimpleTextField(controller: _roomsCountController, hint: '-', isNumeric: true),
                     const SizedBox(height: 20),
                     const Divider(color: Color(0xFFEEEEF2)),
 
@@ -296,39 +343,69 @@ class _HostScreen17UnitDetailsState extends State<HostScreen17UnitDetails> {
                       title: 'Single bed',
                       subtitle: '90 - 130 cm wide',
                       count: _singleBeds,
-                      onDec: () => setState(() => _singleBeds = (_singleBeds > 0) ? _singleBeds - 1 : 0),
-                      onInc: () => setState(() => _singleBeds++),
+                      controller: _singleBedCtrl,
+                      onDec: () => setState(() {
+                        _singleBeds = (_singleBeds > 0) ? _singleBeds - 1 : 0;
+                        _singleBedCtrl.text = '$_singleBeds';
+                      }),
+                      onInc: () => setState(() {
+                        _singleBeds++;
+                        _singleBedCtrl.text = '$_singleBeds';
+                      }),
+                      onTyped: (v) => setState(() => _singleBeds = v),
                     ),
                     _buildBedStepper(
                       title: 'Double bed',
                       subtitle: '131 - 150 cm wide',
                       count: _doubleBeds,
-                      onDec: () => setState(() => _doubleBeds = (_doubleBeds > 0) ? _doubleBeds - 1 : 0),
-                      onInc: () => setState(() => _doubleBeds++),
+                      controller: _doubleBedCtrl,
+                      onDec: () => setState(() {
+                        _doubleBeds = (_doubleBeds > 0) ? _doubleBeds - 1 : 0;
+                        _doubleBedCtrl.text = '$_doubleBeds';
+                      }),
+                      onInc: () => setState(() {
+                        _doubleBeds++;
+                        _doubleBedCtrl.text = '$_doubleBeds';
+                      }),
+                      onTyped: (v) => setState(() => _doubleBeds = v),
                     ),
                     _buildBedStepper(
                       title: 'Large Bed (king size)',
                       subtitle: '151 - 180 cm wide',
                       count: _largeBeds,
-                      onDec: () => setState(() => _largeBeds = (_largeBeds > 0) ? _largeBeds - 1 : 0),
-                      onInc: () => setState(() => _largeBeds++),
+                      controller: _largeBedCtrl,
+                      onDec: () => setState(() {
+                        _largeBeds = (_largeBeds > 0) ? _largeBeds - 1 : 0;
+                        _largeBedCtrl.text = '$_largeBeds';
+                      }),
+                      onInc: () => setState(() {
+                        _largeBeds++;
+                        _largeBedCtrl.text = '$_largeBeds';
+                      }),
+                      onTyped: (v) => setState(() => _largeBeds = v),
                     ),
                     _buildBedStepper(
                       title: 'Extra - large double bed',
                       subtitle: '(super - large) size • 181 - 210 cm',
                       count: _extraLargeBeds,
-                      onDec: () => setState(() => _extraLargeBeds = (_extraLargeBeds > 0) ? _extraLargeBeds - 1 : 0),
-                      onInc: () => setState(() => _extraLargeBeds++),
+                      controller: _extraLargeBedCtrl,
+                      onDec: () => setState(() {
+                        _extraLargeBeds = (_extraLargeBeds > 0) ? _extraLargeBeds - 1 : 0;
+                        _extraLargeBedCtrl.text = '$_extraLargeBeds';
+                      }),
+                      onInc: () => setState(() {
+                        _extraLargeBeds++;
+                        _extraLargeBedCtrl.text = '$_extraLargeBeds';
+                      }),
+                      onTyped: (v) => setState(() => _extraLargeBeds = v),
                     ),
-                    const SizedBox(height: 8),
-                    _buildRadioRow(selected: false, title: 'More bed options', onTap: () {}),
                     const SizedBox(height: 20),
                     const Divider(color: Color(0xFFEEEEF2)),
 
                     // 4. Room size
                     _buildSectionTitle('How big is this room?'),
                     const SizedBox(height: 4),
-                    Text('Room size - (optional)', style: GoogleFonts.poppins(fontSize: 12, color: const Color(0xFF757585))),
+                    Text('Room size - (optional)', style: TextStyle(fontSize: 12, color: const Color(0xFF757585))),
                     const SizedBox(height: 8),
                     Row(
                       children: [
@@ -350,7 +427,7 @@ class _HostScreen17UnitDetailsState extends State<HostScreen17UnitDetails> {
                                 value: _roomSizeUnit,
                                 isExpanded: true,
                                 icon: const Icon(Icons.arrow_drop_down, color: Color(0xFF757585)),
-                                style: GoogleFonts.poppins(fontSize: 14, color: const Color(0xFF1E1E24)),
+                                style: TextStyle(fontSize: 14, color: const Color(0xFF1E1E24)),
                                 items: const [
                                   DropdownMenuItem(value: 'Sqm', child: Text('Sqm')),
                                   DropdownMenuItem(value: 'Sqft', child: Text('Sqft')),
@@ -379,13 +456,13 @@ class _HostScreen17UnitDetailsState extends State<HostScreen17UnitDetails> {
                     // 6. Bathroom details
                     _buildSectionTitle('Bathroom Details'),
                     const SizedBox(height: 6),
-                    Text('Is the bathroom private?', style: GoogleFonts.poppins(fontSize: 14, fontWeight: FontWeight.w500)),
+                    Text('Is the bathroom private?', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500)),
                     const SizedBox(height: 10),
                     _buildRadioRow(selected: _bathroomPrivate == true, title: 'Yes', onTap: () => setState(() => _bathroomPrivate = true)),
                     const SizedBox(height: 8),
                     _buildRadioRow(selected: _bathroomPrivate == false, title: 'NO , it is shared', onTap: () => setState(() => _bathroomPrivate = false)),
                     const SizedBox(height: 16),
-                    Text('Which bathroom items are available in this room?', style: GoogleFonts.poppins(fontSize: 14, fontWeight: FontWeight.w500)),
+                    Text('Which bathroom items are available in this room?', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500)),
                     const SizedBox(height: 10),
                     ...['Toilet Paper', 'Shower', 'Toilet', 'Hair dryer', 'Bath', 'Free toilets', 'Bidet', 'Slippers', 'Spa bath'].map(
                       (item) => _buildCheckboxTile(
@@ -419,7 +496,7 @@ class _HostScreen17UnitDetailsState extends State<HostScreen17UnitDetails> {
                     // 8. Amenities
                     _buildSectionTitle('What can guest use in this room?'),
                     const SizedBox(height: 4),
-                    Text('Generate Amenities', style: GoogleFonts.poppins(fontSize: 13, color: const Color(0xFF757585))),
+                    Text('Generate Amenities', style: TextStyle(fontSize: 13, color: const Color(0xFF757585))),
                     const SizedBox(height: 10),
                     ...[
                       'Cloth rack',
@@ -451,7 +528,7 @@ class _HostScreen17UnitDetailsState extends State<HostScreen17UnitDetails> {
                       ),
                     ),
                     const SizedBox(height: 16),
-                    Text('Outdoor and views', style: GoogleFonts.poppins(fontSize: 14, fontWeight: FontWeight.w600)),
+                    Text('Outdoor and views', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
                     const SizedBox(height: 8),
                     ...['Balcony', 'Terrace', 'View'].map(
                       (o) => _buildCheckboxTile(
@@ -469,7 +546,7 @@ class _HostScreen17UnitDetailsState extends State<HostScreen17UnitDetails> {
                       ),
                     ),
                     const SizedBox(height: 16),
-                    Text('Food and drink', style: GoogleFonts.poppins(fontSize: 14, fontWeight: FontWeight.w600)),
+                    Text('Food and drink', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
                     const SizedBox(height: 8),
                     ...['Electric kettle', 'Tea / coffee maker', 'Dining Area', 'Dining Table', 'Microwave'].map(
                       (f) => _buildCheckboxTile(
@@ -494,10 +571,10 @@ class _HostScreen17UnitDetailsState extends State<HostScreen17UnitDetails> {
                     const SizedBox(height: 4),
                     Text(
                       'This is the name guest will see on your property page. Choose a name that most accurately describes a room.',
-                      style: GoogleFonts.poppins(fontSize: 13, color: const Color(0xFF555566), height: 1.4),
+                      style: TextStyle(fontSize: 13, color: const Color(0xFF555566), height: 1.4),
                     ),
                     const SizedBox(height: 12),
-                    Text('Room Name', style: GoogleFonts.poppins(fontSize: 13, fontWeight: FontWeight.w500)),
+                    Text('Room Name', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500)),
                     const SizedBox(height: 6),
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
@@ -510,7 +587,7 @@ class _HostScreen17UnitDetailsState extends State<HostScreen17UnitDetails> {
                           value: _roomName,
                           isExpanded: true,
                           icon: const Icon(Icons.arrow_drop_down, color: Color(0xFF757585)),
-                          style: GoogleFonts.poppins(fontSize: 14, color: const Color(0xFF1E1E24)),
+                          style: TextStyle(fontSize: 14, color: const Color(0xFF1E1E24)),
                           items: const [
                             DropdownMenuItem(value: 'Double room', child: Text('Double room')),
                             DropdownMenuItem(value: 'Deluxe Suite', child: Text('Deluxe Suite')),
@@ -529,7 +606,7 @@ class _HostScreen17UnitDetailsState extends State<HostScreen17UnitDetails> {
                     // 10. Check-in Check-out times
                     _buildSectionTitle('What are your check-in checkout times?'),
                     const SizedBox(height: 12),
-                    Text('Check-in', style: GoogleFonts.poppins(fontSize: 13, fontWeight: FontWeight.w500)),
+                    Text('Check-in', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500)),
                     const SizedBox(height: 6),
                     Row(
                       children: [
@@ -539,7 +616,7 @@ class _HostScreen17UnitDetailsState extends State<HostScreen17UnitDetails> {
                       ],
                     ),
                     const SizedBox(height: 14),
-                    Text('Check-Out', style: GoogleFonts.poppins(fontSize: 13, fontWeight: FontWeight.w500)),
+                    Text('Check-Out', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500)),
                     const SizedBox(height: 6),
                     Row(
                       children: [
@@ -554,7 +631,7 @@ class _HostScreen17UnitDetailsState extends State<HostScreen17UnitDetails> {
                     // 11. Pricing & Commission
                     _buildSectionTitle('How much do you want to charge per night?'),
                     const SizedBox(height: 10),
-                    Text('Price guest pay', style: GoogleFonts.poppins(fontSize: 12, color: const Color(0xFF757585))),
+                    Text('Price guest pay', style: TextStyle(fontSize: 12, color: const Color(0xFF757585))),
                     const SizedBox(height: 6),
                     Row(
                       children: [
@@ -587,7 +664,7 @@ class _HostScreen17UnitDetailsState extends State<HostScreen17UnitDetails> {
                                     controller: _priceController,
                                     keyboardType: TextInputType.number,
                                     onChanged: (_) => setState(() {}),
-                                    style: GoogleFonts.poppins(fontSize: 16, fontWeight: FontWeight.w600),
+                                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
                                     decoration: const InputDecoration(border: InputBorder.none),
                                   ),
                                 ),
@@ -599,7 +676,7 @@ class _HostScreen17UnitDetailsState extends State<HostScreen17UnitDetails> {
                       ],
                     ),
                     const SizedBox(height: 6),
-                    Text('including taxes, commission and charges', style: GoogleFonts.poppins(fontSize: 12, color: const Color(0xFF757585))),
+                    Text('including taxes, commission and charges', style: TextStyle(fontSize: 12, color: const Color(0xFF757585))),
                     const SizedBox(height: 12),
                     TextField(decoration: const InputDecoration(labelText: 'Coupon code (optional)'),
                       onChanged: (value) => setState(() => _coupon = value.trim())),
@@ -615,7 +692,7 @@ class _HostScreen17UnitDetailsState extends State<HostScreen17UnitDetails> {
                     const SizedBox(height: 12),
                     if (_quote != null) Text(
                       'Your earnings: ${_quote!['formattedNetEarnings'] ?? _quote!['netEarnings']}',
-                      style: GoogleFonts.poppins(fontSize: 13, fontWeight: FontWeight.w600, color: const Color(0xFF2E7D32)),
+                      style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: const Color(0xFF2E7D32)),
                     ),
                     const SizedBox(height: 20),
                     const Divider(color: Color(0xFFEEEEF2)),
@@ -625,17 +702,85 @@ class _HostScreen17UnitDetailsState extends State<HostScreen17UnitDetails> {
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
                         _buildSectionTitle('Standard rate plan'),
-                        const Icon(Icons.edit, size: 18, color: Color(0xFF757585)),
+                        IconButton(
+                          icon: Icon(
+                            _editingRatePlan ? Icons.check : Icons.edit,
+                            size: 18,
+                            color: const Color(0xFF5E42C2),
+                          ),
+                          padding: EdgeInsets.zero,
+                          constraints: const BoxConstraints(),
+                          onPressed: () {
+                            final rows = (_quote?['ratePlanByOccupancy'] as List?)
+                                    ?.where((r) => (num.tryParse('${r['guests'] ?? 0}') ?? 0) <= 4)
+                                    .toList() ??
+                                [
+                                  for (final g in [4, 3, 2, 1])
+                                    {'guests': g, 'price': _basePrice.round()},
+                                ];
+                            for (final r in rows) {
+                              final g = (r['guests'] as num?)?.toInt() ?? 0;
+                              if (g > 0 && !_occupancyRateControllers.containsKey(g)) {
+                                _occupancyRateControllers[g] = TextEditingController(text: '');
+                              }
+                            }
+                            setState(() => _editingRatePlan = !_editingRatePlan);
+                          },
+                        ),
                       ],
                     ),
                     const SizedBox(height: 4),
-                    Text('Price per group', style: GoogleFonts.poppins(fontSize: 13, color: const Color(0xFF757585))),
+                    Text('Price per group', style: TextStyle(fontSize: 13, color: const Color(0xFF757585))),
                     const SizedBox(height: 8),
-                    if (_quote != null) ...[
-                      for (final row in _quote!['ratePlanByOccupancy'])
-                        _buildRatePlanRow('Guests: ${row['guests']}', '${row['formatted'] ?? row['price']}'),
-                      _buildRatePlanRow('Non-refundable', '${_quote!['formattedNonRefundablePrice'] ?? _quote!['nonRefundablePrice']}'),
-                    ],
+                    ...() {
+                      final rawRows = (_quote?['ratePlanByOccupancy'] as List?)
+                              ?.where((r) => (num.tryParse('${r['guests'] ?? 0}') ?? 0) <= 4)
+                              .toList() ??
+                          [
+                            for (final g in [4, 3, 2, 1])
+                              {'guests': g, 'price': _basePrice.round()},
+                          ];
+                      return rawRows.map((row) {
+                        final g = (row['guests'] as num?)?.toInt() ?? 0;
+                        if (_editingRatePlan && g > 0) {
+                          final ctrl = _occupancyRateControllers.putIfAbsent(
+                            g,
+                            () => TextEditingController(text: ''),
+                          );
+                          return Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 4.0),
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Text('Guests: $g', style: const TextStyle(fontSize: 13, color: Color(0xFF555566))),
+                                SizedBox(
+                                  width: 110,
+                                  child: TextField(
+                                    controller: ctrl,
+                                    keyboardType: TextInputType.number,
+                                    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                                    textAlign: TextAlign.right,
+                                    style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                                    decoration: InputDecoration(
+                                      prefixText: 'INR ',
+                                      hintText: '-',
+                                      isDense: true,
+                                      contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          );
+                        }
+                        final customVal = _occupancyRateControllers[g]?.text.trim();
+                        final displayPrice = (customVal != null && customVal.isNotEmpty)
+                            ? 'INR $customVal'
+                            : '-';
+                        return _buildRatePlanRow('Guests: $g', displayPrice);
+                      });
+                    }(),
                     const SizedBox(height: 20),
                     const Divider(color: Color(0xFFEEEEF2)),
 
@@ -644,7 +789,16 @@ class _HostScreen17UnitDetailsState extends State<HostScreen17UnitDetails> {
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
                         _buildSectionTitle('Cancellation Policy'),
-                        const Icon(Icons.edit, size: 18, color: Color(0xFF757585)),
+                        IconButton(
+                          icon: Icon(
+                            _editingCancellationPolicy ? Icons.check : Icons.edit,
+                            size: 18,
+                            color: const Color(0xFF5E42C2),
+                          ),
+                          padding: EdgeInsets.zero,
+                          constraints: const BoxConstraints(),
+                          onPressed: () => setState(() => _editingCancellationPolicy = !_editingCancellationPolicy),
+                        ),
                       ],
                     ),
                     const SizedBox(height: 10),
@@ -658,12 +812,28 @@ class _HostScreen17UnitDetailsState extends State<HostScreen17UnitDetails> {
                       checked: _freeCancellationBefore18,
                       onToggle: () => setState(() => _freeCancellationBefore18 = !_freeCancellationBefore18),
                     ),
+                    if (_editingCancellationPolicy || _cancellationPolicyController.text.trim().isNotEmpty) ...[
+                      const SizedBox(height: 8),
+                      _buildSimpleTextField(
+                        controller: _cancellationPolicyController,
+                        hint: 'Enter custom cancellation policy',
+                      ),
+                    ],
                     const SizedBox(height: 16),
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
                         _buildSectionTitle('Child rates for families'),
-                        const Icon(Icons.edit, size: 18, color: Color(0xFF757585)),
+                        IconButton(
+                          icon: Icon(
+                            _editingChildRates ? Icons.check : Icons.edit,
+                            size: 18,
+                            color: const Color(0xFF5E42C2),
+                          ),
+                          padding: EdgeInsets.zero,
+                          constraints: const BoxConstraints(),
+                          onPressed: () => setState(() => _editingChildRates = !_editingChildRates),
+                        ),
                       ],
                     ),
                     const SizedBox(height: 8),
@@ -672,6 +842,13 @@ class _HostScreen17UnitDetailsState extends State<HostScreen17UnitDetails> {
                       checked: _childrenStayFree,
                       onToggle: () => setState(() => _childrenStayFree = !_childrenStayFree),
                     ),
+                    if (_editingChildRates || _childRatesController.text.trim().isNotEmpty) ...[
+                      const SizedBox(height: 8),
+                      _buildSimpleTextField(
+                        controller: _childRatesController,
+                        hint: 'Enter custom child rates for families',
+                      ),
+                    ],
                     const SizedBox(height: 16),
                     _buildSectionTitle('Non - refundable rate plan'),
                     const SizedBox(height: 4),
@@ -727,7 +904,7 @@ class _HostScreen17UnitDetailsState extends State<HostScreen17UnitDetails> {
   Widget _buildSectionTitle(String title) {
     return Text(
       title,
-      style: GoogleFonts.poppins(
+      style: TextStyle(
         fontSize: 16,
         fontWeight: FontWeight.w600,
         color: const Color(0xFF1E1E24),
@@ -764,7 +941,7 @@ class _HostScreen17UnitDetailsState extends State<HostScreen17UnitDetails> {
             Expanded(
               child: Text(
                 title,
-                style: GoogleFonts.poppins(
+                style: TextStyle(
                   fontSize: 14,
                   fontWeight: FontWeight.w400,
                   color: const Color(0xFF424252),
@@ -782,8 +959,10 @@ class _HostScreen17UnitDetailsState extends State<HostScreen17UnitDetails> {
     required String title,
     required String subtitle,
     required int count,
+    required TextEditingController controller,
     required VoidCallback onDec,
     required VoidCallback onInc,
+    required ValueChanged<int> onTyped,
   }) {
     final hasCount = count > 0;
     return Padding(
@@ -814,7 +993,7 @@ class _HostScreen17UnitDetailsState extends State<HostScreen17UnitDetails> {
                     children: [
                       Text(
                         title,
-                        style: GoogleFonts.poppins(
+                        style: TextStyle(
                           fontSize: 14,
                           fontWeight: FontWeight.w500,
                           color: const Color(0xFF1E1E24),
@@ -822,7 +1001,7 @@ class _HostScreen17UnitDetailsState extends State<HostScreen17UnitDetails> {
                       ),
                       Text(
                         subtitle,
-                        style: GoogleFonts.poppins(
+                        style: TextStyle(
                           fontSize: 11,
                           color: const Color(0xFF757585),
                         ),
@@ -849,7 +1028,22 @@ class _HostScreen17UnitDetailsState extends State<HostScreen17UnitDetails> {
                   constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
                   padding: EdgeInsets.zero,
                 ),
-                Text('$count', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+                SizedBox(
+                  width: 56,
+                  child: TextField(
+                    controller: controller,
+                    keyboardType: TextInputType.number,
+                    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                    decoration: const InputDecoration(
+                      isDense: true,
+                      border: InputBorder.none,
+                      contentPadding: EdgeInsets.symmetric(vertical: 4),
+                    ),
+                    onChanged: (v) => onTyped(int.tryParse(v) ?? 0),
+                  ),
+                ),
                 IconButton(
                   icon: const Icon(Icons.add, size: 16),
                   onPressed: onInc,
@@ -890,7 +1084,7 @@ class _HostScreen17UnitDetailsState extends State<HostScreen17UnitDetails> {
             Expanded(
               child: Text(
                 title,
-                style: GoogleFonts.poppins(fontSize: 13, color: const Color(0xFF424252), height: 1.35),
+                style: TextStyle(fontSize: 13, color: const Color(0xFF424252), height: 1.35),
               ),
             ),
           ],
@@ -915,42 +1109,73 @@ class _HostScreen17UnitDetailsState extends State<HostScreen17UnitDetails> {
           ),
           const SizedBox(width: 10),
           Expanded(
-            child: Text(title, style: GoogleFonts.poppins(fontSize: 12, color: const Color(0xFF555566))),
+            child: Text(title, style: TextStyle(fontSize: 12, color: const Color(0xFF555566))),
           ),
         ],
       ),
     );
   }
 
+  TimeOfDay _parseTime(String raw) {
+    final parts = raw.split(':');
+    if (parts.length >= 2) {
+      final h = int.tryParse(parts[0].trim()) ?? 12;
+      final m = int.tryParse(parts[1].replaceAll(RegExp(r'[^0-9]'), '')) ?? 0;
+      return TimeOfDay(hour: h.clamp(0, 23), minute: m.clamp(0, 59));
+    }
+    return const TimeOfDay(hour: 12, minute: 0);
+  }
+
+  String _format12h(String raw) {
+    final t = _parseTime(raw);
+    final h12 = t.hour % 12 == 0 ? 12 : t.hour % 12;
+    final min = t.minute.toString().padLeft(2, '0');
+    final period = t.hour < 12 ? 'AM' : 'PM';
+    return '${h12.toString().padLeft(2, '0')}:$min $period';
+  }
+
   Widget _buildTimeDropdown(String label, String value, ValueChanged<String> onChanged) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
-      decoration: BoxDecoration(
-        border: Border.all(color: const Color(0xFFE5E4ED)),
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Row(
-        children: [
-          Text('$label ', style: GoogleFonts.poppins(fontSize: 12, color: const Color(0xFF757585))),
-          Expanded(
-            child: DropdownButtonHideUnderline(
-              child: DropdownButton<String>(
-                value: value,
-                isExpanded: true,
-                items: const [
-                  DropdownMenuItem(value: '00:00', child: Text('00:00')),
-                  DropdownMenuItem(value: '10:00', child: Text('10:00')),
-                  DropdownMenuItem(value: '12:00', child: Text('12:00')),
-                  DropdownMenuItem(value: '14:00', child: Text('14:00')),
-                  DropdownMenuItem(value: '18:00', child: Text('18:00')),
-                ],
-                onChanged: (v) {
-                  if (v != null) onChanged(v);
-                },
+    return InkWell(
+      borderRadius: BorderRadius.circular(12),
+      onTap: () async {
+        FocusManager.instance.primaryFocus?.unfocus();
+        final picked = await showTimePicker(
+          context: context,
+          initialTime: _parseTime(value),
+          builder: (ctx, child) => MediaQuery(
+            data: MediaQuery.of(ctx).copyWith(alwaysUse24HourFormat: false),
+            child: child!,
+          ),
+        );
+        if (!mounted) return;
+        FocusManager.instance.primaryFocus?.unfocus();
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          FocusManager.instance.primaryFocus?.unfocus();
+        });
+        if (picked != null) {
+          final hh = picked.hour.toString().padLeft(2, '0');
+          final mm = picked.minute.toString().padLeft(2, '0');
+          onChanged('$hh:$mm');
+        }
+      },
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+        decoration: BoxDecoration(
+          border: Border.all(color: const Color(0xFFE5E4ED)),
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Row(
+          children: [
+            Text('$label ', style: TextStyle(fontSize: 12, color: const Color(0xFF757585))),
+            Expanded(
+              child: Text(
+                _format12h(value),
+                style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: const Color(0xFF1E1E24)),
               ),
             ),
-          ),
-        ],
+            const Icon(Icons.access_time_rounded, size: 18, color: Color(0xFF757585)),
+          ],
+        ),
       ),
     );
   }
@@ -961,8 +1186,8 @@ class _HostScreen17UnitDetailsState extends State<HostScreen17UnitDetails> {
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Text(rx, style: GoogleFonts.poppins(fontSize: 13, color: const Color(0xFF555566))),
-          Text(price, style: GoogleFonts.poppins(fontSize: 13, fontWeight: FontWeight.w600, color: const Color(0xFF1E1E24))),
+          Text(rx, style: TextStyle(fontSize: 13, color: const Color(0xFF555566))),
+          Text(price, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: const Color(0xFF1E1E24))),
         ],
       ),
     );
@@ -981,7 +1206,7 @@ class _HostScreen17UnitDetailsState extends State<HostScreen17UnitDetails> {
       child: TextField(
         controller: controller,
         keyboardType: isNumeric ? TextInputType.number : TextInputType.text,
-        style: GoogleFonts.poppins(fontSize: 14, color: const Color(0xFF1E1E24)),
+        style: TextStyle(fontSize: 14, color: const Color(0xFF1E1E24)),
         decoration: InputDecoration(
           contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
           hintText: hint,

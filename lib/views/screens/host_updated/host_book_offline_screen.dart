@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../../../core/utils/host_validators.dart';
@@ -11,7 +12,7 @@ const Color _border = Color(0xFFE2E2EC);
 
 // UI options from the design.
 const List<String> _halls = ['Hall A', 'Hall B', 'Lawn', 'Main hall'];
-const List<String> _roomTypes = ['Standard room', 'Deluxe room', 'Suite'];
+const List<String> _fallbackRoomTypes = ['Standard room', 'Deluxe room', 'Suite'];
 const List<String> _eventTypes = [
   'Birthday',
   'Reception',
@@ -74,12 +75,87 @@ class _HostBookOfflineScreenState extends State<HostBookOfflineScreen> {
   void initState() {
     super.initState();
     _eventDate = widget.initialDate;
+    if (!widget.isEvent) {
+      _loadRoomTypes();
+    }
+  }
+
+  Future<void> _loadRoomTypes() async {
+    final names = <String>[];
+    final ids = <String, String>{};
+
+    void addUnit(String? name, String? id) {
+      final clean = (name ?? '').trim();
+      if (clean.isEmpty) return;
+      if (!names.contains(clean)) {
+        names.add(clean);
+        if (id != null && id.trim().isNotEmpty) {
+          ids[clean] = id.trim();
+        }
+      }
+    }
+
+    try {
+      final pid = widget.propertyId?.trim() ?? '';
+      if (pid.isNotEmpty) {
+        final inv = await HostApiService.getPropertyInventory(pid);
+        for (final u in inv.units) {
+          if ((u.purpose ?? '').toLowerCase() != 'event') {
+            addUnit(u.name.isNotEmpty ? u.name : '${u.fields['unitType'] ?? ''}', u.id);
+          }
+        }
+      }
+      if (names.isEmpty) {
+        final res = await HostApiService.getHostProperties();
+        if (res['success'] == true) {
+          final props = (res['properties'] as List?) ?? const [];
+          for (final rawProp in props) {
+            if (rawProp is! Map) continue;
+            final purpose = (rawProp['listingPurpose'] ?? '').toString().toLowerCase();
+            if (purpose == 'event') continue;
+            final embeddedUnits = rawProp['units'];
+            if (embeddedUnits is List && embeddedUnits.isNotEmpty) {
+              for (final u in embeddedUnits.whereType<Map>()) {
+                if ((u['listingPurpose'] ?? '').toString().toLowerCase() == 'event') continue;
+                final label = (u['unitName'] ?? u['roomName'] ?? u['unitType'] ?? '').toString();
+                addUnit(label, (u['unitId'] ?? u['_id'])?.toString());
+              }
+            } else {
+              final propId = (rawProp['propertyId'] ?? rawProp['_id'] ?? '').toString().trim();
+              if (propId.isNotEmpty) {
+                try {
+                  final inv = await HostApiService.getPropertyInventory(propId);
+                  for (final u in inv.units) {
+                    if ((u.purpose ?? '').toLowerCase() != 'event') {
+                      addUnit(u.name.isNotEmpty ? u.name : '${u.fields['unitType'] ?? ''}', u.id);
+                    }
+                  }
+                } catch (_) {}
+              }
+            }
+          }
+        }
+      }
+    } catch (_) {}
+
+    if (!mounted || names.isEmpty) return;
+    setState(() {
+      _roomTypes = names;
+      _unitIdsByRoomType
+        ..clear()
+        ..addAll(ids);
+      if (!_roomTypes.contains(_roomType)) {
+        _roomType = _roomTypes.first;
+      }
+    });
   }
 
   // Stay
   DateTime? _checkIn;
   DateTime? _checkOut;
-  String _roomType = _roomTypes.first;
+  List<String> _roomTypes = List<String>.from(_fallbackRoomTypes);
+  final Map<String, String> _unitIdsByRoomType = {};
+  String _roomType = _fallbackRoomTypes.first;
   int _rooms = 1;
   int _children = 0;
   int _adults = 1;
@@ -118,6 +194,10 @@ class _HostBookOfflineScreenState extends State<HostBookOfflineScreen> {
     final time = await showTimePicker(
       context: context,
       initialTime: TimeOfDay.fromDateTime(current ?? DateTime.now()),
+      builder: (ctx, child) => MediaQuery(
+        data: MediaQuery.of(ctx).copyWith(alwaysUse24HourFormat: false),
+        child: child!,
+      ),
     );
     if (time == null) return;
     final value = DateTime(date.year, date.month, date.day, time.hour, time.minute);
@@ -144,12 +224,19 @@ class _HostBookOfflineScreenState extends State<HostBookOfflineScreen> {
       if (_checkOut == null) return 'Please select the check-out date and time';
       if (!_checkOut!.isAfter(_checkIn!)) return 'Check-out must be after check-in';
     }
-    final error = HostValidators.required(_name.text, 'Customer name') ??
-        HostValidators.mobile(_mobile.text) ??
-        HostValidators.amount(_total.text, 'total amount');
-    if (error != null) return error;
-    if (_amount(_advance) > _amount(_total)) {
-      return 'Advance cannot be more than the total';
+    final name = _name.text.trim();
+    if (name.isEmpty) return 'Customer name is required';
+    if (!RegExp(r'^[a-zA-Z ]{1,20}$').hasMatch(name)) {
+      return 'Customer name must contain only letters (max 20 characters)';
+    }
+    final mobile = _mobile.text.trim();
+    if (!RegExp(r'^[6-9]\d{9}$').hasMatch(mobile)) {
+      return 'Enter a valid 10-digit mobile number starting with 6, 7, 8, or 9';
+    }
+    final totalErr = HostValidators.amount(_total.text, 'total amount');
+    if (totalErr != null) return totalErr;
+    if (_amount(_advance) >= _amount(_total)) {
+      return 'Advance must be less than the total amount';
     }
     return null;
   }
@@ -184,7 +271,9 @@ class _HostBookOfflineScreenState extends State<HostBookOfflineScreen> {
       'kind': widget.isEvent ? 'event' : 'stay',
       'bookingCategory': widget.isEvent ? 'event' : 'stay',
       if (widget.propertyId != null && widget.propertyId!.isNotEmpty) 'propertyId': widget.propertyId,
-      if (widget.unitId != null && widget.unitId!.isNotEmpty) 'unitId': widget.unitId,
+      if ((widget.unitId ?? _unitIdsByRoomType[_roomType]) != null &&
+          (widget.unitId ?? _unitIdsByRoomType[_roomType])!.isNotEmpty)
+        'unitId': widget.unitId ?? _unitIdsByRoomType[_roomType],
       'unitName': unitName,
       'customerName': _name.text.trim(),
       'mobile': _mobile.text.trim(),
@@ -230,9 +319,31 @@ class _HostBookOfflineScreenState extends State<HostBookOfflineScreen> {
       children: [
         if (isEvent) ..._eventFields() else ..._stayFields(),
         const HostQuestion('Customer Name'),
-        HostTextField(controller: _name, hint: 'Enter customer name'),
+        HostTextField(
+          controller: _name,
+          hint: 'Enter customer name',
+          maxLength: 20,
+          inputFormatters: [
+            FilteringTextInputFormatter.allow(RegExp(r'[a-zA-Z ]')),
+            LengthLimitingTextInputFormatter(20),
+          ],
+        ),
         const HostQuestion('Mobile Number'),
-        HostTextField(controller: _mobile, hint: 'Enter mobile number', numeric: true),
+        HostTextField(
+          controller: _mobile,
+          hint: 'Enter mobile number',
+          numeric: true,
+          maxLength: 10,
+          inputFormatters: [
+            FilteringTextInputFormatter.digitsOnly,
+            LengthLimitingTextInputFormatter(10),
+            TextInputFormatter.withFunction((oldValue, newValue) {
+              if (newValue.text.isEmpty) return newValue;
+              if (!RegExp(r'^[6-9]').hasMatch(newValue.text)) return oldValue;
+              return newValue;
+            }),
+          ],
+        ),
         const HostQuestion('Total'),
         HostTextField(
           controller: _total,
@@ -314,7 +425,7 @@ class _HostBookOfflineScreenState extends State<HostBookOfflineScreen> {
           children: [
             for (final h in _halls)
               ChoiceChip(
-                label: Text(h, style: GoogleFonts.poppins(fontSize: 13)),
+                label: Text(h, style: TextStyle(fontSize: 13)),
                 selected: _hall == h,
                 selectedColor: _purple.withValues(alpha: 0.15),
                 onSelected: (_) => setState(() => _hall = h),
@@ -342,7 +453,7 @@ class _HostBookOfflineScreenState extends State<HostBookOfflineScreen> {
 
   Widget _label(String text) => Text(
         text,
-        style: GoogleFonts.poppins(fontSize: 13, color: const Color(0xFF6E6E82)),
+        style: TextStyle(fontSize: 13, color: const Color(0xFF6E6E82)),
       );
 
   Widget _pickerBox(String hint, String value, VoidCallback onTap) {
@@ -358,7 +469,7 @@ class _HostBookOfflineScreenState extends State<HostBookOfflineScreen> {
         ),
         child: Text(
           value.isEmpty ? hint : value,
-          style: GoogleFonts.poppins(
+          style: TextStyle(
             fontSize: 14,
             color: value.isEmpty ? const Color(0xFFA0A0B2) : _ink,
           ),
@@ -378,11 +489,13 @@ class _HostBookOfflineScreenState extends State<HostBookOfflineScreen> {
         child: DropdownButton<String>(
           value: value,
           isExpanded: true,
+          dropdownColor: Colors.white,
+          borderRadius: BorderRadius.circular(12),
           items: [
             for (final i in items)
               DropdownMenuItem(
                 value: i,
-                child: Text(i, style: GoogleFonts.poppins(fontSize: 14, color: _ink)),
+                child: Text(i, style: TextStyle(fontSize: 14, color: _ink)),
               ),
           ],
           onChanged: (v) {
@@ -397,7 +510,7 @@ class _HostBookOfflineScreenState extends State<HostBookOfflineScreen> {
     return Row(
       children: [
         Expanded(
-          child: Text(label, style: GoogleFonts.poppins(fontSize: 14, color: _ink)),
+          child: Text(label, style: TextStyle(fontSize: 14, color: _ink)),
         ),
         IconButton(
           onPressed: value > min ? () => onChanged(value - 1) : null,
@@ -409,7 +522,7 @@ class _HostBookOfflineScreenState extends State<HostBookOfflineScreen> {
           child: Text(
             '$value',
             textAlign: TextAlign.center,
-            style: GoogleFonts.poppins(fontSize: 15, fontWeight: FontWeight.w600),
+            style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
           ),
         ),
         IconButton(

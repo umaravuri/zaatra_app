@@ -89,7 +89,7 @@ class _HostCancelBookingScreenState extends State<HostCancelBookingScreen> {
           const SizedBox(height: 16),
           Text(
             'The booking will move to the Cancelled tab.',
-            style: GoogleFonts.poppins(fontSize: 12, color: const Color(0xFF6E6E82)),
+            style: TextStyle(fontSize: 12, color: const Color(0xFF6E6E82)),
           ),
         ],
       ],

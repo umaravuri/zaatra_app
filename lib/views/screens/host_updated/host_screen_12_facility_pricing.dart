@@ -111,7 +111,7 @@ class _HostScreen12FacilityPricingState extends State<HostScreen12FacilityPricin
                     const SizedBox(height: 8),
                     Text(
                       'How is each selected facility or service provided to guests?',
-                      style: GoogleFonts.poppins(
+                      style: TextStyle(
                         fontSize: 16,
                         fontWeight: FontWeight.w600,
                         color: const Color(0xFF1E1E24),
@@ -124,7 +124,7 @@ class _HostScreen12FacilityPricingState extends State<HostScreen12FacilityPricin
                         padding: const EdgeInsets.symmetric(vertical: 32.0),
                         child: Text(
                           'No facilities selected. Go back to choose facilities.',
-                          style: GoogleFonts.poppins(
+                          style: TextStyle(
                             fontSize: 14,
                             color: const Color(0xFF757585),
                           ),
@@ -145,7 +145,7 @@ class _HostScreen12FacilityPricingState extends State<HostScreen12FacilityPricin
                             children: [
                               Text(
                                 facility,
-                                style: GoogleFonts.poppins(
+                                style: TextStyle(
                                   fontSize: 15,
                                   fontWeight: FontWeight.w600,
                                   color: const Color(0xFF1E1E24),
@@ -228,7 +228,7 @@ class _HostScreen12FacilityPricingState extends State<HostScreen12FacilityPricin
             const SizedBox(width: 6),
             Text(
               option,
-              style: GoogleFonts.poppins(
+              style: TextStyle(
                 fontSize: 12,
                 fontWeight: selected ? FontWeight.w500 : FontWeight.w400,
                 color: const Color(0xFF424252),

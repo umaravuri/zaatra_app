@@ -114,7 +114,7 @@ class _HostRateCustomerScreenState extends State<HostRateCustomerScreen> {
                         onPressed: _submitting ? null : _skip,
                         child: Text(
                           'Skip',
-                          style: GoogleFonts.poppins(
+                          style: TextStyle(
                             fontSize: 14,
                             fontWeight: FontWeight.w500,
                             color: _purple,
@@ -166,7 +166,7 @@ class _HostRateCustomerScreenState extends State<HostRateCustomerScreen> {
           Expanded(
             child: Text(
               criterion,
-              style: GoogleFonts.poppins(
+              style: TextStyle(
                 fontSize: 14,
                 fontWeight: FontWeight.w500,
                 color: _ink,
@@ -236,7 +236,7 @@ class _HostReviewResultScreen extends StatelessWidget {
                           Text(
                             title,
                             textAlign: TextAlign.center,
-                            style: GoogleFonts.poppins(
+                            style: TextStyle(
                               fontSize: 18,
                               fontWeight: FontWeight.w600,
                               color: _ink,
@@ -248,7 +248,7 @@ class _HostReviewResultScreen extends StatelessWidget {
                                 ? 'Booking Has Completed'
                                 : 'Booking Has Completed  Reference ID : $reference',
                             textAlign: TextAlign.center,
-                            style: GoogleFonts.poppins(
+                            style: TextStyle(
                               fontSize: 14,
                               color: const Color(0xFF6E6E82),
                             ),

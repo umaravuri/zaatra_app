@@ -139,9 +139,9 @@ class _HostDateDetailScreenState extends State<HostDateDetailScreen> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text('Unblock slot?', style: GoogleFonts.poppins(fontWeight: FontWeight.w600)),
+        title: Text('Unblock slot?', style: TextStyle(fontWeight: FontWeight.w600)),
         content: Text('This slot will be available for booking again.',
-            style: GoogleFonts.poppins(fontSize: 14)),
+            style: TextStyle(fontSize: 14)),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
           TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Unblock')),
@@ -210,7 +210,7 @@ class _HostDateDetailScreenState extends State<HostDateDetailScreen> {
                                   padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
                                   children: [
                                     Text(heading,
-                                        style: GoogleFonts.poppins(
+                                        style: TextStyle(
                                             fontSize: 16, fontWeight: FontWeight.w600, color: _ink)),
                                     const SizedBox(height: 16),
                                     _slotCard(1),
@@ -239,7 +239,7 @@ class _HostDateDetailScreenState extends State<HostDateDetailScreen> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text(_error!, textAlign: TextAlign.center, style: GoogleFonts.poppins(color: _grey)),
+              Text(_error!, textAlign: TextAlign.center, style: TextStyle(color: _grey)),
               const SizedBox(height: 12),
               TextButton(onPressed: _load, child: const Text('Retry')),
             ],
@@ -278,7 +278,7 @@ class _HostDateDetailScreenState extends State<HostDateDetailScreen> {
         children: [
           Expanded(
             child: Text(slot == 1 ? '1st Slot' : '2nd Slot',
-                style: GoogleFonts.poppins(fontSize: 15, fontWeight: FontWeight.w600, color: _ink)),
+                style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: _ink)),
           ),
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
@@ -287,14 +287,14 @@ class _HostDateDetailScreenState extends State<HostDateDetailScreen> {
               borderRadius: BorderRadius.circular(20),
             ),
             child: Text(label,
-                style: GoogleFonts.poppins(fontSize: 12, fontWeight: FontWeight.w500, color: color)),
+                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: color)),
           ),
         ],
       ),
       if (time.isNotEmpty)
         Padding(
           padding: const EdgeInsets.only(top: 2),
-          child: Text(time, style: GoogleFonts.poppins(fontSize: 13, color: _grey)),
+          child: Text(time, style: TextStyle(fontSize: 13, color: _grey)),
         ),
     ];
 
@@ -311,7 +311,7 @@ class _HostDateDetailScreenState extends State<HostDateDetailScreen> {
         const SizedBox(height: 8),
         Text(
           'Total : ₹${_inr((b['total'] as num?) ?? 0)} + ₹${_inr((b['taxes'] as num?) ?? 0)} taxes and charges',
-          style: GoogleFonts.poppins(fontSize: 13, fontWeight: FontWeight.w600, color: _ink),
+          style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: _ink),
         ),
       ]);
     }
@@ -385,7 +385,7 @@ class _HostDateDetailScreenState extends State<HostDateDetailScreen> {
             child: Text(
               label,
               maxLines: 1,
-              style: GoogleFonts.poppins(fontSize: 11, fontWeight: FontWeight.w500, color: _ink),
+              style: TextStyle(fontSize: 11, fontWeight: FontWeight.w500, color: _ink),
             ),
           ),
         ),
@@ -398,11 +398,11 @@ class _HostDateDetailScreenState extends State<HostDateDetailScreen> {
           children: [
             SizedBox(
               width: 120,
-              child: Text(label, style: GoogleFonts.poppins(fontSize: 13, color: _grey)),
+              child: Text(label, style: TextStyle(fontSize: 13, color: _grey)),
             ),
             Expanded(
               child: Text('${value ?? '-'}',
-                  style: GoogleFonts.poppins(fontSize: 13, fontWeight: FontWeight.w500, color: _ink)),
+                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: _ink)),
             ),
           ],
         ),

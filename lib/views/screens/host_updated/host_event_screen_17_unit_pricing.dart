@@ -150,7 +150,7 @@ class _HostEventScreen17UnitPricingState extends State<HostEventScreen17UnitPric
         padding: const EdgeInsets.only(bottom: 6, top: 4),
         child: Text(
           text,
-          style: GoogleFonts.poppins(fontSize: 13, color: const Color(0xFF6E6E82)),
+          style: TextStyle(fontSize: 13, color: const Color(0xFF6E6E82)),
         ),
       );
 
@@ -165,7 +165,7 @@ class _HostEventScreen17UnitPricingState extends State<HostEventScreen17UnitPric
         const SizedBox(height: 6),
         Text(
           'This is the name guests will see on your property page. Choose a name that most accurately describes this unit.',
-          style: GoogleFonts.poppins(fontSize: 12, color: const Color(0xFF6E6E82)),
+          style: TextStyle(fontSize: 12, color: const Color(0xFF6E6E82)),
         ),
 
         HostMultiChoice(
@@ -250,7 +250,7 @@ class _HostEventScreen17UnitPricingState extends State<HostEventScreen17UnitPric
             children: [
               Text(
                 _quote == null ? 'Zaatra commission' : 'Zaatra commission ${_quote!['commissionPercent']}%',
-                style: GoogleFonts.poppins(fontSize: 13, fontWeight: FontWeight.w600),
+                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
               ),
               const SizedBox(height: 8),
               for (final t in const [
@@ -265,14 +265,14 @@ class _HostEventScreen17UnitPricingState extends State<HostEventScreen17UnitPric
                     children: [
                       const Icon(Icons.check_circle, size: 16, color: Color(0xFF2ECC71)),
                       const SizedBox(width: 8),
-                      Expanded(child: Text(t, style: GoogleFonts.poppins(fontSize: 12.5))),
+                      Expanded(child: Text(t, style: TextStyle(fontSize: 12.5))),
                     ],
                   ),
                 ),
               const SizedBox(height: 6),
               Text(
                 _quote == null ? 'Enter pricing to calculate earnings' : 'Your earnings: ${_quote!['formattedNetEarnings'] ?? _quote!['netEarnings']}',
-                style: GoogleFonts.poppins(fontSize: 13, fontWeight: FontWeight.w600),
+                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
               ),
             ],
           ),
@@ -294,7 +294,7 @@ class _HostEventScreen17UnitPricingState extends State<HostEventScreen17UnitPric
             padding: const EdgeInsets.only(top: 8),
             child: Text(
               'Coupon "$_appliedCoupon" applied',
-              style: GoogleFonts.poppins(fontSize: 12.5, color: const Color(0xFF2E7D32)),
+              style: TextStyle(fontSize: 12.5, color: const Color(0xFF2E7D32)),
             ),
           ),
       ],

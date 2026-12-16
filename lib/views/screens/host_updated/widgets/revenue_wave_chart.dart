@@ -62,7 +62,7 @@ class _RevenueWaveChartState extends State<RevenueWaveChart> {
           children: [
             Text(
               'Revenue overview',
-              style: GoogleFonts.poppins(
+              style: TextStyle(
                 fontSize: 18,
                 fontWeight: FontWeight.w700,
                 color: const Color(0xFF1E1E24),
@@ -80,12 +80,14 @@ class _RevenueWaveChartState extends State<RevenueWaveChart> {
                       ? _selectedPeriod
                       : _periodOptions[1],
                   isDense: true,
+                  dropdownColor: Colors.white,
+                  borderRadius: BorderRadius.circular(14),
                   icon: const Icon(
                     Icons.keyboard_arrow_down_rounded,
                     color: Color(0xFF5E42C2),
                     size: 18,
                   ),
-                  style: GoogleFonts.poppins(
+                  style: TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w600,
                     color: const Color(0xFF5E42C2),
@@ -161,7 +163,7 @@ class _RevenueWaveChartState extends State<RevenueWaveChart> {
   Widget _buildAxisLabel(String text) {
     return Text(
       text,
-      style: GoogleFonts.poppins(
+      style: TextStyle(
         fontSize: 11,
         fontWeight: FontWeight.w400,
         color: const Color(0xFF888899),

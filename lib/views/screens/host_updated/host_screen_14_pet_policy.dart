@@ -102,7 +102,7 @@ class _HostScreen14PetPolicyState extends State<HostScreen14PetPolicy> {
                     const SizedBox(height: 12),
                     Text(
                       'Do you allow pets?',
-                      style: GoogleFonts.poppins(
+                      style: TextStyle(
                         fontSize: 16,
                         fontWeight: FontWeight.w600,
                         color: const Color(0xFF1E1E24),
@@ -131,7 +131,7 @@ class _HostScreen14PetPolicyState extends State<HostScreen14PetPolicy> {
                     const SizedBox(height: 16),
                     Text(
                       'Are they any additional changes for pets?',
-                      style: GoogleFonts.poppins(
+                      style: TextStyle(
                         fontSize: 16,
                         fontWeight: FontWeight.w600,
                         color: const Color(0xFF1E1E24),
@@ -195,7 +195,7 @@ class _HostScreen14PetPolicyState extends State<HostScreen14PetPolicy> {
             const SizedBox(width: 12),
             Text(
               title,
-              style: GoogleFonts.poppins(
+              style: TextStyle(
                 fontSize: 14,
                 fontWeight: FontWeight.w400,
                 color: const Color(0xFF424252),

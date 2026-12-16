@@ -5,6 +5,7 @@ import '../../../../models/event_models.dart';
 import '../../../../services/event_api_service.dart';
 import '../../../widgets/custom_button.dart';
 import 'event_choose_venue_screen.dart';
+import 'event_host_chat_screen.dart';
 
 /// Event hall detail page backed by `GET /api/properties/events/:id`.
 class EventDetailScreen extends StatefulWidget {
@@ -78,6 +79,7 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
 
   Future<void> _showMessageHostDialog() async {
     final ctrl = TextEditingController();
+    String? createdConversationId;
     final sent = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -100,11 +102,12 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
               final msg = ctrl.text.trim();
               if (msg.isEmpty) return;
               try {
-                await EventApiService.messageHost(widget.propertyId, {
+                final res = await EventApiService.messageHost(widget.propertyId, {
                   'message': msg,
                   if (widget.date != null) 'date': widget.date,
                   'guests': widget.guests,
                 });
+                createdConversationId = (res['conversationId'] ?? '').toString().trim();
                 if (ctx.mounted) Navigator.pop(ctx, true);
               } catch (e) {
                 if (ctx.mounted) {
@@ -121,8 +124,30 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
     );
     ctrl.dispose();
     if (sent == true && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Inquiry sent to host')),
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => EventHostChatScreen(
+            conversationId: createdConversationId != null && createdConversationId!.isNotEmpty
+                ? createdConversationId
+                : null,
+            propertyId: widget.propertyId,
+            propertyTitle: _detail?.name,
+            initialDetails: {
+              if (widget.eventType != null && widget.eventType!.isNotEmpty)
+                'eventType': widget.eventType,
+              if (widget.date != null && widget.date!.isNotEmpty) 'date': widget.date,
+              'guests': widget.guests,
+              if (_detail != null && _detail!.pricingSummary.grandTotal > 0) ...{
+                'price': _detail!.pricingSummary.grandTotal,
+                if (_detail!.pricingSummary.taxesAndCharges > 0)
+                  'taxes': _detail!.pricingSummary.taxesAndCharges,
+              } else if (_detail != null && _detail!.pricingSummary.hallRent > 0) ...{
+                'price': _detail!.pricingSummary.hallRent,
+              },
+            },
+          ),
+        ),
       );
     }
   }

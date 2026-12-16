@@ -407,7 +407,7 @@ class _HostScreensGalleryScreenState extends State<HostScreensGalleryScreen> {
         elevation: 0.5,
         title: Text(
           'Host Screens Gallery (${allScreens.length})',
-          style: GoogleFonts.poppins(
+          style: TextStyle(
             color: const Color(0xFF1E1E24),
             fontSize: 17,
             fontWeight: FontWeight.w700,
@@ -431,7 +431,7 @@ class _HostScreensGalleryScreenState extends State<HostScreensGalleryScreen> {
                   onChanged: (val) => setState(() => _searchQuery = val),
                   decoration: InputDecoration(
                     hintText: 'Search screens by name, number, or feature...',
-                    hintStyle: GoogleFonts.poppins(fontSize: 13, color: const Color(0xFFA0A0B2)),
+                    hintStyle: TextStyle(fontSize: 13, color: const Color(0xFFA0A0B2)),
                     prefixIcon: const Icon(Icons.search_rounded, color: Color(0xFF5E42C2), size: 20),
                     filled: true,
                     fillColor: const Color(0xFFF4F4F8),
@@ -458,7 +458,7 @@ class _HostScreensGalleryScreenState extends State<HostScreensGalleryScreen> {
                           },
                           selectedColor: const Color(0xFF5E42C2),
                           backgroundColor: const Color(0xFFF0F0F5),
-                          labelStyle: GoogleFonts.poppins(
+                          labelStyle: TextStyle(
                             fontSize: 12,
                             fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
                             color: isSelected ? Colors.white : const Color(0xFF6B6B7F),
@@ -519,7 +519,7 @@ class _HostScreensGalleryScreenState extends State<HostScreensGalleryScreen> {
                 ),
                 child: Text(
                   item['number'],
-                  style: GoogleFonts.poppins(
+                  style: TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w700,
                     color: const Color(0xFF5E42C2),
@@ -535,7 +535,7 @@ class _HostScreensGalleryScreenState extends State<HostScreensGalleryScreen> {
                 ),
                 child: Text(
                   item['status'],
-                  style: GoogleFonts.poppins(
+                  style: TextStyle(
                     fontSize: 11,
                     fontWeight: FontWeight.w600,
                     color: item['statusColor'],
@@ -557,7 +557,7 @@ class _HostScreensGalleryScreenState extends State<HostScreensGalleryScreen> {
                   foregroundColor: Colors.white,
                   elevation: 0,
                   padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                  textStyle: GoogleFonts.poppins(fontSize: 12, fontWeight: FontWeight.w600),
+                  textStyle: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
                 ),
               ),
@@ -566,7 +566,7 @@ class _HostScreensGalleryScreenState extends State<HostScreensGalleryScreen> {
           const SizedBox(height: 10),
           Text(
             item['title'],
-            style: GoogleFonts.poppins(
+            style: TextStyle(
               fontSize: 15,
               fontWeight: FontWeight.w700,
               color: const Color(0xFF1E1E24),
@@ -575,7 +575,7 @@ class _HostScreensGalleryScreenState extends State<HostScreensGalleryScreen> {
           const SizedBox(height: 4),
           Text(
             item['desc'],
-            style: GoogleFonts.poppins(
+            style: TextStyle(
               fontSize: 12,
               fontWeight: FontWeight.w400,
               color: const Color(0xFF757585),

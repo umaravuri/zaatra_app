@@ -97,7 +97,7 @@ class _HostScreen9ChannelManagerState extends State<HostScreen9ChannelManager> {
                     const SizedBox(height: 12),
                     Text(
                       'A channel manager is a third party tool that lets you manage rates and availability across different sites you might list your place on, including ZAATRA. If you’re already using a channel manager, you can select “yes” to connect it to your listing.',
-                      style: GoogleFonts.poppins(
+                      style: TextStyle(
                         fontSize: 14,
                         fontWeight: FontWeight.w400,
                         color: const Color(0xFF555566),
@@ -164,7 +164,7 @@ class _HostScreen9ChannelManagerState extends State<HostScreen9ChannelManager> {
             Expanded(
               child: Text(
                 title,
-                style: GoogleFonts.poppins(
+                style: TextStyle(
                   fontSize: 14,
                   fontWeight: FontWeight.w400,
                   color: const Color(0xFF555566),

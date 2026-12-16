@@ -5,6 +5,7 @@ import '../../../../models/event_models.dart';
 import '../../../../services/event_api_service.dart';
 import '../../../widgets/custom_button.dart';
 import 'event_booking_confirmed_screen.dart';
+import 'event_host_chat_screen.dart';
 
 /// Screen 9: Booking Summary, Coupons & 50% Advance Payment.
 class EventBookingSummaryScreen extends StatefulWidget {
@@ -95,7 +96,7 @@ class _EventBookingSummaryScreenState extends State<EventBookingSummaryScreen> {
     try {
       final initRes = await EventApiService.initiatePayment(widget.bookingId);
       // Confirm booking with order details (mock or Razorpay checkout result)
-      await EventApiService.confirmBooking(widget.bookingId, {
+      final confirmRes = await EventApiService.confirmBooking(widget.bookingId, {
         'termsAccepted': true,
         'paymentMethod': 'RAZORPAY',
         'razorpayOrderId': initRes.razorpayOrderId,
@@ -104,6 +105,27 @@ class _EventBookingSummaryScreenState extends State<EventBookingSummaryScreen> {
         'razorpaySignature': initRes.isMock ? 'sig_mock' : '',
       });
       if (!mounted) return;
+      final requiresApproval = confirmRes['requiresHostApproval'] == true ||
+          confirmRes['bookingMode'] == 'review_request';
+      final conversationId =
+          (confirmRes['conversationId'] ?? '').toString().trim();
+      if (requiresApproval && conversationId.isNotEmpty) {
+        Navigator.pushReplacement(
+          context,
+          MaterialPageRoute(
+            builder: (_) => EventHostChatScreen(
+              conversationId: conversationId,
+              bookingId: widget.bookingId,
+              propertyId: _summary?.property['propertyId']?.toString(),
+              propertyTitle: (_summary?.property['name'] ??
+                      _summary?.property['title'])
+                  ?.toString(),
+              initialDetails: _summary?.eventSummary,
+            ),
+          ),
+        );
+        return;
+      }
       Navigator.pushReplacement(
         context,
         MaterialPageRoute(

@@ -31,6 +31,7 @@ class HostDashboardScreen extends StatefulWidget {
 
 class _HostDashboardScreenState extends State<HostDashboardScreen> {
   int _currentIndex = 0;
+  int _bookingsInitialTab = 0;
   String _hostName = 'Host';
   bool _isLoading = false;
   String? _dashboardError;
@@ -231,7 +232,7 @@ class _HostDashboardScreenState extends State<HostDashboardScreen> {
                       children: [
                         Text(
                           'Resume Listing Draft?',
-                          style: GoogleFonts.poppins(
+                          style: TextStyle(
                             fontSize: 16,
                             fontWeight: FontWeight.w700,
                             color: const Color(0xFF1E1E24),
@@ -239,7 +240,7 @@ class _HostDashboardScreenState extends State<HostDashboardScreen> {
                         ),
                         Text(
                           '$draftTitle (Step $step)',
-                          style: GoogleFonts.poppins(
+                          style: TextStyle(
                             fontSize: 13,
                             color: const Color(0xFF757585),
                           ),
@@ -252,7 +253,7 @@ class _HostDashboardScreenState extends State<HostDashboardScreen> {
               const SizedBox(height: 16),
               Text(
                 'You have an unfinished property draft saved. Would you like to continue from where you left off or start a new listing?',
-                style: GoogleFonts.poppins(
+                style: TextStyle(
                   fontSize: 13,
                   color: const Color(0xFF555566),
                   height: 1.4,
@@ -271,7 +272,7 @@ class _HostDashboardScreenState extends State<HostDashboardScreen> {
                       onPressed: () => Navigator.pop(ctx, 'new'),
                       child: Text(
                         'Start Fresh',
-                        style: GoogleFonts.poppins(
+                        style: TextStyle(
                           fontSize: 14,
                           fontWeight: FontWeight.w600,
                           color: const Color(0xFF555566),
@@ -291,7 +292,7 @@ class _HostDashboardScreenState extends State<HostDashboardScreen> {
                       onPressed: () => Navigator.pop(ctx, 'resume'),
                       child: Text(
                         'Resume Draft',
-                        style: GoogleFonts.poppins(
+                        style: TextStyle(
                           fontSize: 14,
                           fontWeight: FontWeight.w600,
                           color: Colors.white,
@@ -331,10 +332,7 @@ class _HostDashboardScreenState extends State<HostDashboardScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return AppNavigator.buildRootExitGuard(
-      context: context,
-      homeName: 'Host Dashboard',
-      child: Scaffold(
+    final scaffold = Scaffold(
         backgroundColor: Colors.white,
         body: SafeArea(
           child: Stack(
@@ -360,20 +358,41 @@ class _HostDashboardScreenState extends State<HostDashboardScreen> {
                 index: _currentIndex,
                 children: [
                   _buildHomeTab(context),
-                  const HostBookingsListScreen(),
-                  const HostAvailabilityRatesScreen(),
-                  const HostMessagesScreen(),
+                  HostBookingsListScreen(
+                    initialTab: _bookingsInitialTab,
+                    onBack: () => setState(() => _currentIndex = 0),
+                  ),
+                  HostAvailabilityRatesScreen(
+                    onBack: () => setState(() => _currentIndex = 0),
+                  ),
+                  HostMessagesScreen(
+                    onBack: () => setState(() => _currentIndex = 0),
+                  ),
                   HostProfileScreen(
                     userName: _hostName,
                     onManageListings: _openListings,
+                    onBack: () => setState(() => _currentIndex = 0),
                   ),
                 ],
               ),
             ],
           ),
         ),
-        bottomNavigationBar: _buildCustomBottomNav(),
-      ),
+        bottomNavigationBar: _currentIndex == 0 ? _buildCustomBottomNav() : null,
+    );
+    if (_currentIndex == 0) {
+      return AppNavigator.buildRootExitGuard(
+        context: context,
+        homeName: 'Host Dashboard',
+        child: scaffold,
+      );
+    }
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) setState(() => _currentIndex = 0);
+      },
+      child: scaffold,
     );
   }
 
@@ -409,7 +428,7 @@ class _HostDashboardScreenState extends State<HostDashboardScreen> {
                     Expanded(
                       child: Text(
                         _dashboardError!,
-                        style: GoogleFonts.poppins(fontSize: 12, color: const Color(0xFFE65100)),
+                        style: TextStyle(fontSize: 12, color: const Color(0xFFE65100)),
                       ),
                     ),
                     TextButton(
@@ -421,7 +440,7 @@ class _HostDashboardScreenState extends State<HostDashboardScreen> {
                       ),
                       child: Text(
                         'Retry',
-                        style: GoogleFonts.poppins(
+                        style: TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w600,
                           color: const Color(0xFF5E42C2),
@@ -497,7 +516,7 @@ class _HostDashboardScreenState extends State<HostDashboardScreen> {
               children: [
                 Text(
                   _subGreeting,
-                  style: GoogleFonts.poppins(
+                  style: TextStyle(
                     fontSize: 13,
                     fontWeight: FontWeight.w400,
                     color: const Color(0xFF757585),
@@ -506,7 +525,7 @@ class _HostDashboardScreenState extends State<HostDashboardScreen> {
                 const SizedBox(height: 1),
                 Text(
                   _greeting.isNotEmpty ? _greeting : 'Hello, $_hostName 👋',
-                  style: GoogleFonts.poppins(
+                  style: TextStyle(
                     fontSize: 17,
                     fontWeight: FontWeight.w700,
                     color: const Color(0xFF1E1E24),
@@ -562,7 +581,7 @@ class _HostDashboardScreenState extends State<HostDashboardScreen> {
       alignment: Alignment.center,
       child: Text(
         _hostName.isNotEmpty ? _hostName[0].toUpperCase() : 'H',
-        style: GoogleFonts.poppins(
+        style: TextStyle(
           fontSize: 20,
           fontWeight: FontWeight.w600,
           color: Colors.white,
@@ -587,7 +606,7 @@ class _HostDashboardScreenState extends State<HostDashboardScreen> {
               children: [
                 Text(
                   'Total Earnings',
-                  style: GoogleFonts.poppins(
+                  style: TextStyle(
                     fontSize: 13,
                     fontWeight: FontWeight.w500,
                     color: const Color(0xFF555566),
@@ -596,7 +615,7 @@ class _HostDashboardScreenState extends State<HostDashboardScreen> {
                 const SizedBox(height: 6),
                 Text(
                   _totalEarningsFormatted,
-                  style: GoogleFonts.poppins(
+                  style: TextStyle(
                     fontSize: 19,
                     fontWeight: FontWeight.w700,
                     color: const Color(0xFF00A86B),
@@ -611,7 +630,7 @@ class _HostDashboardScreenState extends State<HostDashboardScreen> {
                   ),
                   child: Text(
                     _totalEarningsGrowth,
-                    style: GoogleFonts.poppins(
+                    style: TextStyle(
                       fontSize: 10,
                       fontWeight: FontWeight.w600,
                       color: const Color(0xFF00A86B),
@@ -637,7 +656,7 @@ class _HostDashboardScreenState extends State<HostDashboardScreen> {
               children: [
                 Text(
                   'Occupancy',
-                  style: GoogleFonts.poppins(
+                  style: TextStyle(
                     fontSize: 13,
                     fontWeight: FontWeight.w500,
                     color: const Color(0xFF555566),
@@ -646,7 +665,7 @@ class _HostDashboardScreenState extends State<HostDashboardScreen> {
                 const SizedBox(height: 6),
                 Text(
                   _occupancyFormatted,
-                  style: GoogleFonts.poppins(
+                  style: TextStyle(
                     fontSize: 19,
                     fontWeight: FontWeight.w700,
                     color: const Color(0xFF5E42C2),
@@ -661,7 +680,7 @@ class _HostDashboardScreenState extends State<HostDashboardScreen> {
                   ),
                   child: Text(
                     _occupancyGrowth,
-                    style: GoogleFonts.poppins(
+                    style: TextStyle(
                       fontSize: 10,
                       fontWeight: FontWeight.w600,
                       color: const Color(0xFF5E42C2),
@@ -682,7 +701,7 @@ class _HostDashboardScreenState extends State<HostDashboardScreen> {
       children: [
         Text(
           'Recent Update',
-          style: GoogleFonts.poppins(
+          style: TextStyle(
             fontSize: 18,
             fontWeight: FontWeight.w700,
             color: const Color(0xFF1E1E24),
@@ -702,13 +721,19 @@ class _HostDashboardScreenState extends State<HostDashboardScreen> {
               icon: Icons.calendar_today_rounded,
               label: 'Active\nBookings',
               value: _activeBookingsCount,
-              onTap: () => setState(() => _currentIndex = 1),
+              onTap: () => setState(() {
+                _bookingsInitialTab = 0;
+                _currentIndex = 1;
+              }),
             ),
             _buildUpdateBadge(
               icon: Icons.event_available_rounded,
               label: 'Upcoming\nBooking',
               value: _upcomingBookingsCount,
-              onTap: () => setState(() => _currentIndex = 1),
+              onTap: () => setState(() {
+                _bookingsInitialTab = 1;
+                _currentIndex = 1;
+              }),
             ),
             _buildUpdateBadge(
               icon: Icons.star_rounded,
@@ -733,9 +758,9 @@ class _HostDashboardScreenState extends State<HostDashboardScreen> {
     required String value,
     required VoidCallback onTap,
   }) {
-    return InkWell(
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
       onTap: onTap,
-      borderRadius: BorderRadius.circular(16),
       child: Column(
         children: [
           Container(
@@ -758,7 +783,7 @@ class _HostDashboardScreenState extends State<HostDashboardScreen> {
             child: Text(
               label,
               textAlign: TextAlign.center,
-              style: GoogleFonts.poppins(
+              style: TextStyle(
                 fontSize: 11,
                 fontWeight: FontWeight.w500,
                 color: const Color(0xFF555566),
@@ -769,7 +794,7 @@ class _HostDashboardScreenState extends State<HostDashboardScreen> {
           const SizedBox(height: 2),
           Text(
             value,
-            style: GoogleFonts.poppins(
+            style: TextStyle(
               fontSize: 14,
               fontWeight: FontWeight.w700,
               color: const Color(0xFF5E42C2),
@@ -788,7 +813,7 @@ class _HostDashboardScreenState extends State<HostDashboardScreen> {
       children: [
         Text(
           'Recent Bookings',
-          style: GoogleFonts.poppins(
+          style: TextStyle(
             fontSize: 18,
             fontWeight: FontWeight.w700,
             color: const Color(0xFF1E1E24),
@@ -800,7 +825,7 @@ class _HostDashboardScreenState extends State<HostDashboardScreen> {
             padding: const EdgeInsets.symmetric(vertical: 16),
             child: Text(
               'No recent bookings',
-              style: GoogleFonts.poppins(fontSize: 13, color: const Color(0xFF757585)),
+              style: TextStyle(fontSize: 13, color: const Color(0xFF757585)),
             ),
           )
         else
@@ -833,9 +858,10 @@ class _HostDashboardScreenState extends State<HostDashboardScreen> {
     final currency = (booking['currency'] ?? '₹').toString();
     final amount = booking['amount'] as num?;
     final taxes = booking['taxes'] as num?;
-    final status = (booking['status'] ?? '').toString();
+    final rawStatus = (booking['status'] ?? '').toString();
+    final status = rawStatus.toLowerCase() == 'conform' ? 'Confirm' : rawStatus;
     final countdown = (booking['countdown'] ?? '').toString();
-    final isConfirmed = status.toLowerCase() == 'conform' || status.toLowerCase() == 'confirmed';
+    final isConfirmed = rawStatus.toLowerCase() == 'conform' || rawStatus.toLowerCase() == 'confirmed';
 
     String priceText = '';
     if (amount != null) {
@@ -884,7 +910,7 @@ class _HostDashboardScreenState extends State<HostDashboardScreen> {
                     Expanded(
                       child: Text(
                         title,
-                        style: GoogleFonts.poppins(
+                        style: TextStyle(
                           fontSize: 15,
                           fontWeight: FontWeight.w700,
                           color: const Color(0xFF1E1E24),
@@ -894,7 +920,7 @@ class _HostDashboardScreenState extends State<HostDashboardScreen> {
                     if (status.isNotEmpty)
                       Text(
                         status,
-                        style: GoogleFonts.poppins(
+                        style: TextStyle(
                           fontSize: 11.5,
                           fontWeight: FontWeight.w700,
                           color: isConfirmed ? const Color(0xFF2E7D32) : const Color(0xFFE65100),
@@ -905,7 +931,7 @@ class _HostDashboardScreenState extends State<HostDashboardScreen> {
                 if (countdown.isNotEmpty)
                   Text(
                     countdown,
-                    style: GoogleFonts.poppins(
+                    style: TextStyle(
                       fontSize: 11,
                       fontWeight: FontWeight.w600,
                       color: const Color(0xFFE65100),
@@ -916,7 +942,7 @@ class _HostDashboardScreenState extends State<HostDashboardScreen> {
                     padding: const EdgeInsets.only(top: 3),
                     child: Text(
                       line,
-                      style: GoogleFonts.poppins(
+                      style: TextStyle(
                         fontSize: 11.5,
                         color: const Color(0xFF757585),
                         height: 1.25,
@@ -927,7 +953,7 @@ class _HostDashboardScreenState extends State<HostDashboardScreen> {
                   const SizedBox(height: 6),
                   Text(
                     priceText,
-                    style: GoogleFonts.poppins(
+                    style: TextStyle(
                       fontSize: 12.5,
                       fontWeight: FontWeight.w700,
                       color: const Color(0xFF1E1E24),
@@ -1010,7 +1036,7 @@ class _HostDashboardScreenState extends State<HostDashboardScreen> {
             Text(
               label,
               textAlign: TextAlign.center,
-              style: GoogleFonts.poppins(
+              style: TextStyle(
                 fontSize: 10.5,
                 height: 1.1,
                 fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,

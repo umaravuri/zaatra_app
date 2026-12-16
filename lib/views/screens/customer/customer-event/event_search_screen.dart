@@ -363,8 +363,12 @@ class _EventSearchScreenState extends State<EventSearchScreen> {
                       fontSize: 15, fontWeight: FontWeight.w600),
                   decoration: const InputDecoration(
                     isDense: true,
+                    filled: false,
                     contentPadding: EdgeInsets.symmetric(vertical: 4),
                     border: InputBorder.none,
+                    enabledBorder: InputBorder.none,
+                    focusedBorder: InputBorder.none,
+                    disabledBorder: InputBorder.none,
                     hintText: 'Type city or venue area...',
                   ),
                 ),

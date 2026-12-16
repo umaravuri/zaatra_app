@@ -1,100 +1,143 @@
-// Figma: 1:2576 (Request change - stay)
 import 'package:flutter/material.dart';
-import '../../../../core/constants/app_colors.dart';
-import '../../../../data/customer_static_data.dart';
-import '../../../../services/customer_stay_service.dart';
-import '../../../widgets/custom_button.dart';
-import '../../../widgets/customer_booking_widgets.dart';
+import 'package:google_fonts/google_fonts.dart';
 
-/// "Request change" - ask the host to modify dates or guests.
-/// Static UI; "Save & next" just returns to the previous screen.
-class StayRequestChangeScreen extends StatelessWidget {
-  final StayBookingDraft draft;
-  final String? bookingId;
-  const StayRequestChangeScreen({super.key, this.draft = const StayBookingDraft(), this.bookingId});
+import '../../host_updated/widgets/host_components.dart';
+import '../../host_updated/widgets/host_form_widgets.dart';
+
+class StayRequestChangeScreen extends StatefulWidget {
+  const StayRequestChangeScreen({
+    super.key,
+    required this.initialTerms,
+  });
+
+  final Map<String, dynamic> initialTerms;
+
+  @override
+  State<StayRequestChangeScreen> createState() => _StayRequestChangeScreenState();
+}
+
+class _StayRequestChangeScreenState extends State<StayRequestChangeScreen> {
+  late final TextEditingController _checkInCtrl;
+  late final TextEditingController _checkOutCtrl;
+  late final TextEditingController _roomTypeCtrl;
+  late final TextEditingController _roomsCtrl;
+  late final TextEditingController _adultsCtrl;
+  late final TextEditingController _childrenCtrl;
+  late final TextEditingController _priceCtrl;
+  late final TextEditingController _noteCtrl;
+
+  num get _previousPrice => num.tryParse('${widget.initialTerms['price'] ?? widget.initialTerms['amount'] ?? 0}') ?? 0;
+  num get _taxes => num.tryParse('${widget.initialTerms['taxes'] ?? 0}') ?? 0;
+
+  @override
+  void initState() {
+    super.initState();
+    final t = widget.initialTerms;
+    _checkInCtrl = TextEditingController(text: '${t['checkIn'] ?? ''}');
+    _checkOutCtrl = TextEditingController(text: '${t['checkOut'] ?? ''}');
+    _roomTypeCtrl = TextEditingController(text: '${t['roomType'] ?? ''}');
+    _roomsCtrl = TextEditingController(text: '${t['rooms'] ?? 1}');
+    _adultsCtrl = TextEditingController(text: '${t['adults'] ?? 1}');
+    _childrenCtrl = TextEditingController(text: '${t['children'] ?? 0}');
+    _priceCtrl = TextEditingController(text: '${t['price'] ?? t['amount'] ?? ''}');
+    _noteCtrl = TextEditingController();
+  }
+
+  @override
+  void dispose() {
+    for (final c in [
+      _checkInCtrl,
+      _checkOutCtrl,
+      _roomTypeCtrl,
+      _roomsCtrl,
+      _adultsCtrl,
+      _childrenCtrl,
+      _priceCtrl,
+      _noteCtrl,
+    ]) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  void _save() {
+    final price = num.tryParse(_priceCtrl.text.trim());
+    if (price == null || price <= 0) {
+      showHostError(context, 'Enter a valid proposed price');
+      return;
+    }
+    Navigator.pop(context, {
+      'moduleType': 'stay',
+      'checkIn': _checkInCtrl.text.trim(),
+      'checkOut': _checkOutCtrl.text.trim(),
+      'roomType': _roomTypeCtrl.text.trim(),
+      'rooms': int.tryParse(_roomsCtrl.text.trim()) ?? 1,
+      'adults': int.tryParse(_adultsCtrl.text.trim()) ?? 1,
+      'children': int.tryParse(_childrenCtrl.text.trim()) ?? 0,
+      'price': price,
+      'taxes': _taxes,
+      'note': _noteCtrl.text.trim(),
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: Colors.white,
-      appBar: bookingAppBar(context, 'Request change'),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-        children: [
-          BookingSummaryCard(
-            padding: const EdgeInsets.all(16),
-            children: [
-              BookingInfoRow(
-                  icon: Icons.event_available_outlined,
-                  text: 'Check in - ${draft.checkIn}\nCheck out - ${draft.checkOut}'),
-              BookingInfoRow(icon: Icons.meeting_room_outlined, text: '${draft.rooms} Rooms'),
-              BookingInfoRow(
-                  icon: Icons.people_outline_rounded, text: '${draft.adults} Adults'),
-              BookingInfoRow(
-                  icon: Icons.people_outline_rounded, text: '${draft.children} Children'),
-              const SizedBox(height: 10),
-              TextField(
-                maxLines: 3,
-                style: const TextStyle(fontSize: 13),
-                decoration: InputDecoration(
-                  hintText: 'Share message here',
-                  hintStyle: const TextStyle(fontSize: 12, color: AppColors.textMuted),
-                  contentPadding: const EdgeInsets.all(12),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(8),
-                    borderSide: const BorderSide(color: AppColors.border),
-                  ),
-                ),
+      body: SafeArea(
+        child: Column(
+          children: [
+            HostTopBar(title: 'Request Change', onBack: () => Navigator.pop(context)),
+            Expanded(
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+                children: [
+                  const HostQuestion('Check-in', topSpace: 6),
+                  HostTextField(controller: _checkInCtrl, hint: '12 Dec 2026'),
+                  const HostQuestion('Check-out', topSpace: 12),
+                  HostTextField(controller: _checkOutCtrl, hint: '14 Dec 2026'),
+                  const HostQuestion('Room Type', topSpace: 12),
+                  HostTextField(controller: _roomTypeCtrl, hint: 'Deluxe Room'),
+                  const HostQuestion('Rooms', topSpace: 12),
+                  HostTextField(controller: _roomsCtrl, hint: '2', numeric: true),
+                  const HostQuestion('Adults', topSpace: 12),
+                  HostTextField(controller: _adultsCtrl, hint: '4', numeric: true),
+                  const HostQuestion('Children', topSpace: 12),
+                  HostTextField(controller: _childrenCtrl, hint: '0', numeric: true),
+                  const HostQuestion('Your Proposed Price (₹)', topSpace: 14),
+                  if (_previousPrice > 0)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 6),
+                      child: Row(
+                        children: [
+                          Text(
+                            'Rs. ${_previousPrice.round()}',
+                            style: TextStyle(
+                              fontSize: 13,
+                              color: const Color(0xFF757585),
+                              decoration: TextDecoration.lineThrough,
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Text(
+                            '+ ₹${_taxes.round()} taxes and charges',
+                            style: TextStyle(fontSize: 12, color: const Color(0xFF757585)),
+                          ),
+                        ],
+                      ),
+                    ),
+                  HostTextField(controller: _priceCtrl, hint: '₹ 75,000', numeric: true),
+                  const HostQuestion('Share message here', topSpace: 12),
+                  HostTextField(controller: _noteCtrl, hint: 'Optional note for host', maxLines: 3),
+                ],
               ),
-              const SizedBox(height: 14),
-              CustomButton(
-                text: 'Save & next',
-                onPressed: () async {
-                  if (bookingId != null && bookingId!.trim().isNotEmpty) {
-                    final res = await CustomerStayService.requestBookingChange(
-                      bookingId!,
-                      {
-                        'rooms': draft.rooms,
-                        'adults': draft.adults,
-                        'children': draft.children,
-                      },
-                    );
-                    if (!context.mounted) return;
-                    if (res['success'] != true) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(content: Text(res['message']?.toString() ?? 'Could not save change request.')),
-                      );
-                      return;
-                    }
-                  }
-                  if (context.mounted) Navigator.maybePop(context);
-                },
-              ),
-            ],
-          ),
-          const SizedBox(height: 16),
-          const _Bullet('If host approved, the customer lands on the booking details screen.'),
-          const _Bullet('If customer clicks accept, continue from the message screen.'),
-        ],
-      ),
-    );
-  }
-}
-
-class _Bullet extends StatelessWidget {
-  final String text;
-  const _Bullet(this.text);
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(8, 6, 8, 10),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Text('•  '),
-          Expanded(child: Text(text, style: const TextStyle(fontSize: 12))),
-        ],
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
+              child: HostBottomButton(text: 'Save & next', onPressed: _save),
+            ),
+          ],
+        ),
       ),
     );
   }

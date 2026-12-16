@@ -1,5 +1,10 @@
+import 'dart:io';
+import 'package:image_picker/image_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
+import '../authorization/otp_verification_screen_26.dart';
 import '../../../core/utils/host_validators.dart';
 import '../../../services/auth_service.dart';
 import '../../../services/host_api_service.dart';
@@ -19,8 +24,14 @@ const Color _kMuted = Color(0xFF757585);
 class HostProfileScreen extends StatefulWidget {
   final String? userName;
   final VoidCallback onManageListings;
+  final VoidCallback? onBack;
 
-  const HostProfileScreen({super.key, this.userName, required this.onManageListings});
+  const HostProfileScreen({
+    super.key,
+    this.userName,
+    required this.onManageListings,
+    this.onBack,
+  });
 
   @override
   State<HostProfileScreen> createState() => _HostProfileScreenState();
@@ -28,6 +39,8 @@ class HostProfileScreen extends StatefulWidget {
 
 class _HostProfileScreenState extends State<HostProfileScreen> {
   Map<String, dynamic>? _profile;
+  String? _localAvatarPath;
+  bool _uploadingAvatar = false;
   String? _error;
 
   @override
@@ -81,6 +94,53 @@ class _HostProfileScreenState extends State<HostProfileScreen> {
     );
   }
 
+  Future<void> _pickAndUploadAvatar() async {
+    final source = await showModalBottomSheet<ImageSource>(
+      context: context,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.camera_alt_rounded, color: _kPurple),
+              title: const Text('Take Photo'),
+              onTap: () => Navigator.pop(ctx, ImageSource.camera),
+            ),
+            ListTile(
+              leading: const Icon(Icons.photo_library_rounded, color: _kPurple),
+              title: const Text('Choose from Gallery'),
+              onTap: () => Navigator.pop(ctx, ImageSource.gallery),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (source == null || !mounted) return;
+    final picked = await ImagePicker().pickImage(source: source, imageQuality: 80);
+    if (picked == null || !mounted) return;
+    setState(() {
+      _localAvatarPath = picked.path;
+      _uploadingAvatar = true;
+    });
+    final res = await HostApiService.uploadHostAvatar(picked.path);
+    if (!mounted) return;
+    setState(() => _uploadingAvatar = false);
+    if (res['success'] == true) {
+      if (res['avatar'] != null) {
+        setState(() => _profile?['avatar'] = res['avatar']);
+      }
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Profile photo updated')),
+      );
+    } else {
+      showHostError(context, res['message']?.toString() ?? 'Could not upload photo');
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final name = _profile?['name']?.toString() ?? widget.userName ?? 'Host';
@@ -91,7 +151,7 @@ class _HostProfileScreenState extends State<HostProfileScreen> {
           () => _open(HostPersonalInfoScreen(profile: _profile ?? const {}))),
       _MenuItem(Icons.home_work_outlined, 'Manage Listings', widget.onManageListings),
       _MenuItem(Icons.account_balance_outlined, 'Finance & Bank Account',
-          () => _comingSoon('Finance & Bank Account')),
+          () => _open(const HostBankAccountsScreen())),
       _MenuItem(Icons.bar_chart_rounded, 'Reports & analytics',
           () => _comingSoon('Reports & analytics')),
       _MenuItem(Icons.local_offer_outlined, 'Promotions', () => _comingSoon('Promotions')),
@@ -108,17 +168,69 @@ class _HostProfileScreenState extends State<HostProfileScreen> {
       child: RefreshIndicator(
         onRefresh: _load,
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
+          padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
           children: [
             Row(
               children: [
-                CircleAvatar(
-                  radius: 30,
-                  backgroundColor: const Color(0xFFEDE9FB),
-                  child: Text(
-                    name.isNotEmpty ? name[0].toUpperCase() : 'H',
-                    style: GoogleFonts.poppins(
-                        fontSize: 24, fontWeight: FontWeight.w700, color: _kPurple),
+                Transform.translate(
+                  offset: const Offset(-12, 0),
+                  child: IconButton(
+                    onPressed: widget.onBack ?? () => Navigator.maybePop(context),
+                    icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 20, color: _kInk),
+                    tooltip: 'Back to dashboard',
+                  ),
+                ),
+                Text(
+                  'Profile',
+                  style: TextStyle(
+                    fontSize: 20,
+                    fontWeight: FontWeight.w600,
+                    color: _kInk,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                GestureDetector(
+                  onTap: _uploadingAvatar ? null : _pickAndUploadAvatar,
+                  child: Stack(
+                    children: [
+                      CircleAvatar(
+                        radius: 30,
+                        backgroundColor: const Color(0xFFEDE9FB),
+                        backgroundImage: _localAvatarPath != null
+                            ? FileImage(File(_localAvatarPath!)) as ImageProvider
+                            : ((_profile?['avatar']?.toString().isNotEmpty == true)
+                                ? NetworkImage(_profile!['avatar'].toString())
+                                : null),
+                        child: (_localAvatarPath == null &&
+                                (_profile?['avatar']?.toString().isEmpty ?? true))
+                            ? Text(
+                                name.isNotEmpty ? name[0].toUpperCase() : 'H',
+                                style: TextStyle(
+                                    fontSize: 24, fontWeight: FontWeight.w700, color: _kPurple),
+                              )
+                            : null,
+                      ),
+                      Positioned(
+                        right: 0,
+                        bottom: 0,
+                        child: Container(
+                          padding: const EdgeInsets.all(4),
+                          decoration: const BoxDecoration(
+                            color: _kPurple,
+                            shape: BoxShape.circle,
+                          ),
+                          child: Icon(
+                            _uploadingAvatar ? Icons.hourglass_top_rounded : Icons.camera_alt_rounded,
+                            size: 12,
+                            color: Colors.white,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
                 const SizedBox(width: 16),
@@ -127,11 +239,11 @@ class _HostProfileScreenState extends State<HostProfileScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(name,
-                          style: GoogleFonts.poppins(
+                          style: TextStyle(
                               fontSize: 20, fontWeight: FontWeight.w700, color: _kInk)),
                       if (since.isNotEmpty)
                         Text('Host since $since',
-                            style: GoogleFonts.poppins(fontSize: 13, color: _kMuted)),
+                            style: TextStyle(fontSize: 13, color: _kMuted)),
                     ],
                   ),
                 ),
@@ -143,7 +255,7 @@ class _HostProfileScreenState extends State<HostProfileScreen> {
                 children: [
                   Expanded(
                     child: Text(_error!,
-                        style: GoogleFonts.poppins(fontSize: 12.5, color: Colors.redAccent)),
+                        style: TextStyle(fontSize: 12.5, color: Colors.redAccent)),
                   ),
                   TextButton(onPressed: _load, child: const Text('Retry')),
                 ],
@@ -155,7 +267,7 @@ class _HostProfileScreenState extends State<HostProfileScreen> {
             const SizedBox(height: 16),
             Center(
               child: Text('App Version $_kAppVersion',
-                  style: GoogleFonts.poppins(fontSize: 12, color: _kMuted)),
+                  style: TextStyle(fontSize: 12, color: _kMuted)),
             ),
           ],
         ),
@@ -176,7 +288,7 @@ class _HostProfileScreenState extends State<HostProfileScreen> {
             const SizedBox(width: 16),
             Expanded(
               child: Text(item.title,
-                  style: GoogleFonts.poppins(
+                  style: TextStyle(
                       fontSize: 15, fontWeight: FontWeight.w500, color: color)),
             ),
             if (!item.danger) const Icon(Icons.chevron_right_rounded, color: _kMuted),
@@ -196,7 +308,7 @@ class _MenuItem {
   const _MenuItem(this.icon, this.title, this.onTap, {this.danger = false});
 }
 
-/// Personal Information: view and edit the host's name and email.
+/// Personal Information: read-only display with Edit slide-up sheet.
 class HostPersonalInfoScreen extends StatefulWidget {
   final Map<String, dynamic> profile;
 
@@ -207,62 +319,422 @@ class HostPersonalInfoScreen extends StatefulWidget {
 }
 
 class _HostPersonalInfoScreenState extends State<HostPersonalInfoScreen> {
-  late final TextEditingController _name;
-  late final TextEditingController _email;
-  bool _saving = false;
+  late String _name;
+  late String _phone;
+  late String _email;
 
   @override
   void initState() {
     super.initState();
-    _name = TextEditingController(text: widget.profile['name']?.toString() ?? '');
-    _email = TextEditingController(text: widget.profile['email']?.toString() ?? '');
+    _name = widget.profile['name']?.toString() ?? '';
+    _phone = widget.profile['phone']?.toString() ?? '';
+    _email = widget.profile['email']?.toString() ?? '';
   }
+
+  void _openEditSheet() {
+    final nameCtrl = TextEditingController(text: _name);
+    final phoneCtrl = TextEditingController(text: _phone);
+    final emailCtrl = TextEditingController(text: _email);
+    bool saving = false;
+
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheetState) => SafeArea(
+          child: SingleChildScrollView(
+            padding: EdgeInsets.fromLTRB(
+              20,
+              20,
+              20,
+              MediaQuery.of(ctx).viewInsets.bottom + 20,
+            ),
+            child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Edit Personal Information',
+                style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600),
+              ),
+              const SizedBox(height: 12),
+              OutlinedButton.icon(
+                onPressed: () async {
+                  final picked = await ImagePicker().pickImage(source: ImageSource.gallery);
+                  if (picked == null || !ctx.mounted) return;
+                  final res = await HostApiService.uploadHostAvatar(picked.path);
+                  if (!ctx.mounted) return;
+                  if (res['success'] == true) {
+                    ScaffoldMessenger.of(ctx).showSnackBar(
+                      const SnackBar(content: Text('Profile photo updated')),
+                    );
+                  } else {
+                    showHostError(ctx, res['message']?.toString() ?? 'Failed to upload photo');
+                  }
+                },
+                icon: const Icon(Icons.camera_alt_outlined, size: 18),
+                label: const Text('Upload Profile Photo'),
+              ),
+              const SizedBox(height: 14),
+              const HostQuestion('Name', topSpace: 6),
+              HostTextField(
+                controller: nameCtrl,
+                hint: 'Name',
+                maxLength: 30,
+                inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[a-zA-Z ]'))],
+              ),
+              const HostQuestion('Mobile Number', topSpace: 10),
+              HostTextField(
+                controller: phoneCtrl,
+                hint: 'Mobile Number (10 digits)',
+                numeric: true,
+                maxLength: 10,
+              ),
+              const HostQuestion('Email', topSpace: 10),
+              HostTextField(
+                controller: emailCtrl,
+                hint: 'Email',
+              ),
+              const SizedBox(height: 18),
+              HostBottomButton(
+                text: saving ? 'Saving...' : 'Save Changes',
+                onPressed: saving
+                    ? null
+                    : () async {
+                        final name = nameCtrl.text.trim();
+                        final phone = phoneCtrl.text.trim();
+                        final email = emailCtrl.text.trim();
+                        if (name.isEmpty) {
+                          showHostError(ctx, 'Name is required');
+                          return;
+                        }
+                        if (!RegExp(r'^[6-9]\d{9}$').hasMatch(phone)) {
+                          showHostError(ctx, 'Enter a valid 10-digit Indian mobile number starting with 6, 7, 8, or 9');
+                          return;
+                        }
+                        final emailErr = HostValidators.email(email);
+                        if (emailErr != null) {
+                          showHostError(ctx, emailErr);
+                          return;
+                        }
+                        if (phone != _phone) {
+                          final verified = await Navigator.push<bool>(
+                            ctx,
+                            MaterialPageRoute(
+                              builder: (_) => OtpVerificationScreen(
+                                phoneNumber: '+91$phone',
+                                expectedOtp: '1234',
+                                isPhoneUpdateFlow: true,
+                                userName: name,
+                              ),
+                            ),
+                          );
+                          if (verified != true || !ctx.mounted) return;
+                        }
+                        setSheetState(() => saving = true);
+                        final res = await HostApiService.updateHostProfile(
+                          name: name,
+                          email: email,
+                          phone: phone,
+                        );
+                        if (!ctx.mounted) return;
+                        setSheetState(() => saving = false);
+                        if (res['success'] != true) {
+                          showHostError(ctx, res['message']?.toString() ?? 'Could not save changes');
+                          return;
+                        }
+                        setState(() {
+                          _name = name;
+                          _phone = phone;
+                          _email = email;
+                        });
+                        Navigator.pop(ctx);
+                        if (mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(content: Text('Profile updated')),
+                          );
+                        }
+                      },
+              ),
+            ],
+          ),
+        ),
+        ),
+      ),
+    );
+  }
+
+  Widget _readOnlyField(String label, String value) => Padding(
+        padding: const EdgeInsets.only(bottom: 14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(label, style: TextStyle(fontSize: 13, color: _kMuted)),
+            const SizedBox(height: 6),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+              decoration: BoxDecoration(
+                color: const Color(0xFFF8F8FB),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: const Color(0xFFE5E4ED)),
+              ),
+              child: Text(
+                value.isEmpty ? '-' : value,
+                style: TextStyle(fontSize: 15, fontWeight: FontWeight.w500),
+              ),
+            ),
+          ],
+        ),
+      );
 
   @override
-  void dispose() {
-    _name.dispose();
-    _email.dispose();
-    super.dispose();
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: Colors.white,
+      body: SafeArea(
+        child: Column(
+          children: [
+            HostTopBar(title: 'Personal Information', onBack: () => Navigator.pop(context)),
+            Expanded(
+              child: ListView(
+                padding: const EdgeInsets.all(20),
+                children: [
+                  _readOnlyField('Name', _name),
+                  _readOnlyField('Mobile Number', _phone),
+                  _readOnlyField('Email', _email),
+                ],
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
+              child: HostBottomButton(text: 'Edit', onPressed: _openEditSheet),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Finance & Bank Account: list existing accounts (edit/remove) + Add/Edit slide-up.
+class HostBankAccountsScreen extends StatefulWidget {
+  const HostBankAccountsScreen({super.key});
+
+  @override
+  State<HostBankAccountsScreen> createState() => _HostBankAccountsScreenState();
+}
+
+class _HostBankAccountsScreenState extends State<HostBankAccountsScreen> {
+  final List<Map<String, String>> _accounts = [];
+
+  @override
+  void initState() {
+    super.initState();
+    _loadBankAccounts();
   }
 
-  Future<void> _save() async {
-    final error = HostValidators.required(_name.text, 'Name') ?? HostValidators.email(_email.text);
-    if (error != null) return showHostError(context, error);
-
-    setState(() => _saving = true);
-    final res = await HostApiService.updateHostProfile(
-      name: _name.text.trim(),
-      email: _email.text.trim(),
-    );
+  Future<void> _loadBankAccounts() async {
+    final res = await HostApiService.getBankAccounts();
     if (!mounted) return;
-    setState(() => _saving = false);
-    if (res['success'] != true) {
-      return showHostError(context, res['message']?.toString() ?? 'Could not save changes');
+    final list = res['bankAccounts'] ?? res['accounts'] ?? res['data'];
+    if (list is List) {
+      setState(() {
+        _accounts
+          ..clear()
+          ..addAll(list.whereType<Map>().map((m) => {
+                'id': (m['id'] ?? m['_id'] ?? '').toString(),
+                'ifsc': (m['ifsc'] ?? '').toString(),
+                'name': (m['name'] ?? '').toString(),
+                'accountNumber': (m['accountNumber'] ?? '').toString(),
+                'branch': (m['branch'] ?? '').toString(),
+              }));
+      });
     }
-    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Profile updated')));
-    Navigator.pop(context);
+  }
+
+  void _openBankSheet({int? editIndex}) {
+    final existing = editIndex != null ? _accounts[editIndex] : null;
+    final ifscCtrl = TextEditingController(text: existing?['ifsc'] ?? '');
+    final nameCtrl = TextEditingController(text: existing?['name'] ?? '');
+    final accCtrl = TextEditingController(text: existing?['accountNumber'] ?? '');
+    final branchCtrl = TextEditingController(text: existing?['branch'] ?? '');
+
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: SingleChildScrollView(
+          padding: EdgeInsets.fromLTRB(
+            20,
+            20,
+            20,
+            MediaQuery.of(ctx).viewInsets.bottom + 20,
+          ),
+          child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              editIndex == null ? 'Add Bank Account' : 'Edit Bank Account',
+              style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600),
+            ),
+            const SizedBox(height: 14),
+            const HostQuestion('IFSC Code', topSpace: 6),
+            HostTextField(
+              controller: ifscCtrl,
+              hint: 'IFSC Code',
+              maxLength: 11,
+              inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[a-zA-Z0-9]'))],
+            ),
+            const HostQuestion('Account Holder Name', topSpace: 10),
+            HostTextField(
+              controller: nameCtrl,
+              hint: 'Account Holder Name',
+              maxLength: 30,
+              inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[a-zA-Z ]'))],
+            ),
+            const HostQuestion('Account Number', topSpace: 10),
+            HostTextField(
+              controller: accCtrl,
+              hint: 'Account Number',
+              numeric: true,
+              maxLength: 22,
+            ),
+            const HostQuestion('Branch', topSpace: 10),
+            HostTextField(
+              controller: branchCtrl,
+              hint: 'Branch',
+              maxLength: 30,
+              inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[a-zA-Z ,.\-]'))],
+            ),
+            const SizedBox(height: 18),
+            HostBottomButton(
+              text: editIndex == null ? 'Add Account' : 'Save Changes',
+              onPressed: () {
+                final ifsc = ifscCtrl.text.trim().toUpperCase();
+                final name = nameCtrl.text.trim();
+                final acc = accCtrl.text.trim();
+                final branch = branchCtrl.text.trim();
+                if (ifsc.isEmpty || name.isEmpty || acc.isEmpty || branch.isEmpty) {
+                  showHostError(ctx, 'All bank account fields are required');
+                  return;
+                }
+                final entry = {
+                  'ifsc': ifsc,
+                  'name': name,
+                  'accountNumber': acc,
+                  'branch': branch,
+                };
+                setState(() {
+                  if (editIndex == null) {
+                    _accounts.add(entry);
+                  } else {
+                    _accounts[editIndex] = entry;
+                  }
+                });
+                Navigator.pop(ctx);
+              },
+            ),
+          ],
+        ),
+      ),
+      ),
+    );
+  }
+
+  void _remove(int index) {
+    setState(() => _accounts.removeAt(index));
   }
 
   @override
   Widget build(BuildContext context) {
-    final phone = widget.profile['phone']?.toString() ?? '';
-    return HostFormPage(
-      title: 'Personal Information',
-      buttonText: _saving ? 'Saving...' : 'Save Changes',
-      onContinue: _saving ? () {} : _save,
-      children: [
-        const HostQuestion('Name', topSpace: 6),
-        HostTextField(controller: _name, hint: 'Your name'),
-        const HostQuestion('Email'),
-        HostTextField(controller: _email, hint: 'you@example.com'),
-        if (phone.isNotEmpty) ...[
-          const HostQuestion('Mobile number'),
-          Text(phone, style: GoogleFonts.poppins(fontSize: 15, color: _kMuted)),
-          const SizedBox(height: 4),
-          Text('Your mobile number is your login and cannot be changed here.',
-              style: GoogleFonts.poppins(fontSize: 12, color: _kMuted)),
-        ],
-      ],
+    return Scaffold(
+      backgroundColor: Colors.white,
+      body: SafeArea(
+        child: Column(
+          children: [
+            HostTopBar(title: 'Finance & Bank Account', onBack: () => Navigator.pop(context)),
+            Expanded(
+              child: _accounts.isEmpty
+                  ? Center(
+                      child: Text(
+                        'No bank accounts added yet.',
+                        style: TextStyle(fontSize: 14, color: _kMuted),
+                      ),
+                    )
+                  : ListView.separated(
+                      padding: const EdgeInsets.all(20),
+                      itemCount: _accounts.length,
+                      separatorBuilder: (_, __) => const SizedBox(height: 12),
+                      itemBuilder: (_, i) {
+                        final acc = _accounts[i];
+                        final numStr = acc['accountNumber'] ?? '';
+                        final masked = numStr.length > 4
+                            ? '•••• ${numStr.substring(numStr.length - 4)}'
+                            : numStr;
+                        return Container(
+                          padding: const EdgeInsets.all(16),
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(color: const Color(0xFFE5E4ED)),
+                          ),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      acc['name'] ?? '',
+                                      style: TextStyle(
+                                          fontSize: 15, fontWeight: FontWeight.w600),
+                                    ),
+                                    Text(
+                                      '$masked  •  ${acc['ifsc'] ?? ''}',
+                                      style: TextStyle(fontSize: 13, color: _kMuted),
+                                    ),
+                                    Text(
+                                      acc['branch'] ?? '',
+                                      style: TextStyle(fontSize: 12, color: _kMuted),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              IconButton(
+                                icon: const Icon(Icons.edit_rounded, color: Color(0xFFE0A800)),
+                                onPressed: () => _openBankSheet(editIndex: i),
+                              ),
+                              IconButton(
+                                icon: const Icon(Icons.delete_outline_rounded,
+                                    color: Color(0xFFD64545)),
+                                onPressed: () => _remove(i),
+                              ),
+                            ],
+                          ),
+                        );
+                      },
+                    ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
+              child: HostBottomButton(
+                text: 'Add Bank Account',
+                onPressed: () => _openBankSheet(),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
@@ -288,7 +760,7 @@ class HostComingSoonScreen extends StatelessWidget {
                   child: Text(
                     '$title is coming soon.',
                     textAlign: TextAlign.center,
-                    style: GoogleFonts.poppins(fontSize: 15, color: _kMuted),
+                    style: TextStyle(fontSize: 15, color: _kMuted),
                   ),
                 ),
               ),

@@ -239,7 +239,7 @@ class _HostScreen15PropertyHubState extends State<HostScreen15PropertyHub> {
                     const SizedBox(height: 8),
                     Text(
                       'Step 1',
-                      style: GoogleFonts.poppins(
+                      style: TextStyle(
                         fontSize: 18,
                         fontWeight: FontWeight.w700,
                         color: const Color(0xFF1E1E24),
@@ -247,7 +247,7 @@ class _HostScreen15PropertyHubState extends State<HostScreen15PropertyHub> {
                     ),
                     Text(
                       'Property Details',
-                      style: GoogleFonts.poppins(
+                      style: TextStyle(
                         fontSize: 14,
                         fontWeight: FontWeight.w400,
                         color: const Color(0xFF757585),
@@ -274,7 +274,7 @@ class _HostScreen15PropertyHubState extends State<HostScreen15PropertyHub> {
                           children: [
                             Text(
                               'Step 2',
-                              style: GoogleFonts.poppins(
+                              style: TextStyle(
                                 fontSize: 18,
                                 fontWeight: FontWeight.w700,
                                 color: const Color(0xFF1E1E24),
@@ -282,7 +282,7 @@ class _HostScreen15PropertyHubState extends State<HostScreen15PropertyHub> {
                             ),
                             Text(
                               'Units',
-                              style: GoogleFonts.poppins(
+                              style: TextStyle(
                                 fontSize: 14,
                                 fontWeight: FontWeight.w400,
                                 color: const Color(0xFF757585),
@@ -305,7 +305,7 @@ class _HostScreen15PropertyHubState extends State<HostScreen15PropertyHub> {
                                 const SizedBox(width: 6),
                                 Text(
                                   'Add Unit',
-                                  style: GoogleFonts.poppins(
+                                  style: TextStyle(
                                     fontSize: 13,
                                     fontWeight: FontWeight.w600,
                                     color: Colors.white,
@@ -339,7 +339,7 @@ class _HostScreen15PropertyHubState extends State<HostScreen15PropertyHub> {
                           children: [
                             Text(
                               'Step 3',
-                              style: GoogleFonts.poppins(
+                              style: TextStyle(
                                 fontSize: 18,
                                 fontWeight: FontWeight.w700,
                                 color: const Color(0xFF1E1E24),
@@ -347,7 +347,7 @@ class _HostScreen15PropertyHubState extends State<HostScreen15PropertyHub> {
                             ),
                             Text(
                               'Final Step',
-                              style: GoogleFonts.poppins(
+                              style: TextStyle(
                                 fontSize: 14,
                                 fontWeight: FontWeight.w400,
                                 color: const Color(0xFF757585),
@@ -370,7 +370,7 @@ class _HostScreen15PropertyHubState extends State<HostScreen15PropertyHub> {
                                 const SizedBox(width: 6),
                                 Text(
                                   'Add Details',
-                                  style: GoogleFonts.poppins(
+                                  style: TextStyle(
                                     fontSize: 13,
                                     fontWeight: FontWeight.w600,
                                     color: Colors.white,
@@ -393,7 +393,7 @@ class _HostScreen15PropertyHubState extends State<HostScreen15PropertyHub> {
                       ),
                       child: Text(
                         'Set up payments and invoicing for bookings.',
-                        style: GoogleFonts.poppins(
+                        style: TextStyle(
                           fontSize: 14,
                           color: const Color(0xFFA0A0B2),
                         ),
@@ -429,7 +429,7 @@ class _HostScreen15PropertyHubState extends State<HostScreen15PropertyHub> {
           children: [
             Text(
               'Property Photos (${photos.length})',
-              style: GoogleFonts.poppins(
+              style: TextStyle(
                 fontSize: 13,
                 fontWeight: FontWeight.w500,
                 color: const Color(0xFF1E1E24),
@@ -446,7 +446,7 @@ class _HostScreen15PropertyHubState extends State<HostScreen15PropertyHub> {
                   : const Icon(Icons.add_photo_alternate_outlined, size: 16, color: Color(0xFF5E42C2)),
               label: Text(
                 _uploadingPropertyPhotos ? 'Uploading...' : 'Add Photos',
-                style: GoogleFonts.poppins(
+                style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w600,
                   color: const Color(0xFF5E42C2),
@@ -499,7 +499,7 @@ class _HostScreen15PropertyHubState extends State<HostScreen15PropertyHub> {
       children: [
         Text(
           label,
-          style: GoogleFonts.poppins(
+          style: TextStyle(
             fontSize: 14,
             fontWeight: FontWeight.w500,
             color: const Color(0xFF1E1E24),
@@ -514,14 +514,14 @@ class _HostScreen15PropertyHubState extends State<HostScreen15PropertyHub> {
           ),
           child: TextField(
             controller: controller,
-            style: GoogleFonts.poppins(
+            style: TextStyle(
               fontSize: 14,
               color: const Color(0xFF1E1E24),
             ),
             decoration: InputDecoration(
               contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
               hintText: hint,
-              hintStyle: GoogleFonts.poppins(
+              hintStyle: TextStyle(
                 fontSize: 14,
                 color: const Color(0xFFA0A0B2),
               ),

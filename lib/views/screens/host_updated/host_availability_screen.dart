@@ -29,9 +29,10 @@ String _shortDateKey(int m, int d) =>
 
 /// Figma: frame 1228744550 (node 1:5741)
 class HostAvailabilityRatesScreen extends StatefulWidget {
-  const HostAvailabilityRatesScreen({super.key, this.isEvent});
+  const HostAvailabilityRatesScreen({super.key, this.isEvent, this.onBack});
 
   final bool? isEvent;
+  final VoidCallback? onBack;
 
   @override
   State<HostAvailabilityRatesScreen> createState() => _HostAvailabilityRatesScreenState();
@@ -182,9 +183,18 @@ class _HostAvailabilityRatesScreenState extends State<HostAvailabilityRatesScree
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
-            child: Text('Availability & Rates',
-                style: GoogleFonts.poppins(fontSize: 20, fontWeight: FontWeight.w600, color: _ink)),
+            padding: const EdgeInsets.fromLTRB(4, 12, 16, 12),
+            child: Row(
+              children: [
+                IconButton(
+                  onPressed: widget.onBack ?? () => Navigator.maybePop(context),
+                  icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 20, color: _ink),
+                  tooltip: 'Back to dashboard',
+                ),
+                Text('Availability & Rates',
+                    style: TextStyle(fontSize: 20, fontWeight: FontWeight.w600, color: _ink)),
+              ],
+            ),
           ),
           Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: _switch()),
           const SizedBox(height: 12),
@@ -215,7 +225,7 @@ class _HostAvailabilityRatesScreenState extends State<HostAvailabilityRatesScree
             ),
             alignment: Alignment.center,
             child: Text(text,
-                style: GoogleFonts.poppins(
+                style: TextStyle(
                     fontSize: 13,
                     fontWeight: FontWeight.w500,
                     color: selected ? Colors.white : _grey)),
@@ -262,7 +272,7 @@ class _HostAvailabilityRatesScreenState extends State<HostAvailabilityRatesScree
                   selectedColor: _purple,
                   backgroundColor: Colors.white,
                   side: const BorderSide(color: _border),
-                  labelStyle: GoogleFonts.poppins(
+                  labelStyle: TextStyle(
                       fontSize: 13, color: sel ? Colors.white : _ink, fontWeight: FontWeight.w500),
                   onSelected: (_) => _selectHall(h),
                 );
@@ -286,7 +296,7 @@ class _HostAvailabilityRatesScreenState extends State<HostAvailabilityRatesScree
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text(_error!, textAlign: TextAlign.center, style: GoogleFonts.poppins(color: _grey)),
+              Text(_error!, textAlign: TextAlign.center, style: TextStyle(color: _grey)),
               const SizedBox(height: 12),
               TextButton(onPressed: _load, child: const Text('Retry')),
             ],
@@ -303,7 +313,7 @@ class _HostAvailabilityRatesScreenState extends State<HostAvailabilityRatesScree
           Expanded(
             child: Center(
               child: Text('${_months[_month.month - 1]} ${_month.year}',
-                  style: GoogleFonts.poppins(fontSize: 16, fontWeight: FontWeight.w600, color: _ink)),
+                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: _ink)),
             ),
           ),
           IconButton(
@@ -318,7 +328,7 @@ class _HostAvailabilityRatesScreenState extends State<HostAvailabilityRatesScree
     final lead = DateTime(_month.year, _month.month, 1).weekday % 7; // Sunday = 0
     final cells = <Widget>[
       for (final w in _dow)
-        Center(child: Text(w, style: GoogleFonts.poppins(fontSize: 12, color: _grey))),
+        Center(child: Text(w, style: TextStyle(fontSize: 12, color: _grey))),
       for (var i = 0; i < lead; i++) const SizedBox.shrink(),
       for (var d = 1; d <= daysInMonth; d++) _dayCell(d),
     ];
@@ -356,7 +366,7 @@ class _HostAvailabilityRatesScreenState extends State<HostAvailabilityRatesScree
       return Center(
         child: Text(
           '$day',
-          style: GoogleFonts.poppins(
+          style: TextStyle(
             fontSize: 13,
             fontWeight: FontWeight.w500,
             color: _grey.withValues(alpha: 0.45),
@@ -376,7 +386,7 @@ class _HostAvailabilityRatesScreenState extends State<HostAvailabilityRatesScree
         child: Center(
           child: Text(
             '$day',
-            style: GoogleFonts.poppins(
+            style: TextStyle(
               fontSize: 13,
               fontWeight: FontWeight.w600,
               color: _ink,
@@ -402,7 +412,7 @@ class _HostAvailabilityRatesScreenState extends State<HostAvailabilityRatesScree
               padding: const EdgeInsets.symmetric(vertical: 3),
               child: Text(
                 '$day',
-                style: GoogleFonts.poppins(
+                style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w600,
                   color: _ink,
@@ -445,10 +455,10 @@ class _HostAvailabilityRatesScreenState extends State<HostAvailabilityRatesScree
               ),
               const SizedBox(width: 10),
               Expanded(
-                child: Text(label, style: GoogleFonts.poppins(fontSize: 13, color: _ink)),
+                child: Text(label, style: TextStyle(fontSize: 13, color: _ink)),
               ),
               Text(line(key),
-                  style: GoogleFonts.poppins(fontSize: 13, fontWeight: FontWeight.w500, color: _ink)),
+                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: _ink)),
             ],
           ),
         );

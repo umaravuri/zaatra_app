@@ -22,61 +22,34 @@ class _HostScreen11FacilitiesState extends State<HostScreen11Facilities> {
   late HostUpdatedPropertyDraft _draft;
   late Set<String> _selectedFacilities;
 
-  List<String> _leftFacilities = [
-    'Restaurant',
-    'Room Service',
-    'Wifi',
-    'Bar',
-    '24-hour front desk',
-    'Garden',
-    'Terrace',
-    'AC',
-    'Charging rooms',
-    'Kitchen',
-    'Sound System',
-    'Stage',
-    'Catering',
-    'Accommodation rooms',
-  ];
-
-  List<String> _rightFacilities = [
-    'Power Backup',
-    'Lift',
-    'Parking',
-    'Security / CCTV',
-    'Swimming Pool',
-    'Decoration',
-    'Airport Shuttle',
-    'Laundry',
-    'Bonfire',
-    'BBQ',
-    'DJ / Sounds',
-    'Other',
-  ];
+  List<String> _leftFacilities = [];
+  List<String> _rightFacilities = [];
 
   @override
   void initState() {
     super.initState();
     _draft = widget.draft;
-    _selectedFacilities = _draft.facilities.isNotEmpty
-        ? _draft.facilities.toSet()
-        : {'Wifi', 'Garden', 'AC', 'Lift', 'Swimming Pool'};
+    _selectedFacilities = _draft.facilities.toSet();
     _loadMetadata();
   }
 
   Future<void> _loadMetadata() async {
-    final meta = await HostApiService.getPropertiesMetadata();
+    final res = await HostApiService.getPropertyFacilities(
+      listingPurpose: 'all',
+      propertyId: _draft.propertyId,
+    );
     if (!mounted) return;
-    if (meta['success'] == true && meta['metadata'] is Map) {
-      final m = meta['metadata'] as Map<String, dynamic>;
-      if (m['facilities'] is List && (m['facilities'] as List).isNotEmpty) {
-        final List<String> fetched = (m['facilities'] as List).map((e) => e.toString()).toList();
-        final mid = (fetched.length / 2).ceil();
-        setState(() {
-          _leftFacilities = fetched.sublist(0, mid);
-          _rightFacilities = [...fetched.sublist(mid), 'Other'];
-        });
-      }
+    if (res['success'] == true && res['facilities'] is List) {
+      final fetched = (res['facilities'] as List)
+          .map((e) => e is Map ? (e['label'] ?? e['name'] ?? '').toString() : e.toString())
+          .where((s) => s.isNotEmpty)
+          .toList();
+      final mid = (fetched.length / 2).ceil();
+      final hasOther = res['hasOtherOption'] != false;
+      setState(() {
+        _leftFacilities = fetched.sublist(0, mid);
+        _rightFacilities = [...fetched.sublist(mid), if (hasOther) 'Other'];
+      });
     }
   }
 
@@ -105,7 +78,7 @@ class _HostScreen11FacilitiesState extends State<HostScreen11Facilities> {
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
           title: Text(
             'Create Custom Facility',
-            style: GoogleFonts.poppins(fontSize: 17, fontWeight: FontWeight.w700),
+            style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
           ),
           content: Column(
             mainAxisSize: MainAxisSize.min,
@@ -113,7 +86,7 @@ class _HostScreen11FacilitiesState extends State<HostScreen11Facilities> {
             children: [
               Text(
                 'Facility Name',
-                style: GoogleFonts.poppins(fontSize: 13, fontWeight: FontWeight.w500, color: const Color(0xFF555566)),
+                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: const Color(0xFF555566)),
               ),
               const SizedBox(height: 6),
               TextField(
@@ -121,7 +94,7 @@ class _HostScreen11FacilitiesState extends State<HostScreen11Facilities> {
                 autofocus: true,
                 decoration: InputDecoration(
                   hintText: 'e.g. Private Heated Jacuzzi',
-                  hintStyle: GoogleFonts.poppins(fontSize: 13, color: Colors.grey),
+                  hintStyle: TextStyle(fontSize: 13, color: Colors.grey),
                   contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                   border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: Color(0xFFE5E4ED))),
                 ),
@@ -129,7 +102,7 @@ class _HostScreen11FacilitiesState extends State<HostScreen11Facilities> {
               const SizedBox(height: 16),
               Text(
                 'Provision Type',
-                style: GoogleFonts.poppins(fontSize: 13, fontWeight: FontWeight.w500, color: const Color(0xFF555566)),
+                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: const Color(0xFF555566)),
               ),
               const SizedBox(height: 6),
               Container(
@@ -143,7 +116,7 @@ class _HostScreen11FacilitiesState extends State<HostScreen11Facilities> {
                     value: provisionType,
                     isExpanded: true,
                     items: const ['Included', 'Extra Charge', 'On Request']
-                        .map((t) => DropdownMenuItem(value: t, child: Text(t, style: GoogleFonts.poppins(fontSize: 13))))
+                        .map((t) => DropdownMenuItem(value: t, child: Text(t, style: TextStyle(fontSize: 13))))
                         .toList(),
                     onChanged: (val) {
                       if (val != null) setDialogState(() => provisionType = val);
@@ -156,7 +129,7 @@ class _HostScreen11FacilitiesState extends State<HostScreen11Facilities> {
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(ctx),
-              child: Text('Cancel', style: GoogleFonts.poppins(color: Colors.grey)),
+              child: Text('Cancel', style: TextStyle(color: Colors.grey)),
             ),
             ElevatedButton(
               style: ElevatedButton.styleFrom(
@@ -193,7 +166,7 @@ class _HostScreen11FacilitiesState extends State<HostScreen11Facilities> {
                   _selectedFacilities.add(text);
                 });
               },
-              child: Text('Add Facility', style: GoogleFonts.poppins(color: Colors.white, fontWeight: FontWeight.w600)),
+              child: Text('Add Facility', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w600)),
             ),
           ],
         ),
@@ -244,7 +217,7 @@ class _HostScreen11FacilitiesState extends State<HostScreen11Facilities> {
                         const SizedBox(height: 8),
                         Text(
                           'What facilities and services can guests use at your property?',
-                          style: GoogleFonts.poppins(
+                          style: TextStyle(
                             fontSize: 16,
                             fontWeight: FontWeight.w600,
                             color: const Color(0xFF1E1E24),
@@ -315,7 +288,7 @@ class _HostScreen11FacilitiesState extends State<HostScreen11Facilities> {
                 name,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: GoogleFonts.poppins(
+                style: TextStyle(
                   fontSize: 13,
                   fontWeight: FontWeight.w400,
                   color: const Color(0xFF424252),

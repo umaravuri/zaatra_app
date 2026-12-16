@@ -258,7 +258,7 @@ class _HostScreen21VerificationState extends State<HostScreen21Verification> {
                       children: [
                         Text(
                           'Is the property owned by an individual or a business entity ?',
-                          style: GoogleFonts.poppins(
+                          style: TextStyle(
                             fontSize: 15,
                             fontWeight: FontWeight.w600,
                             color: const Color(0xFF1E1E24),
@@ -285,7 +285,7 @@ class _HostScreen21VerificationState extends State<HostScreen21Verification> {
                                 color: Color(0xFF1E1E24),
                                 size: 26,
                               ),
-                              style: GoogleFonts.poppins(
+                              style: TextStyle(
                                 fontSize: 14,
                                 fontWeight: FontWeight.w400,
                                 color: const Color(0xFF1E1E24),
@@ -314,7 +314,7 @@ class _HostScreen21VerificationState extends State<HostScreen21Verification> {
                         if (isIndividual) ...[
                           Text(
                             'Please provide details of all individual who own 25% or more of property',
-                            style: GoogleFonts.poppins(
+                            style: TextStyle(
                               fontSize: 14,
                               fontWeight: FontWeight.w500,
                               color: const Color(0xFF555566),
@@ -346,7 +346,7 @@ class _HostScreen21VerificationState extends State<HostScreen21Verification> {
                               onPressed: _addOwner,
                               child: Text(
                                 '+ Add another',
-                                style: GoogleFonts.poppins(
+                                style: TextStyle(
                                   fontSize: 14,
                                   fontWeight: FontWeight.w600,
                                   color: const Color(0xFF1E1E24),
@@ -460,7 +460,7 @@ class _HostScreen21VerificationState extends State<HostScreen21Verification> {
               children: [
                 Text(
                   'Co-owner ${index + 1}',
-                  style: GoogleFonts.poppins(
+                  style: TextStyle(
                     fontSize: 14,
                     fontWeight: FontWeight.w600,
                     color: const Color(0xFF1E1E24),
@@ -512,7 +512,7 @@ class _HostScreen21VerificationState extends State<HostScreen21Verification> {
       children: [
         Text(
           label,
-          style: GoogleFonts.poppins(
+          style: TextStyle(
             fontSize: 14,
             fontWeight: FontWeight.w500,
             color: const Color(0xFF2E2E38),
@@ -524,13 +524,13 @@ class _HostScreen21VerificationState extends State<HostScreen21Verification> {
           keyboardType: keyboardType,
           readOnly: readOnly,
           onTap: onTap,
-          style: GoogleFonts.poppins(
+          style: TextStyle(
             fontSize: 14,
             color: const Color(0xFF1E1E24),
           ),
           decoration: InputDecoration(
             hintText: hint,
-            hintStyle: GoogleFonts.poppins(
+            hintStyle: TextStyle(
               fontSize: 14,
               color: const Color(0xFFA0A0B0),
             ),
@@ -566,7 +566,7 @@ class _HostScreen21VerificationState extends State<HostScreen21Verification> {
       children: [
         Text(
           label,
-          style: GoogleFonts.poppins(
+          style: TextStyle(
             fontSize: 14,
             fontWeight: FontWeight.w500,
             color: const Color(0xFF2E2E38),
@@ -589,7 +589,7 @@ class _HostScreen21VerificationState extends State<HostScreen21Verification> {
                 color: Color(0xFF1E1E24),
                 size: 26,
               ),
-              style: GoogleFonts.poppins(
+              style: TextStyle(
                 fontSize: 14,
                 fontWeight: FontWeight.w400,
                 color: const Color(0xFF1E1E24),

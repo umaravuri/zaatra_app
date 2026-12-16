@@ -62,13 +62,23 @@ class _StaySearchResultsScreenState extends State<StaySearchResultsScreen> {
     });
   }
 
-  /// Facilities have no API param, so they are matched here against each
-  /// card's `facilities` list.
+  /// Enforces rating range upper/lower bounds and matches selected facilities
+  /// against each card's `facilities` list as a client-side safety net.
   List<PropertySearchCard> _applyClientFilters(List<PropertySearchCard> cards) {
-    if (_filters.facilities.isEmpty) return cards;
     return cards.where((c) {
-      final have = c.facilities.map((f) => f.toLowerCase()).toList();
-      return _filters.facilities.every((want) => have.any((f) => f.contains(want)));
+      final r = c.rating ?? 0;
+      if (_filters.minRating > 1 && r < _filters.minRating) return false;
+      if (_filters.maxRating > 0 && _filters.maxRating < 5 && r > _filters.maxRating) {
+        return false;
+      }
+      if (_filters.facilities.isNotEmpty) {
+        final have = c.facilities.map((f) => f.toLowerCase()).toList();
+        final matchesAll = _filters.facilities.every(
+          (want) => have.any((f) => f.contains(want.toLowerCase())),
+        );
+        if (!matchesAll) return false;
+      }
+      return true;
     }).toList();
   }
 
@@ -176,7 +186,7 @@ class _StaySearchResultsScreenState extends State<StaySearchResultsScreen> {
     final dates = (q.checkIn != null && q.checkOut != null)
         ? '${_shortDate(q.checkIn)} - ${_shortDate(q.checkOut)} · '
         : '';
-    return '{q.adults} ${q.adults == 1 ? 'adult' : 'adults'}, '
+    return '${q.adults} ${q.adults == 1 ? 'adult' : 'adults'}, '
         '${q.children} ${q.children == 1 ? 'child' : 'children'}, '
         '${q.rooms} ${q.rooms == 1 ? 'room' : 'rooms'}';
   }

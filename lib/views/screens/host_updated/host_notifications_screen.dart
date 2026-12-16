@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import '../../../services/host_api_service.dart';
+import '../../../services/ride_socket_service.dart';
 
 /// Host Notifications screen matching Figma screen 88246855.
 ///
@@ -110,21 +112,129 @@ class _HostNotificationsScreenState extends State<HostNotificationsScreen> {
     }
   }
 
-  void _markAsRead(String id) {
+  @override
+  void initState() {
+    super.initState();
+    _loadNotifications();
+    RideSocketService.socket?.on('host:notification', _onSocketNotification);
+  }
+
+  @override
+  void dispose() {
+    RideSocketService.socket?.off('host:notification', _onSocketNotification);
+    super.dispose();
+  }
+
+  void _onSocketNotification(dynamic data) {
+    if (!mounted || data is! Map) return;
     setState(() {
-      final index = _notifications.indexWhere((n) => n['id'] == id);
+      _notifications.insert(0, Map<String, dynamic>.from(data));
+    });
+  }
+
+  Future<void> _loadNotifications() async {
+    if (HostApiService.useStaticData) return;
+    final res = await HostApiService.getHostNotifications(
+      filter: _selectedFilter.toLowerCase(),
+    );
+    if (!mounted) return;
+    if (res['success'] == true && res['notifications'] is List) {
+      setState(() {
+        _notifications
+          ..clear()
+          ..addAll((res['notifications'] as List)
+              .whereType<Map>()
+              .map((e) => Map<String, dynamic>.from(e)));
+      });
+    }
+  }
+
+  Future<void> _markAsRead(String id) async {
+    setState(() {
+      final index = _notifications.indexWhere((n) => n['id'].toString() == id);
       if (index != -1) {
         _notifications[index]['read'] = true;
       }
     });
+    if (!HostApiService.useStaticData) {
+      await HostApiService.markHostNotificationRead(id);
+    }
   }
 
-  void _markAllAsRead() {
+  Future<void> _markAllAsRead() async {
     setState(() {
       for (final n in _notifications) {
         n['read'] = true;
       }
     });
+    if (!HostApiService.useStaticData) {
+      await HostApiService.markAllHostNotificationsRead();
+    }
+  }
+
+  void _showNotificationDetails(Map<String, dynamic> item) {
+    final type = (item['type'] ?? 'system').toString();
+    final title = (item['title'] ?? 'Notification').toString();
+    final body = (item['body'] ?? item['message'] ?? '').toString();
+    final time = (item['time'] ?? '').toString();
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  CircleAvatar(
+                    radius: 20,
+                    backgroundColor: const Color(0xFFE8F1FC),
+                    child: Icon(_iconForType(type), size: 20, color: const Color(0xFF1565C0)),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(title, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+                        if (time.isNotEmpty)
+                          Text(time, style: const TextStyle(fontSize: 12, color: Color(0xFF757585))),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 16),
+              Text(
+                body.isEmpty ? 'No additional details.' : body,
+                style: const TextStyle(fontSize: 14, color: Color(0xFF333344), height: 1.5),
+              ),
+              const SizedBox(height: 20),
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton(
+                  onPressed: () => Navigator.pop(ctx),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF5E42C2),
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                  ),
+                  child: const Text('Close', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   @override
@@ -281,7 +391,10 @@ class _HostNotificationsScreenState extends State<HostNotificationsScreen> {
                         final type = (item['type'] ?? 'system').toString();
 
                         return InkWell(
-                          onTap: () => _markAsRead(item['id'].toString()),
+                          onTap: () {
+                            _markAsRead(item['id'].toString());
+                            _showNotificationDetails(item);
+                          },
                           child: Padding(
                             padding: const EdgeInsets.symmetric(vertical: 16),
                             child: Row(

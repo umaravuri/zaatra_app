@@ -70,7 +70,7 @@ class _HostScreen7ListingConfirmationState extends State<HostScreen7ListingConfi
                     const SizedBox(height: 16),
                     Text(
                       confirmationText,
-                      style: GoogleFonts.poppins(
+                      style: TextStyle(
                         fontSize: 16,
                         fontWeight: FontWeight.w600,
                         color: const Color(0xFF1E1E24),

@@ -146,7 +146,7 @@ class _HostScreen16UnitTypeState extends State<HostScreen16UnitType> {
                   children: [
                     Text(
                       'Are you listing this unit for?',
-                      style: GoogleFonts.poppins(
+                      style: TextStyle(
                         fontSize: 18,
                         fontWeight: FontWeight.w600,
                         color: const Color(0xFF1E1E24),
@@ -165,7 +165,7 @@ class _HostScreen16UnitTypeState extends State<HostScreen16UnitType> {
                     const SizedBox(height: 28),
                     Text(
                       'What type of unit is this',
-                      style: GoogleFonts.poppins(
+                      style: TextStyle(
                         fontSize: 15,
                         fontWeight: FontWeight.w500,
                         color: const Color(0xFF4A5568),
@@ -178,19 +178,21 @@ class _HostScreen16UnitTypeState extends State<HostScreen16UnitType> {
                       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
                       decoration: BoxDecoration(
                         color: Colors.white,
-                        borderRadius: BorderRadius.circular(12),
+                        borderRadius: BorderRadius.circular(14),
                         border: Border.all(color: const Color(0xFFE5E4ED)),
                       ),
                       child: DropdownButtonHideUnderline(
                         child: DropdownButton<String>(
                           value: _selectedUnitType,
                           isExpanded: true,
+                          dropdownColor: Colors.white,
+                          borderRadius: BorderRadius.circular(14),
                           icon: const Icon(
                             Icons.keyboard_arrow_down_rounded,
                             color: Color(0xFF757585),
                             size: 24,
                           ),
-                          style: GoogleFonts.poppins(
+                          style: TextStyle(
                             fontSize: 15,
                             fontWeight: FontWeight.w500,
                             color: const Color(0xFF1E1E24),
@@ -209,28 +211,6 @@ class _HostScreen16UnitTypeState extends State<HostScreen16UnitType> {
                         ),
                       ),
                     ),
-                    const SizedBox(height: 16),
-
-                    // Inline List showing all types matching 16.png
-                    ..._unitTypes.map((type) {
-                      final isCurrent = _selectedUnitType == type;
-                      return InkWell(
-                        onTap: () {
-                          setState(() => _selectedUnitType = type);
-                        },
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 8.0, horizontal: 4.0),
-                          child: Text(
-                            type,
-                            style: GoogleFonts.poppins(
-                              fontSize: 14,
-                              fontWeight: isCurrent ? FontWeight.w600 : FontWeight.w400,
-                              color: isCurrent ? const Color(0xFF5E42C2) : const Color(0xFF6E6E82),
-                            ),
-                          ),
-                        ),
-                      );
-                    }),
                     const SizedBox(height: 32),
                   ],
                 ),
@@ -288,7 +268,7 @@ class _HostScreen16UnitTypeState extends State<HostScreen16UnitType> {
             const SizedBox(width: 12),
             Text(
               title,
-              style: GoogleFonts.poppins(
+              style: TextStyle(
                 fontSize: 15,
                 fontWeight: FontWeight.w400,
                 color: const Color(0xFF1E1E24),

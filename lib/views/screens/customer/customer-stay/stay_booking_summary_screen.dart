@@ -9,6 +9,7 @@ import '../../../../services/customer_stay_service.dart';
 import '../../../widgets/custom_button.dart';
 import '../../../widgets/customer_booking_widgets.dart';
 import 'stay_booking_confirmed_screen.dart';
+import 'stay_host_chat_screen.dart';
 
 /// "Booking Summary": property, dates, coupon, totals. Totals come from
 /// `POST /bookings/calculate-stay`; Continue calls `POST /bookings/stay`
@@ -118,9 +119,26 @@ class _StayBookingSummaryScreenState extends State<StayBookingSummaryScreen> {
       setState(() => _error = res.message);
       return;
     }
+    final result = res.data!;
+    final convId = result.conversationId?.trim() ?? '';
+    if (result.isReviewRequest && convId.isNotEmpty) {
+      Navigator.pushReplacement(
+        context,
+        MaterialPageRoute(
+          builder: (_) => StayHostChatScreen(
+            conversationId: convId,
+            bookingId: result.bookingId ?? result.booking.bookingId,
+            propertyId: _session.propertyId,
+            propertyTitle: _session.propertyTitle,
+            session: _session,
+          ),
+        ),
+      );
+      return;
+    }
     Navigator.pushReplacement(
       context,
-      MaterialPageRoute(builder: (_) => StayBookingConfirmedScreen(session: _session, result: res.data!)),
+      MaterialPageRoute(builder: (_) => StayBookingConfirmedScreen(session: _session, result: result)),
     );
   }
 

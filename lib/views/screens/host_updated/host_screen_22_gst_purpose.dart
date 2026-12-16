@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../../models/host_updated_property_draft_model.dart';
 import '../../../core/utils/host_validators.dart';
@@ -94,7 +95,7 @@ class _HostScreen22GstPurposeState extends State<HostScreen22GstPurpose> {
                   children: [
                     Text(
                       'Are you registered for GST purpose ?',
-                      style: GoogleFonts.poppins(
+                      style: TextStyle(
                         fontSize: 15,
                         fontWeight: FontWeight.w600,
                         color: const Color(0xFF1E1E24),
@@ -131,9 +132,23 @@ class _HostScreen22GstPurposeState extends State<HostScreen22GstPurpose> {
 
                     _buildTextField(
                       label: 'Pan Number',
-                      hint: 'Enter Here',
+                      hint: 'ABCDE1234F',
                       controller: _panController,
                       textCapitalization: TextCapitalization.characters,
+                      maxLength: 10,
+                      inputFormatters: [
+                        LengthLimitingTextInputFormatter(10),
+                        TextInputFormatter.withFunction((oldValue, newValue) {
+                          final upper = newValue.text.toUpperCase();
+                          if (upper.isEmpty) return newValue.copyWith(text: '');
+                          // Enforce 5 letters + 4 digits + 1 letter progressively as the user types.
+                          if (!RegExp(r'^[A-Z]{0,5}$|^[A-Z]{5}[0-9]{0,4}$|^[A-Z]{5}[0-9]{4}[A-Z]?$')
+                              .hasMatch(upper)) {
+                            return oldValue;
+                          }
+                          return newValue.copyWith(text: upper);
+                        }),
+                      ],
                     ),
 
                     const SizedBox(height: 40),
@@ -182,7 +197,7 @@ class _HostScreen22GstPurposeState extends State<HostScreen22GstPurpose> {
             const SizedBox(width: 14),
             Text(
               title,
-              style: GoogleFonts.poppins(
+              style: TextStyle(
                 fontSize: 15,
                 fontWeight: FontWeight.w400,
                 color: const Color(0xFF1E1E24),
@@ -199,13 +214,15 @@ class _HostScreen22GstPurposeState extends State<HostScreen22GstPurpose> {
     required String hint,
     required TextEditingController controller,
     TextCapitalization textCapitalization = TextCapitalization.none,
+    int? maxLength,
+    List<TextInputFormatter>? inputFormatters,
   }) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
           label,
-          style: GoogleFonts.poppins(
+          style: TextStyle(
             fontSize: 14,
             fontWeight: FontWeight.w500,
             color: const Color(0xFF2E2E38),
@@ -215,13 +232,16 @@ class _HostScreen22GstPurposeState extends State<HostScreen22GstPurpose> {
         TextField(
           controller: controller,
           textCapitalization: textCapitalization,
-          style: GoogleFonts.poppins(
+          maxLength: maxLength,
+          inputFormatters: inputFormatters,
+          style: TextStyle(
             fontSize: 14,
             color: const Color(0xFF1E1E24),
           ),
           decoration: InputDecoration(
+            counterText: maxLength != null ? '' : null,
             hintText: hint,
-            hintStyle: GoogleFonts.poppins(
+            hintStyle: TextStyle(
               fontSize: 14,
               color: const Color(0xFFA0A0B0),
             ),

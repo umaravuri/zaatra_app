@@ -82,7 +82,7 @@ class HostPaymentSuccessScreen extends StatelessWidget {
                             Text(
                               '${isAdvance ? 'Advance' : 'Balance'} amount ₹ ${formatRupees(amount)}',
                               textAlign: TextAlign.center,
-                              style: GoogleFonts.poppins(
+                              style: TextStyle(
                                 fontSize: 18,
                                 fontWeight: FontWeight.w600,
                                 color: _kInk,
@@ -91,7 +91,7 @@ class HostPaymentSuccessScreen extends StatelessWidget {
                             Text(
                               'Paid successfully.',
                               textAlign: TextAlign.center,
-                              style: GoogleFonts.poppins(
+                              style: TextStyle(
                                 fontSize: 18,
                                 fontWeight: FontWeight.w600,
                                 color: _kGreen,
@@ -101,7 +101,7 @@ class HostPaymentSuccessScreen extends StatelessWidget {
                             Text(
                               'Transaction ID : $transactionId',
                               textAlign: TextAlign.center,
-                              style: GoogleFonts.poppins(fontSize: 14, color: _kPurple),
+                              style: TextStyle(fontSize: 14, color: _kPurple),
                             ),
                           ],
                         ),

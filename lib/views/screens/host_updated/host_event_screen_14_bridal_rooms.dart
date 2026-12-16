@@ -144,7 +144,7 @@ class _HostEventScreen14BridalRoomsState extends State<HostEventScreen14BridalRo
                         // Section 4: Changing Room
                         Text(
                           'Changing room/ Mockup room',
-                          style: GoogleFonts.poppins(
+                          style: TextStyle(
                             fontSize: 16,
                             fontWeight: FontWeight.w600,
                             color: const Color(0xFF1E1E24),
@@ -170,7 +170,7 @@ class _HostEventScreen14BridalRoomsState extends State<HostEventScreen14BridalRo
                           const SizedBox(height: 16),
                           Text(
                             'How many changing rooms/Mockup rooms',
-                            style: GoogleFonts.poppins(
+                            style: TextStyle(
                               fontSize: 14,
                               fontWeight: FontWeight.w500,
                               color: const Color(0xFF2E2E38),
@@ -180,7 +180,7 @@ class _HostEventScreen14BridalRoomsState extends State<HostEventScreen14BridalRo
                           TextField(
                             controller: _changingRoomCountController,
                             keyboardType: TextInputType.number,
-                            style: GoogleFonts.poppins(fontSize: 14, color: const Color(0xFF1E1E24)),
+                            style: TextStyle(fontSize: 14, color: const Color(0xFF1E1E24)),
                             decoration: InputDecoration(
                               hintText: '04',
                               contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
@@ -201,7 +201,7 @@ class _HostEventScreen14BridalRoomsState extends State<HostEventScreen14BridalRo
                           const SizedBox(height: 16),
                           Text(
                             'Amenities',
-                            style: GoogleFonts.poppins(
+                            style: TextStyle(
                               fontSize: 14,
                               fontWeight: FontWeight.w600,
                               color: const Color(0xFF2E2E38),
@@ -262,7 +262,7 @@ class _HostEventScreen14BridalRoomsState extends State<HostEventScreen14BridalRo
         if (sectionHeader != null) ...[
           Text(
             sectionHeader,
-            style: GoogleFonts.poppins(
+            style: TextStyle(
               fontSize: 16,
               fontWeight: FontWeight.w600,
               color: const Color(0xFF1E1E24),
@@ -272,7 +272,7 @@ class _HostEventScreen14BridalRoomsState extends State<HostEventScreen14BridalRo
         ],
         Text(
           title,
-          style: GoogleFonts.poppins(
+          style: TextStyle(
             fontSize: 14.5,
             fontWeight: FontWeight.w500,
             color: const Color(0xFF2E2E38),
@@ -298,7 +298,7 @@ class _HostEventScreen14BridalRoomsState extends State<HostEventScreen14BridalRo
           const SizedBox(height: 16),
           Text(
             'Amenities',
-            style: GoogleFonts.poppins(
+            style: TextStyle(
               fontSize: 14,
               fontWeight: FontWeight.w600,
               color: const Color(0xFF2E2E38),
@@ -355,7 +355,7 @@ class _HostEventScreen14BridalRoomsState extends State<HostEventScreen14BridalRo
             const SizedBox(width: 10),
             Text(
               title,
-              style: GoogleFonts.poppins(
+              style: TextStyle(
                 fontSize: 14,
                 fontWeight: FontWeight.w400,
                 color: const Color(0xFF1E1E24),
@@ -401,7 +401,7 @@ class _HostEventScreen14BridalRoomsState extends State<HostEventScreen14BridalRo
             const SizedBox(width: 10),
             Text(
               title,
-              style: GoogleFonts.poppins(
+              style: TextStyle(
                 fontSize: 13.5,
                 fontWeight: FontWeight.w400,
                 color: const Color(0xFF2E2E38),

@@ -61,7 +61,7 @@ class _HostEventScreen12SelectedOptionsState
                       children: [
                         Text(
                           'You have selected',
-                          style: GoogleFonts.poppins(
+                          style: TextStyle(
                             fontSize: 16,
                             fontWeight: FontWeight.w600,
                             color: const Color(0xFF1E1E24),
@@ -72,7 +72,7 @@ class _HostEventScreen12SelectedOptionsState
                         const SizedBox(height: 24),
                         Text(
                           'Is this correct?',
-                          style: GoogleFonts.poppins(
+                          style: TextStyle(
                             fontSize: 14,
                             fontWeight: FontWeight.w500,
                             color: const Color(0xFF1E1E24),
@@ -94,7 +94,7 @@ class _HostEventScreen12SelectedOptionsState
                                   onPressed: () => Navigator.pop(context),
                                   child: Text(
                                     'Edit',
-                                    style: GoogleFonts.poppins(
+                                    style: TextStyle(
                                       fontSize: 14,
                                       fontWeight: FontWeight.w600,
                                       color: const Color(0xFF5E42C2),
@@ -118,7 +118,7 @@ class _HostEventScreen12SelectedOptionsState
                                   onPressed: _onConfirmAndSave,
                                   child: Text(
                                     'Confirm and save',
-                                    style: GoogleFonts.poppins(
+                                    style: TextStyle(
                                       fontSize: 13,
                                       fontWeight: FontWeight.w600,
                                       color: Colors.white,
@@ -170,7 +170,7 @@ class _HostEventScreen12SelectedOptionsState
                 flex: 5,
                 child: Text(
                   name,
-                  style: GoogleFonts.poppins(
+                  style: TextStyle(
                     fontSize: 13,
                     color: const Color(0xFF333340),
                   ),
@@ -182,7 +182,7 @@ class _HostEventScreen12SelectedOptionsState
                 child: Text(
                   status,
                   textAlign: TextAlign.end,
-                  style: GoogleFonts.poppins(
+                  style: TextStyle(
                     fontSize: 13,
                     fontWeight: FontWeight.w500,
                     color: status == 'Not Accepted'

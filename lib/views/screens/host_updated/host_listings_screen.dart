@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import '../../../services/host_api_service.dart';
+import 'host_property_preview_screen.dart';
 import '../../../services/host_listing_service.dart';
 import 'host_listing_details.dart';
 
@@ -117,43 +119,26 @@ class _HostListingsScreenState extends State<HostListingsScreen> {
           if (listings?.isEmpty == true) const Text('No properties yet.'),
           for (final listing in listings ?? <HostListing>[])
             Card(
-                child: ExpansionTile(
-                    key: ValueKey(listing.id),
-                    title: Text(listing.title),
-                    initiallyExpanded: expanded.contains(listing.id),
-                    onExpansionChanged: (open) => setState(() {
-                          if (open) {
-                            expanded.add(listing.id);
-                          } else {
-                            expanded.remove(listing.id);
-                          }
-                        }),
-                    subtitle: Text([listing.type, listing.city, listing.status == 'pending' ? 'Pending Admin Verification' : listing.status]
-                        .whereType<String>()
-                        .join(' · ')),
-                    childrenPadding: const EdgeInsets.all(16),
-                    children: [
-                  if (expanded.contains(listing.id))
-                    HostListingDetails(
-                        listing: listing,
-                        revision: revision,
-                        refresh: _refresh),
-                  if (const ['listed', 'inactive']
-                      .contains(listing.status))
-                    Builder(builder: (_) {
-                      final action = switch (listing.status) {
-                        'listed' => 'Pause',
-                        'inactive' => 'Reactivate',
-                        _ => 'Reactivate'
-                      };
-                      return FilledButton(
-                          onPressed:
-                              busy || awaitingRefresh.contains(listing.id)
-                                  ? null
-                                  : () => _changeStatus(listing, action),
-                          child: Text('$action listing'));
-                    }),
-                ])),
+              child: ListTile(
+                key: ValueKey(listing.id),
+                title: Text(listing.title, style: const TextStyle(fontWeight: FontWeight.w600)),
+                subtitle: Text([
+                  listing.type,
+                  listing.city,
+                  listing.status == 'pending' ? 'Pending Admin Verification' : listing.status,
+                ].whereType<String>().join(' · ')),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () async {
+                  final changed = await Navigator.push<bool>(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => HostPropertyPreviewScreen(listing: listing),
+                    ),
+                  );
+                  if (changed == true) _refresh();
+                },
+              ),
+            ),
         ]),
       );
 }

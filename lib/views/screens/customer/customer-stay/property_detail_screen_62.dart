@@ -107,7 +107,11 @@ class _PropertyDetailScreenState extends State<PropertyDetailScreen> {
     Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (_) => StayHostChatScreen(propertyId: d.propertyId, propertyTitle: d.title),
+        builder: (_) => StayHostChatScreen(
+          propertyId: d.propertyId,
+          propertyTitle: d.title,
+          session: _session(),
+        ),
       ),
     );
   }
@@ -530,7 +534,7 @@ class _PropertyDetailScreenState extends State<PropertyDetailScreen> {
                 children: [
                   Icon(_amenityIcon(a.label), size: 16, color: AppColors.primary),
                   const SizedBox(width: 6),
-                  Text('note',
+                  Text('${a.label}$note',
                       style: const TextStyle(
                           fontSize: 12.5, fontWeight: FontWeight.w600, color: AppColors.textPrimary)),
                 ],

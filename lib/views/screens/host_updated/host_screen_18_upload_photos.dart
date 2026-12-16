@@ -200,7 +200,7 @@ class _HostScreen18UploadPhotosState extends State<HostScreen18UploadPhotos> {
                                     const SizedBox(height: 6),
                                     Text(
                                       'Add Photos',
-                                      style: GoogleFonts.poppins(
+                                      style: TextStyle(
                                         fontSize: 13,
                                         fontWeight: FontWeight.w600,
                                         color: const Color(0xFF5E42C2),

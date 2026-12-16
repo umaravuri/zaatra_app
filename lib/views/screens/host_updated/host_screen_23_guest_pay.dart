@@ -22,9 +22,9 @@ class _HostScreen23GuestPayState extends State<HostScreen23GuestPay> {
   late HostUpdatedPropertyDraft _draft;
 
   final String _onlineOption =
-      "Online when they make reservation with payments by zaatara.com, we handle payment so you don't have to.";
+      "Zaatra handles the payments for you, and you receive payouts to your bank account.";
   final String _directOption =
-      "I want and i have ability to change guests create cards directed.";
+      "I want and I have provision to charge the guests directly through my own payment gateway.";
 
   late String _selectedPaymentMethod;
 
@@ -103,7 +103,7 @@ class _HostScreen23GuestPayState extends State<HostScreen23GuestPay> {
                               children: [
                                 Text(
                                   'Select payment',
-                                  style: GoogleFonts.poppins(
+                                  style: TextStyle(
                                     fontSize: 16,
                                     fontWeight: FontWeight.w600,
                                     color: const Color(0xFF1E1E24),
@@ -134,7 +134,7 @@ class _HostScreen23GuestPayState extends State<HostScreen23GuestPay> {
                                 // Educational section matching 8.png
                                 Text(
                                   'How payment by zaatra.com works?',
-                                  style: GoogleFonts.poppins(
+                                  style: TextStyle(
                                     fontSize: 15,
                                     fontWeight: FontWeight.w600,
                                     color: const Color(0xFF1E1E24),
@@ -205,7 +205,7 @@ class _HostScreen23GuestPayState extends State<HostScreen23GuestPay> {
           Expanded(
             child: Text(
               text,
-              style: GoogleFonts.poppins(
+              style: TextStyle(
                 fontSize: 14,
                 fontWeight: FontWeight.w400,
                 color: const Color(0xFF4A4A58),
@@ -236,7 +236,7 @@ class _HostScreen23GuestPayState extends State<HostScreen23GuestPay> {
         Expanded(
           child: Text(
             text,
-            style: GoogleFonts.poppins(
+            style: TextStyle(
               fontSize: 14,
               fontWeight: FontWeight.w400,
               color: const Color(0xFF555566),

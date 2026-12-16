@@ -182,16 +182,19 @@ class _EventBookingDetailsScreenState extends State<EventBookingDetailsScreen> {
                     Expanded(
                       child: OutlinedButton(
                         onPressed: () async {
-                          final changed = await Navigator.push<bool>(
+                          final changed = await Navigator.push<Map<String, dynamic>>(
                             context,
                             MaterialPageRoute(
                               builder: (_) => EventRequestChangeScreen(
-                                bookingId: widget.bookingId,
-                                initialSummary: d.eventSummary,
+                                initialTerms: {
+                                  ...d.eventSummary,
+                                  'price': d.amount,
+                                  'taxes': d.taxesAndCharges,
+                                },
                               ),
                             ),
                           );
-                          if (changed == true) _loadAll();
+                          if (changed != null) _loadAll();
                         },
                         child: const Text('Request Change'),
                       ),

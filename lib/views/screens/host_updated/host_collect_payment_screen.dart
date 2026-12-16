@@ -147,7 +147,7 @@ class _HostCollectPaymentScreenState extends State<HostCollectPaymentScreen> {
                       : Column(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            Text(_error, style: GoogleFonts.poppins(color: _kInk)),
+                            Text(_error, style: TextStyle(color: _kInk)),
                             TextButton(onPressed: _load, child: const Text('Retry')),
                           ],
                         ),
@@ -195,7 +195,7 @@ class _HostCollectPaymentScreenState extends State<HostCollectPaymentScreen> {
         children: [
           Text(
             'Balance amount Info',
-            style: GoogleFonts.poppins(fontSize: 14, fontWeight: FontWeight.w600, color: _kPurple),
+            style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: _kPurple),
           ),
           const SizedBox(height: 10),
           _row('Total Amount', '₹ ${formatRupees(b.total)}'),
@@ -213,8 +213,8 @@ class _HostCollectPaymentScreenState extends State<HostCollectPaymentScreen> {
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Text(label, style: GoogleFonts.poppins(fontSize: 14, color: _kMuted, fontWeight: weight)),
-          Text(value, style: GoogleFonts.poppins(fontSize: 14, color: _kInk, fontWeight: weight)),
+          Text(label, style: TextStyle(fontSize: 14, color: _kMuted, fontWeight: weight)),
+          Text(value, style: TextStyle(fontSize: 14, color: _kInk, fontWeight: weight)),
         ],
       ),
     );

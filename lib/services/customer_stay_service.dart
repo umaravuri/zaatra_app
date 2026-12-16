@@ -231,6 +231,23 @@ class CustomerStayService {
       {'termsAgreed': termsAgreed},
     );
   }
+
+  /// `GET /properties/:id/units` — returns public units including
+  /// `bookingAcceptance` (`"instant"` | `"review_request"`) and `isInstantBooking`.
+  static Future<StayResult<List<Map<String, dynamic>>>> getPublicPropertyUnits(
+    String propertyId,
+  ) async {
+    final res = await ApiService.get(
+      '/properties/${Uri.encodeComponent(propertyId.trim())}/units',
+    );
+    if (res['success'] != true) {
+      return StayResult.fail(
+        _msg(res, 'Could not load property units.'),
+        statusCode: res['statusCode'] as int?,
+      );
+    }
+    return StayResult.ok(StayJson.maps(res['units']));
+  }
 }
 
 class WishlistResult {

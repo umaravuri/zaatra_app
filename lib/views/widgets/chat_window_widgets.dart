@@ -13,6 +13,7 @@ class ChatWindowHeader extends StatelessWidget {
   final ValueChanged<int>? onTabChanged;
   final VoidCallback? onCallTap;
   final VoidCallback? onBackTap;
+  final bool showTabs;
 
   const ChatWindowHeader({
     super.key,
@@ -24,6 +25,7 @@ class ChatWindowHeader extends StatelessWidget {
     this.onTabChanged,
     this.onCallTap,
     this.onBackTap,
+    this.showTabs = true,
   });
 
   static const Color _primaryPurple = Color(0xFF4A148C);
@@ -73,34 +75,35 @@ class ChatWindowHeader extends StatelessWidget {
           ),
 
           // Segmented Toggle: Messages (N) | Requests (N)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-            child: Container(
-              height: 40,
-              decoration: BoxDecoration(
-                color: const Color(0xFFF0EFF5),
-                borderRadius: BorderRadius.circular(20),
-              ),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: _SegmentTab(
-                      label: 'Messages ($messagesCount)',
-                      isSelected: selectedTabIndex == 0,
-                      onTap: () => onTabChanged?.call(0),
+          if (showTabs)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+              child: Container(
+                height: 40,
+                decoration: BoxDecoration(
+                  color: const Color(0xFFF0EFF5),
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: _SegmentTab(
+                        label: 'Messages ($messagesCount)',
+                        isSelected: selectedTabIndex == 0,
+                        onTap: () => onTabChanged?.call(0),
+                      ),
                     ),
-                  ),
-                  Expanded(
-                    child: _SegmentTab(
-                      label: 'Requests ($requestsCount)',
-                      isSelected: selectedTabIndex == 1,
-                      onTap: () => onTabChanged?.call(1),
+                    Expanded(
+                      child: _SegmentTab(
+                        label: 'Requests ($requestsCount)',
+                        isSelected: selectedTabIndex == 1,
+                        onTap: () => onTabChanged?.call(1),
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
-          ),
 
           const Divider(height: 1, color: Color(0xFFECEBF2)),
 

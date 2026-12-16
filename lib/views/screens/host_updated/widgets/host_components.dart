@@ -39,7 +39,7 @@ class HostTopBar extends StatelessWidget {
               child: Text(
                 title,
                 textAlign: TextAlign.center,
-                style: GoogleFonts.poppins(
+                style: TextStyle(
                   fontSize: 18,
                   fontWeight: FontWeight.w600,
                   color: const Color(0xFF1E1E24),
@@ -82,7 +82,7 @@ class HostBottomButton extends StatelessWidget {
           ),
           child: Text(
             text,
-            style: GoogleFonts.poppins(
+            style: TextStyle(
               fontSize: 15,
               fontWeight: FontWeight.w500,
               color: const Color(0xFF1E1E24),
@@ -109,7 +109,7 @@ class HostBottomButton extends StatelessWidget {
         ),
         child: Text(
           text,
-          style: GoogleFonts.poppins(
+          style: TextStyle(
             fontSize: 16,
             fontWeight: FontWeight.w600,
           ),
@@ -147,7 +147,7 @@ Future<String?> showAddUnitTypeSelectionDialog(BuildContext context) {
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
       title: Text(
         'Add Unit',
-        style: GoogleFonts.poppins(
+        style: TextStyle(
           fontSize: 18,
           fontWeight: FontWeight.w600,
           color: const Color(0xFF1E1E24),
@@ -159,7 +159,7 @@ Future<String?> showAddUnitTypeSelectionDialog(BuildContext context) {
         children: [
           Text(
             'Select what type of unit or space you want to register:',
-            style: GoogleFonts.poppins(
+            style: TextStyle(
               fontSize: 14,
               color: const Color(0xFF6E6E82),
             ),
@@ -187,7 +187,7 @@ Future<String?> showAddUnitTypeSelectionDialog(BuildContext context) {
           onPressed: () => Navigator.pop(ctx),
           child: Text(
             'Cancel',
-            style: GoogleFonts.poppins(
+            style: TextStyle(
               color: const Color(0xFF6E6E82),
               fontWeight: FontWeight.w500,
             ),
@@ -232,7 +232,7 @@ Widget _buildUnitTypeOption({
               children: [
                 Text(
                   title,
-                  style: GoogleFonts.poppins(
+                  style: TextStyle(
                     fontSize: 15,
                     fontWeight: FontWeight.w600,
                     color: const Color(0xFF1E1E24),
@@ -240,7 +240,7 @@ Widget _buildUnitTypeOption({
                 ),
                 Text(
                   subtitle,
-                  style: GoogleFonts.poppins(
+                  style: TextStyle(
                     fontSize: 12,
                     color: const Color(0xFF757585),
                   ),

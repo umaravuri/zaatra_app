@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'package:flutter/foundation.dart';
-import 'package:http/http.dart' as http;
 import '../data/host_static_data.dart';
 import '../models/host_property_inventory.dart';
 import 'api_service.dart';
@@ -177,10 +176,6 @@ class HostApiService {
 
   static Future<List<String>> uploadUnitPhotos(List<dynamic> files) async {
     if (files.length > 15) throw StateError('Select at most 15 photos.');
-    for (final file in files) {
-      final size = file is http.MultipartFile ? file.length : await (file as dynamic).length() as int;
-      if (size > 10 * 1024 * 1024) throw StateError('Each photo must be at most 10 MB.');
-    }
     final auth = await _resolveOnboardingAuth();
     final result = await ApiService.uploadMultipart(
       '/hosts/properties/units/upload-photos',
@@ -465,13 +460,6 @@ class HostApiService {
     }
 
     try {
-      for (final file in effectiveFiles) {
-        final size = file is http.MultipartFile ? file.length : await (file as dynamic).length() as int;
-        if (size > 10 * 1024 * 1024) {
-          return _failure('uploadPropertyPhotos', 'Each photo must be at most 10 MB.');
-        }
-      }
-
       final fields = <String, String>{
         if (propertyId != null && propertyId.isNotEmpty) 'propertyId': propertyId,
         if (auth.hostPhone != null) 'hostPhone': auth.hostPhone!,
@@ -1005,7 +993,55 @@ class HostApiService {
   // 12. Messages and booking requests
   // ---------------------------------------------------------------------------
 
-  /// GET /api/hosts/messages?filter=all|requests
+  static Map<String, dynamic> _normalizeConversationSummary(Map<String, dynamic> raw) {
+    final c = Map<String, dynamic>.from(raw);
+    final name = (c['name'] ?? c['customerName'] ?? '').toString();
+    final parts = name.trim().split(RegExp(r'\s+')).where((p) => p.isNotEmpty).toList();
+    final initials = parts.isEmpty
+        ? 'G'
+        : parts.take(2).map((p) => p[0].toUpperCase()).join();
+    c['id'] = (c['id'] ?? c['conversationId'] ?? c['_id'] ?? '').toString();
+    c['name'] = name;
+    c['initials'] ??= initials;
+    c['unread'] ??= c['unreadCount'] ?? 0;
+    c['time'] ??= c['lastMessageTime'] ?? '';
+    return c;
+  }
+
+  static Map<String, dynamic> _normalizeConversationThread(Map<String, dynamic> res) {
+    final conv = res['conversation'] is Map
+        ? Map<String, dynamic>.from(res['conversation'] as Map)
+        : <String, dynamic>{};
+    conv['id'] ??= conv['conversationId'] ?? conv['_id'] ?? '';
+    conv['name'] ??= conv['customerName'] ?? '';
+
+    final rawMessages = conv['messages'] ?? res['messages'];
+    if (rawMessages is List) {
+      conv['messages'] = rawMessages.whereType<Map>().map((item) {
+        final m = Map<String, dynamic>.from(item);
+        m['from'] ??= m['sender'] ?? 'customer';
+        m['time'] ??= m['timestamp'] ?? '';
+        return m;
+      }).toList();
+    }
+
+    final rawReq = conv['request'] ?? res['request'];
+    if (rawReq is Map) {
+      final req = Map<String, dynamic>.from(rawReq);
+      req['status'] ??= req['offerStatus'] ?? conv['activeOfferStatus'] ?? 'pending';
+      req['kind'] ??= req['moduleType'] ?? conv['moduleType'] ?? 'stay';
+      if (req['expiresInSeconds'] == null) {
+        final exp = (req['expiresAt'] ?? conv['expiresAt'])?.toString();
+        final dt = exp != null ? DateTime.tryParse(exp) : null;
+        req['expiresInSeconds'] =
+            dt != null ? dt.difference(DateTime.now()).inSeconds.clamp(0, 86400) : 0;
+      }
+      conv['request'] = req;
+    }
+    return conv;
+  }
+
+  /// GET /api/hosts/messages?filter=all|requests|messages
   static Future<Map<String, dynamic>> getConversations(String filter) async {
     if (useStaticData) {
       await _staticDelay();
@@ -1013,7 +1049,13 @@ class HostApiService {
     }
     try {
       final res = await ApiService.get('/hosts/messages?filter=$filter');
-      if (res['success'] == true && res['conversations'] != null) return res;
+      if (res['success'] == true && res['conversations'] is List) {
+        res['conversations'] = (res['conversations'] as List)
+            .whereType<Map>()
+            .map((e) => _normalizeConversationSummary(Map<String, dynamic>.from(e)))
+            .toList();
+        return res;
+      }
       return _failure('getConversations', res['message']);
     } catch (e) {
       return _failure('getConversations', e);
@@ -1028,7 +1070,10 @@ class HostApiService {
     }
     try {
       final res = await ApiService.get('/hosts/messages/$id');
-      if (res['success'] == true && res['conversation'] != null) return res;
+      if (res['success'] == true && res['conversation'] != null) {
+        res['conversation'] = _normalizeConversationThread(res);
+        return res;
+      }
       return _failure('getConversation', res['message']);
     } catch (e) {
       return _failure('getConversation', e);
@@ -1046,7 +1091,12 @@ class HostApiService {
     }
     try {
       final res = await ApiService.post('/hosts/messages/$conversationId', {'text': text});
-      if (res['success'] == true) return res;
+      if (res['success'] == true) {
+        if (res['conversation'] != null) {
+          res['conversation'] = _normalizeConversationThread(res);
+        }
+        return res;
+      }
       return _failure('sendMessage', res['message']);
     } catch (e) {
       return _failure('sendMessage', e);
@@ -1064,7 +1114,12 @@ class HostApiService {
     }
     try {
       final res = await ApiService.post('/hosts/messages/$conversationId/respond', {'action': action});
-      if (res['success'] == true) return res;
+      if (res['success'] == true) {
+        if (res['conversation'] != null) {
+          res['conversation'] = _normalizeConversationThread(res);
+        }
+        return res;
+      }
       return _failure('respondToRequest', res['message']);
     } catch (e) {
       return _failure('respondToRequest', e);
@@ -1077,6 +1132,8 @@ class HostApiService {
     required Map<String, dynamic> details,
     required num price,
     required num taxes,
+    String? moduleType,
+    String? note,
   }) async {
     if (useStaticData) {
       await _staticDelay();
@@ -1089,14 +1146,95 @@ class HostApiService {
     }
     try {
       final res = await ApiService.post('/hosts/messages/$conversationId/counter-offer', {
+        'moduleType': moduleType ?? details['moduleType'] ?? 'event',
         'details': details,
         'price': price,
         'taxes': taxes,
+        if (note != null && note.isNotEmpty) 'note': note,
       });
-      if (res['success'] == true) return res;
+      if (res['success'] == true) {
+        if (res['conversation'] != null) {
+          res['conversation'] = _normalizeConversationThread(res);
+        }
+        return res;
+      }
       return _failure('sendCounterOffer', res['message']);
     } catch (e) {
       return _failure('sendCounterOffer', e);
+    }
+  }
+
+  /// GET /api/customer/messages/:id
+  static Future<Map<String, dynamic>> getCustomerConversation(String id) async {
+    try {
+      final res = await ApiService.get('/customer/messages/$id');
+      if (res['success'] == true && res['conversation'] != null) {
+        res['conversation'] = _normalizeConversationThread(res);
+        return res;
+      }
+      return _failure('getCustomerConversation', res['message']);
+    } catch (e) {
+      return _failure('getCustomerConversation', e);
+    }
+  }
+
+  /// POST /api/customer/messages/:id
+  static Future<Map<String, dynamic>> sendCustomerMessage({
+    required String conversationId,
+    required String text,
+  }) async {
+    try {
+      final res = await ApiService.post('/customer/messages/$conversationId', {'text': text});
+      if (res['success'] == true) return res;
+      return _failure('sendCustomerMessage', res['message']);
+    } catch (e) {
+      return _failure('sendCustomerMessage', e);
+    }
+  }
+
+  /// POST /api/customer/messages/:id/request-change
+  static Future<Map<String, dynamic>> requestCustomerChange({
+    required String conversationId,
+    required String moduleType,
+    required Map<String, dynamic> details,
+    required num price,
+    required num taxes,
+    String? note,
+  }) async {
+    try {
+      final res = await ApiService.post('/customer/messages/$conversationId/request-change', {
+        'moduleType': moduleType,
+        'details': details,
+        'price': price,
+        'taxes': taxes,
+        if (note != null && note.isNotEmpty) 'note': note,
+      });
+      if (res['success'] == true) return res;
+      return _failure('requestCustomerChange', res['message']);
+    } catch (e) {
+      return _failure('requestCustomerChange', e);
+    }
+  }
+
+  /// POST /api/customer/messages/:id/restart
+  static Future<Map<String, dynamic>> restartCustomerOffer(String conversationId) async {
+    try {
+      final res = await ApiService.post('/customer/messages/$conversationId/restart', {});
+      if (res['success'] == true) return res;
+      return _failure('restartCustomerOffer', res['message']);
+    } catch (e) {
+      return _failure('restartCustomerOffer', e);
+    }
+  }
+
+  /// POST /api/customer/messages/:id/accept
+  static Future<Map<String, dynamic>> acceptCustomerOffer(String conversationId) async {
+    try {
+      final res = await ApiService.post('/customer/messages/$conversationId/accept', {});
+      if (res['success'] == true) return res;
+      return _failure('acceptCustomerOffer', res['message']);
+    } catch (e) {
+      return _failure('acceptCustomerOffer', e);
     }
   }
 
@@ -1123,17 +1261,100 @@ class HostApiService {
   static Future<Map<String, dynamic>> updateHostProfile({
     required String name,
     required String email,
+    String? phone,
   }) async {
     if (useStaticData) {
       await _staticDelay();
       return HostStaticData.updateProfile(name: name, email: email); // STATIC
     }
     try {
-      final res = await ApiService.put('/hosts/profile', {'name': name, 'email': email});
+      final body = <String, dynamic>{'name': name, 'email': email};
+      if (phone != null && phone.isNotEmpty) body['phone'] = phone;
+      final res = await ApiService.put('/hosts/profile', body);
       if (res['success'] == true) return res;
       return _failure('updateHostProfile', res['message']);
     } catch (e) {
       return _failure('updateHostProfile', e);
+    }
+  }
+
+  /// POST /api/hosts/profile/avatar
+  static Future<Map<String, dynamic>> uploadHostAvatar(String filePath) async {
+    try {
+      final res = await ApiService.uploadMultipart(
+        '/hosts/profile/avatar',
+        files: [filePath],
+        fieldName: 'avatar',
+      );
+      if (res['success'] == true) return res;
+      return _failure('uploadHostAvatar', res['message']);
+    } catch (e) {
+      return _failure('uploadHostAvatar', e);
+    }
+  }
+
+  /// GET /api/hosts/bank-accounts
+  static Future<Map<String, dynamic>> getBankAccounts() async {
+    try {
+      final res = await ApiService.get('/hosts/bank-accounts');
+      if (res['success'] == true) return res;
+      return _failure('getBankAccounts', res['message']);
+    } catch (e) {
+      return _failure('getBankAccounts', e);
+    }
+  }
+
+  /// POST /api/hosts/bank-accounts
+  static Future<Map<String, dynamic>> addBankAccount({
+    required String ifsc,
+    required String name,
+    required String accountNumber,
+    required String branch,
+  }) async {
+    try {
+      final res = await ApiService.post('/hosts/bank-accounts', {
+        'ifsc': ifsc,
+        'name': name,
+        'accountNumber': accountNumber,
+        'branch': branch,
+      });
+      if (res['success'] == true) return res;
+      return _failure('addBankAccount', res['message']);
+    } catch (e) {
+      return _failure('addBankAccount', e);
+    }
+  }
+
+  /// PUT /api/hosts/bank-accounts/:id
+  static Future<Map<String, dynamic>> updateBankAccount(
+    String id, {
+    required String ifsc,
+    required String name,
+    required String accountNumber,
+    required String branch,
+  }) async {
+    try {
+      final res = await ApiService.put('/hosts/bank-accounts/$id', {
+        'ifsc': ifsc,
+        'name': name,
+        'accountNumber': accountNumber,
+        'branch': branch,
+      });
+      if (res['success'] == true) return res;
+      return _failure('updateBankAccount', res['message']);
+    } catch (e) {
+      return _failure('updateBankAccount', e);
+    }
+  }
+
+  /// DELETE /api/hosts/bank-accounts/:id
+  static Future<Map<String, dynamic>> deleteBankAccount(String id) async {
+    try {
+      final res = await ApiService.delete('/hosts/bank-accounts/$id');
+      if (res['success'] == true) return res;
+      return _failure('deleteBankAccount', res['message']);
+    } catch (e) {
+      return _failure('deleteBankAccount', e);
     }
   }
 
@@ -1164,6 +1385,76 @@ class HostApiService {
       return _failure('setNotificationPreferences', res['message']);
     } catch (e) {
       return _failure('setNotificationPreferences', e);
+    }
+  }
+  static Future<Map<String, dynamic>> updateProperty(
+    String propertyId,
+    Map<String, dynamic> payload,
+  ) async {
+    try {
+      final res = await ApiService.put('/hosts/properties/$propertyId', payload);
+      if (res['success'] == true) return res;
+      return _failure('updateProperty', res['message']);
+    } catch (e) {
+      return _failure('updateProperty', e);
+    }
+  }
+
+  static Future<Map<String, dynamic>> getPropertyFacilities({
+    String listingPurpose = 'all',
+    String? propertyId,
+  }) async {
+    try {
+      final qp = <String, String>{
+        'listingPurpose': listingPurpose,
+        if (propertyId != null && propertyId.isNotEmpty) 'propertyId': propertyId,
+      };
+      final q = Uri(queryParameters: qp).query;
+      final res = await ApiService.get('/hosts/properties/facilities?$q');
+      if (res['success'] == true) return res;
+      return _failure('getPropertyFacilities', res['message']);
+    } catch (e) {
+      return _failure('getPropertyFacilities', e);
+    }
+  }
+
+  static Future<Map<String, dynamic>> getHostNotifications({String filter = 'all'}) async {
+    try {
+      final res = await ApiService.get('/hosts/notifications?filter=$filter');
+      if (res['success'] == true) return res;
+      return _failure('getHostNotifications', res['message']);
+    } catch (e) {
+      return _failure('getHostNotifications', e);
+    }
+  }
+
+  static Future<Map<String, dynamic>> markHostNotificationRead(String id) async {
+    try {
+      final res = await ApiService.patch('/hosts/notifications/$id/read', {});
+      if (res['success'] == true) return res;
+      return _failure('markHostNotificationRead', res['message']);
+    } catch (e) {
+      return _failure('markHostNotificationRead', e);
+    }
+  }
+
+  static Future<Map<String, dynamic>> markAllHostNotificationsRead() async {
+    try {
+      final res = await ApiService.patch('/hosts/notifications/read-all', {});
+      if (res['success'] == true) return res;
+      return _failure('markAllHostNotificationsRead', res['message']);
+    } catch (e) {
+      return _failure('markAllHostNotificationsRead', e);
+    }
+  }
+
+  static Future<Map<String, dynamic>> deleteProperty(String propertyId) async {
+    try {
+      final res = await ApiService.delete('/hosts/properties/$propertyId');
+      if (res['success'] == true) return res;
+      return _failure('deleteProperty', res['message']);
+    } catch (e) {
+      return _failure('deleteProperty', e);
     }
   }
 }

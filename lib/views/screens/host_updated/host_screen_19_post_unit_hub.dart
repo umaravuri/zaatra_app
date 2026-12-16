@@ -141,7 +141,7 @@ class _HostScreen19PostUnitHubState extends State<HostScreen19PostUnitHub> {
                     // Step 1 Header
                     Text(
                       'Step 1',
-                      style: GoogleFonts.poppins(
+                      style: TextStyle(
                         fontSize: 18,
                         fontWeight: FontWeight.w700,
                         color: const Color(0xFF1E1E24),
@@ -150,7 +150,7 @@ class _HostScreen19PostUnitHubState extends State<HostScreen19PostUnitHub> {
                     const SizedBox(height: 2),
                     Text(
                       'Property Details',
-                      style: GoogleFonts.poppins(
+                      style: TextStyle(
                         fontSize: 14,
                         color: const Color(0xFF6E6E82),
                       ),
@@ -159,7 +159,15 @@ class _HostScreen19PostUnitHubState extends State<HostScreen19PostUnitHub> {
 
                     _buildSummaryFieldStatic(label: 'Name', value: _draft.propertyName),
                     const SizedBox(height: 14),
-                    _buildSummaryFieldStatic(label: 'Address', value: [ _draft.hNo, _draft.street, _draft.city, _draft.postalCode ].where((s) => s.isNotEmpty).join(', ')),
+                    _buildSummaryFieldStatic(
+                      label: 'Address',
+                      value: () {
+                        final parts = [_draft.hNo, _draft.street, _draft.city, _draft.postalCode]
+                            .where((s) => s.isNotEmpty)
+                            .join(', ');
+                        return parts.isNotEmpty ? parts : _draft.locationInput;
+                      }(),
+                    ),
                     const SizedBox(height: 14),
                     _buildSummaryFieldStatic(label: 'Facilities', value: _draft.facilities.join(', ')),
                     const SizedBox(height: 14),
@@ -181,7 +189,7 @@ class _HostScreen19PostUnitHubState extends State<HostScreen19PostUnitHub> {
                         onPressed: () => Navigator.pop(context, _draft),
                         child: Text(
                           'Edit',
-                          style: GoogleFonts.poppins(
+                          style: TextStyle(
                             fontSize: 14,
                             fontWeight: FontWeight.w600,
                             color: const Color(0xFF1E1E24),
@@ -195,7 +203,7 @@ class _HostScreen19PostUnitHubState extends State<HostScreen19PostUnitHub> {
                     // Step 2 Header
                     Text(
                       'Step 2',
-                      style: GoogleFonts.poppins(
+                      style: TextStyle(
                         fontSize: 18,
                         fontWeight: FontWeight.w700,
                         color: const Color(0xFF1E1E24),
@@ -204,7 +212,7 @@ class _HostScreen19PostUnitHubState extends State<HostScreen19PostUnitHub> {
                     const SizedBox(height: 2),
                     Text(
                       'Room layouts, bed options and rate.',
-                      style: GoogleFonts.poppins(
+                      style: TextStyle(
                         fontSize: 14,
                         color: const Color(0xFF6E6E82),
                       ),
@@ -226,7 +234,7 @@ class _HostScreen19PostUnitHubState extends State<HostScreen19PostUnitHub> {
                     // Step 3 Header
                     Text(
                       'Step 3',
-                      style: GoogleFonts.poppins(
+                      style: TextStyle(
                         fontSize: 18,
                         fontWeight: FontWeight.w700,
                         color: const Color(0xFF1E1E24),
@@ -235,7 +243,7 @@ class _HostScreen19PostUnitHubState extends State<HostScreen19PostUnitHub> {
                     const SizedBox(height: 2),
                     Text(
                       'Setup Payment & invoice for bookings',
-                      style: GoogleFonts.poppins(
+                      style: TextStyle(
                         fontSize: 14,
                         color: const Color(0xFF6E6E82),
                       ),
@@ -257,7 +265,7 @@ class _HostScreen19PostUnitHubState extends State<HostScreen19PostUnitHub> {
                         onPressed: _onAddFinalDetails,
                         child: Text(
                           'Add final Details',
-                          style: GoogleFonts.poppins(
+                          style: TextStyle(
                             fontSize: 14,
                             fontWeight: FontWeight.w600,
                             color: const Color(0xFF1E1E24),
@@ -287,7 +295,7 @@ class _HostScreen19PostUnitHubState extends State<HostScreen19PostUnitHub> {
       children: [
         Text(
           label,
-          style: GoogleFonts.poppins(
+          style: TextStyle(
             fontSize: 13,
             fontWeight: FontWeight.w500,
             color: const Color(0xFF2E2E38),
@@ -304,7 +312,7 @@ class _HostScreen19PostUnitHubState extends State<HostScreen19PostUnitHub> {
           ),
           child: Text(
             value.isNotEmpty ? value : 'Enter Here',
-            style: GoogleFonts.poppins(
+            style: TextStyle(
               fontSize: 14,
               color: const Color(0xFF333340),
             ),

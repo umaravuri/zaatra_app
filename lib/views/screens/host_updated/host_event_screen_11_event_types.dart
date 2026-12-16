@@ -199,7 +199,7 @@ class _HostEventScreen11EventTypesState extends State<HostEventScreen11EventType
                       children: [
                         Text(
                           'Are you listing this unit for',
-                          style: GoogleFonts.poppins(
+                          style: TextStyle(
                             fontSize: 15,
                             fontWeight: FontWeight.w600,
                             color: const Color(0xFF1E1E24),
@@ -236,7 +236,7 @@ class _HostEventScreen11EventTypesState extends State<HostEventScreen11EventType
                         // Venue Type Dropdown
                         Text(
                           'Property Type',
-                          style: GoogleFonts.poppins(
+                          style: TextStyle(
                             fontSize: 14,
                             fontWeight: FontWeight.w500,
                             color: const Color(0xFF2E2E38),
@@ -259,7 +259,7 @@ class _HostEventScreen11EventTypesState extends State<HostEventScreen11EventType
                                 color: Color(0xFF1E1E24),
                                 size: 26,
                               ),
-                              style: GoogleFonts.poppins(
+                              style: TextStyle(
                                 fontSize: 14,
                                 fontWeight: FontWeight.w400,
                                 color: const Color(0xFF1E1E24),
@@ -278,7 +278,7 @@ class _HostEventScreen11EventTypesState extends State<HostEventScreen11EventType
                         // Booking Acceptance mode
                         Text(
                           'How do you accept bookings?',
-                          style: GoogleFonts.poppins(
+                          style: TextStyle(
                             fontSize: 15,
                             fontWeight: FontWeight.w600,
                             color: const Color(0xFF1E1E24),
@@ -301,7 +301,7 @@ class _HostEventScreen11EventTypesState extends State<HostEventScreen11EventType
                         // Quantity
                         Text(
                           'How many Halls / Units of this type do you have?\n(exactly os same size, capacity of features)',
-                          style: GoogleFonts.poppins(
+                          style: TextStyle(
                             fontSize: 14,
                             fontWeight: FontWeight.w500,
                             color: const Color(0xFF2E2E38),
@@ -312,7 +312,7 @@ class _HostEventScreen11EventTypesState extends State<HostEventScreen11EventType
                         TextField(
                           controller: _hallCountController,
                           keyboardType: TextInputType.number,
-                          style: GoogleFonts.poppins(fontSize: 14, color: const Color(0xFF1E1E24)),
+                          style: TextStyle(fontSize: 14, color: const Color(0xFF1E1E24)),
                           decoration: InputDecoration(
                             hintText: '2',
                             contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
@@ -338,7 +338,7 @@ class _HostEventScreen11EventTypesState extends State<HostEventScreen11EventType
                         // Event Checklist Header
                         Text(
                           'What type of events do you offer?',
-                          style: GoogleFonts.poppins(
+                          style: TextStyle(
                             fontSize: 15,
                             fontWeight: FontWeight.w600,
                             color: const Color(0xFF1E1E24),
@@ -388,7 +388,7 @@ class _HostEventScreen11EventTypesState extends State<HostEventScreen11EventType
         children: [
           Text(
             categoryTitle,
-            style: GoogleFonts.poppins(
+            style: TextStyle(
               fontSize: 14,
               fontWeight: FontWeight.w600,
               color: const Color(0xFF1E1E24),
@@ -454,7 +454,7 @@ class _HostEventScreen11EventTypesState extends State<HostEventScreen11EventType
             Expanded(
               child: Text(
                 title,
-                style: GoogleFonts.poppins(
+                style: TextStyle(
                   fontSize: 14,
                   fontWeight: FontWeight.w400,
                   color: const Color(0xFF1E1E24),
@@ -502,7 +502,7 @@ class _HostEventScreen11EventTypesState extends State<HostEventScreen11EventType
             Expanded(
               child: Text(
                 title,
-                style: GoogleFonts.poppins(
+                style: TextStyle(
                   fontSize: 13,
                   fontWeight: FontWeight.w400,
                   color: const Color(0xFF2E2E38),

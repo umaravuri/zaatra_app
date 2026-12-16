@@ -176,7 +176,7 @@ class _HostSlotTimingsScreenState extends State<HostSlotTimingsScreen> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text(_error!, style: GoogleFonts.poppins(fontSize: 14)),
+            Text(_error!, style: TextStyle(fontSize: 14)),
             TextButton(onPressed: _load, child: const Text('Retry')),
           ],
         ),
@@ -207,7 +207,7 @@ class _HostSlotTimingsScreenState extends State<HostSlotTimingsScreen> {
                   _splitTimeBox(start == null ? '--' : _ampm(start), () => _pick(start, setStart)),
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 10),
-                    child: Text('to', style: GoogleFonts.poppins(fontSize: 14, color: _kInk)),
+                    child: Text('to', style: TextStyle(fontSize: 14, color: _kInk)),
                   ),
                   _splitTimeBox(end == null ? '--:--' : _hm(end), () => _pick(end, setEnd)),
                   const SizedBox(width: 6),
@@ -249,7 +249,7 @@ class _HostSlotTimingsScreenState extends State<HostSlotTimingsScreen> {
         Expanded(child: _timeBox(start, () => _pick(start, setStart))),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 12),
-          child: Text('to', style: GoogleFonts.poppins(fontSize: 14, color: _kInk)),
+          child: Text('to', style: TextStyle(fontSize: 14, color: _kInk)),
         ),
         Expanded(child: _timeBox(end, () => _pick(end, setEnd))),
       ],
@@ -267,7 +267,7 @@ class _HostSlotTimingsScreenState extends State<HostSlotTimingsScreen> {
           ),
           child: Text(
             text,
-            style: GoogleFonts.poppins(fontSize: 14, fontWeight: FontWeight.w500, color: _kInk),
+            style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: _kInk),
           ),
         ),
       );
@@ -287,7 +287,7 @@ class _HostSlotTimingsScreenState extends State<HostSlotTimingsScreen> {
             Expanded(
               child: Text(
                 t == null ? 'Select' : _fmt(t),
-                style: GoogleFonts.poppins(
+                style: TextStyle(
                   fontSize: 14,
                   fontWeight: FontWeight.w500,
                   color: t == null ? const Color(0xFFA0A0B2) : _kInk,

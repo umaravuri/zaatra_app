@@ -97,7 +97,7 @@ class _HostScreen6PropertyCountState extends State<HostScreen6PropertyCount> {
                     const SizedBox(height: 12),
                     Text(
                       'How many ${_draft.propertyType.isNotEmpty ? _draft.propertyType.toLowerCase() : 'hotels'}/ properties are you listing?',
-                      style: GoogleFonts.poppins(
+                      style: TextStyle(
                         fontSize: 16,
                         fontWeight: FontWeight.w600,
                         color: const Color(0xFF1E1E24),
@@ -167,7 +167,7 @@ class _HostScreen6PropertyCountState extends State<HostScreen6PropertyCount> {
             Expanded(
               child: Text(
                 title,
-                style: GoogleFonts.poppins(
+                style: TextStyle(
                   fontSize: 14,
                   fontWeight: FontWeight.w400,
                   color: const Color(0xFF555566),

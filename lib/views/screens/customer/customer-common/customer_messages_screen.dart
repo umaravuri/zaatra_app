@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import '../../../../services/ride_service.dart';
 import '../../shared/ride_messages_screen.dart';
+import '../customer-event/event_host_chat_screen.dart';
+import '../customer-stay/stay_host_chat_screen.dart';
 
 /// Customer Messages screen (Figma 88246824).
 ///
@@ -72,6 +74,41 @@ class _CustomerMessagesScreenState extends State<CustomerMessagesScreen> {
   }
 
   Future<void> _openChat(Map<String, dynamic> thread) async {
+    final convId = thread['id']?.toString();
+    final moduleType = (thread['moduleType'] ?? '').toString().toLowerCase();
+    final propertyId = (thread['propertyId'] ?? '').toString().trim();
+    final propertyTitle = (thread['propertyName'] ?? thread['subject'] ?? thread['name'] ?? 'Host').toString();
+
+    if (moduleType == 'event') {
+      await Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => EventHostChatScreen(
+            conversationId: convId,
+            propertyId: propertyId.isNotEmpty ? propertyId : null,
+            propertyTitle: propertyTitle,
+          ),
+        ),
+      );
+      if (mounted) _loadData();
+      return;
+    }
+
+    if (moduleType == 'stay' || propertyId.isNotEmpty) {
+      await Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => StayHostChatScreen(
+            conversationId: convId,
+            propertyId: propertyId.isNotEmpty ? propertyId : null,
+            propertyTitle: propertyTitle,
+          ),
+        ),
+      );
+      if (mounted) _loadData();
+      return;
+    }
+
     final name = (thread['participantName'] ?? thread['name'] ?? 'Driver').toString();
     final initials = (thread['initials'] ??
             (name.isNotEmpty ? name.trim().split(' ').map((e) => e[0]).take(2).join().toUpperCase() : 'DR'))

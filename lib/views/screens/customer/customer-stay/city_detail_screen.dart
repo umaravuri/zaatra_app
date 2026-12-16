@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../widgets/custom_button.dart';
 import '../../../widgets/customer_booking_widgets.dart';
+import 'stay_rate_sheet.dart';
 
 /// City page (e.g. Hyderabad): about, stays and event halls nearby, reviews,
 /// FAQs and map. Static UI with sample content from the Figma file.
@@ -188,7 +189,15 @@ class CityDetailScreen extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 14),
-                CustomButton(text: 'Post Your reviews', onPressed: () {}),
+                CustomButton(
+                  text: 'Post Your reviews',
+                  onPressed: () => StayRateSheet.show(
+                    context,
+                    propertyTitle: city,
+                    propertyLocation: city,
+                    propertyImage: _cityImage,
+                  ),
+                ),
                 const SizedBox(height: 18),
                 const Text("FAQ'S",
                     style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),

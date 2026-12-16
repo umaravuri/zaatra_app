@@ -336,7 +336,7 @@ class _HostScreen15AccommodationRoomsState extends State<HostScreen15Accommodati
                         // Are you listing this unit for
                         Text(
                           'Are you listing this unit for',
-                          style: GoogleFonts.poppins(
+                          style: TextStyle(
                             fontSize: 15,
                             fontWeight: FontWeight.w600,
                             color: const Color(0xFF1E1E24),
@@ -391,7 +391,7 @@ class _HostScreen15AccommodationRoomsState extends State<HostScreen15Accommodati
                           // 2. How many rooms of this type
                           Text(
                             'How many rooms of this type.',
-                            style: GoogleFonts.poppins(
+                            style: TextStyle(
                               fontSize: 14,
                               fontWeight: FontWeight.w500,
                               color: const Color(0xFF1E1E24),
@@ -403,7 +403,7 @@ class _HostScreen15AccommodationRoomsState extends State<HostScreen15Accommodati
                             child: TextField(
                               controller: _roomsCountController,
                               keyboardType: TextInputType.number,
-                              style: GoogleFonts.poppins(fontSize: 14, color: const Color(0xFF1E1E24)),
+                              style: TextStyle(fontSize: 14, color: const Color(0xFF1E1E24)),
                               decoration: InputDecoration(
                                 contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                                 border: OutlineInputBorder(
@@ -459,7 +459,7 @@ class _HostScreen15AccommodationRoomsState extends State<HostScreen15Accommodati
                           const SizedBox(height: 10),
                           Text(
                             'Is the bathroom private?',
-                            style: GoogleFonts.poppins(fontSize: 13, color: const Color(0xFF555566)),
+                            style: TextStyle(fontSize: 13, color: const Color(0xFF555566)),
                           ),
                           const SizedBox(height: 8),
                           Row(
@@ -480,7 +480,7 @@ class _HostScreen15AccommodationRoomsState extends State<HostScreen15Accommodati
                           const SizedBox(height: 16),
                           Text(
                             'Which bathroom items are available in this room?',
-                            style: GoogleFonts.poppins(
+                            style: TextStyle(
                               fontSize: 14,
                               fontWeight: FontWeight.w500,
                               color: const Color(0xFF1E1E24),
@@ -543,12 +543,12 @@ class _HostScreen15AccommodationRoomsState extends State<HostScreen15Accommodati
                           const SizedBox(height: 4),
                           Text(
                             'This is the name guest will see on your property page. Choose a name that most accurately describes a room.',
-                            style: GoogleFonts.poppins(fontSize: 13, color: const Color(0xFF757585), height: 1.35),
+                            style: TextStyle(fontSize: 13, color: const Color(0xFF757585), height: 1.35),
                           ),
                           const SizedBox(height: 12),
                           Text(
                             'Room Name',
-                            style: GoogleFonts.poppins(fontSize: 13, fontWeight: FontWeight.w500, color: const Color(0xFF1E1E24)),
+                            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: const Color(0xFF1E1E24)),
                           ),
                           const SizedBox(height: 6),
                           Container(
@@ -565,7 +565,7 @@ class _HostScreen15AccommodationRoomsState extends State<HostScreen15Accommodati
                                 items: _roomNameOptions.map((opt) {
                                   return DropdownMenuItem<String>(
                                     value: opt,
-                                    child: Text(opt, style: GoogleFonts.poppins(fontSize: 14)),
+                                    child: Text(opt, style: TextStyle(fontSize: 14)),
                                   );
                                 }).toList(),
                                 onChanged: (val) {
@@ -581,7 +581,7 @@ class _HostScreen15AccommodationRoomsState extends State<HostScreen15Accommodati
                           const SizedBox(height: 10),
                           Text(
                             'Check-in',
-                            style: GoogleFonts.poppins(fontSize: 13, fontWeight: FontWeight.w500, color: const Color(0xFF1E1E24)),
+                            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: const Color(0xFF1E1E24)),
                           ),
                           const SizedBox(height: 6),
                           Row(
@@ -594,7 +594,7 @@ class _HostScreen15AccommodationRoomsState extends State<HostScreen15Accommodati
                           const SizedBox(height: 12),
                           Text(
                             'Check-Out',
-                            style: GoogleFonts.poppins(fontSize: 13, fontWeight: FontWeight.w500, color: const Color(0xFF1E1E24)),
+                            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: const Color(0xFF1E1E24)),
                           ),
                           const SizedBox(height: 6),
                           Row(
@@ -611,7 +611,7 @@ class _HostScreen15AccommodationRoomsState extends State<HostScreen15Accommodati
                           const SizedBox(height: 12),
                           Text(
                             'Price guest pay',
-                            style: GoogleFonts.poppins(fontSize: 13, color: const Color(0xFF555566)),
+                            style: TextStyle(fontSize: 13, color: const Color(0xFF555566)),
                           ),
                           const SizedBox(height: 6),
                           Container(
@@ -626,7 +626,7 @@ class _HostScreen15AccommodationRoomsState extends State<HostScreen15Accommodati
                                 DropdownButtonHideUnderline(
                                   child: DropdownButton<String>(
                                     value: _selectedCurrency,
-                                    items: const ['INR', 'USD', 'EUR'].map((c) => DropdownMenuItem(value: c, child: Text(c, style: GoogleFonts.poppins(fontSize: 13)))).toList(),
+                                    items: const ['INR', 'USD', 'EUR'].map((c) => DropdownMenuItem(value: c, child: Text(c, style: TextStyle(fontSize: 13)))).toList(),
                                     onChanged: (val) {
                                       if (val != null) setState(() => _selectedCurrency = val);
                                     },
@@ -638,7 +638,7 @@ class _HostScreen15AccommodationRoomsState extends State<HostScreen15Accommodati
                                     controller: _priceController,
                                     keyboardType: TextInputType.number,
                                     onChanged: (_) => setState(() {}),
-                                    style: GoogleFonts.poppins(fontSize: 15, fontWeight: FontWeight.w600, color: const Color(0xFF1E1E24)),
+                                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: const Color(0xFF1E1E24)),
                                     decoration: const InputDecoration(
                                       border: InputBorder.none,
                                       isDense: true,
@@ -654,7 +654,7 @@ class _HostScreen15AccommodationRoomsState extends State<HostScreen15Accommodati
                           Center(
                             child: Text(
                               'including taxes, commission and charges',
-                              style: GoogleFonts.poppins(fontSize: 11, color: const Color(0xFF757585)),
+                              style: TextStyle(fontSize: 11, color: const Color(0xFF757585)),
                             ),
                           ),
                           const SizedBox(height: 16),
@@ -664,7 +664,7 @@ class _HostScreen15AccommodationRoomsState extends State<HostScreen15Accommodati
                             children: [
                               Text(
                                 'Zaatra Commission',
-                                style: GoogleFonts.poppins(fontSize: 13, color: const Color(0xFF1E1E24)),
+                                style: TextStyle(fontSize: 13, color: const Color(0xFF1E1E24)),
                               ),
                               const SizedBox(width: 8),
                               Container(
@@ -673,13 +673,13 @@ class _HostScreen15AccommodationRoomsState extends State<HostScreen15Accommodati
                                   borderRadius: BorderRadius.circular(6),
                                   border: Border.all(color: const Color(0xFFE5E4ED)),
                                 ),
-                                child: Text('20%', style: GoogleFonts.poppins(fontSize: 11, color: const Color(0xFF555566))),
+                                child: Text('20%', style: TextStyle(fontSize: 11, color: const Color(0xFF555566))),
                               ),
                               const SizedBox(width: 8),
                               Expanded(
                                 child: Text(
                                   '(If any coupon applies then 15%)',
-                                  style: GoogleFonts.poppins(fontSize: 10, color: const Color(0xFF888899)),
+                                  style: TextStyle(fontSize: 10, color: const Color(0xFF888899)),
                                 ),
                               ),
                             ],
@@ -696,7 +696,7 @@ class _HostScreen15AccommodationRoomsState extends State<HostScreen15Accommodati
 
                           Text(
                             'Your earnings INR ${_zaatraEarnings.toStringAsFixed(2)} (including Taxes)',
-                            style: GoogleFonts.poppins(fontSize: 12, fontWeight: FontWeight.w500, color: const Color(0xFF555566)),
+                            style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: const Color(0xFF555566)),
                           ),
                           const SizedBox(height: 24),
 
@@ -709,13 +709,13 @@ class _HostScreen15AccommodationRoomsState extends State<HostScreen15Accommodati
                             ],
                           ),
                           const SizedBox(height: 4),
-                          Text('Price per group', style: GoogleFonts.poppins(fontSize: 12, color: const Color(0xFF757585))),
+                          Text('Price per group', style: TextStyle(fontSize: 12, color: const Color(0xFF757585))),
                           const SizedBox(height: 8),
                           Row(
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
-                              Text('Occupancy', style: GoogleFonts.poppins(fontSize: 13, color: const Color(0xFF555566))),
-                              Text('Guest Pay', style: GoogleFonts.poppins(fontSize: 13, color: const Color(0xFF555566))),
+                              Text('Occupancy', style: TextStyle(fontSize: 13, color: const Color(0xFF555566))),
+                              Text('Guest Pay', style: TextStyle(fontSize: 13, color: const Color(0xFF555566))),
                             ],
                           ),
                           const SizedBox(height: 6),
@@ -742,7 +742,7 @@ class _HostScreen15AccommodationRoomsState extends State<HostScreen15Accommodati
                               },
                               child: Text(
                                 'Next',
-                                style: GoogleFonts.poppins(fontSize: 14, fontWeight: FontWeight.w600, color: const Color(0xFF1E1E24)),
+                                style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: const Color(0xFF1E1E24)),
                               ),
                             ),
                           ),
@@ -839,7 +839,7 @@ class _HostScreen15AccommodationRoomsState extends State<HostScreen15Accommodati
   Widget _buildSectionHeader(String title) {
     return Text(
       title,
-      style: GoogleFonts.poppins(
+      style: TextStyle(
         fontSize: 16,
         fontWeight: FontWeight.w700,
         color: const Color(0xFF1E1E24),
@@ -883,7 +883,7 @@ class _HostScreen15AccommodationRoomsState extends State<HostScreen15Accommodati
           const SizedBox(width: 8),
           Text(
             label,
-            style: GoogleFonts.poppins(
+            style: TextStyle(
               fontSize: 13,
               fontWeight: FontWeight.w500,
               color: const Color(0xFF1E1E24),
@@ -919,7 +919,7 @@ class _HostScreen15AccommodationRoomsState extends State<HostScreen15Accommodati
               children: [
                 Text(
                   title,
-                  style: GoogleFonts.poppins(
+                  style: TextStyle(
                     fontSize: 13,
                     fontWeight: FontWeight.w500,
                     color: const Color(0xFF1E1E24),
@@ -928,7 +928,7 @@ class _HostScreen15AccommodationRoomsState extends State<HostScreen15Accommodati
                 if (subtitle.isNotEmpty)
                   Text(
                     subtitle,
-                    style: GoogleFonts.poppins(fontSize: 11, color: const Color(0xFF757585)),
+                    style: TextStyle(fontSize: 11, color: const Color(0xFF757585)),
                   ),
               ],
             ),
@@ -953,7 +953,7 @@ class _HostScreen15AccommodationRoomsState extends State<HostScreen15Accommodati
                 ),
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 8),
-                  child: Text('$value', style: GoogleFonts.poppins(fontSize: 13, fontWeight: FontWeight.w600)),
+                  child: Text('$value', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
                 ),
                 InkWell(
                   onTap: () => onChanged(value + 1),
@@ -998,7 +998,7 @@ class _HostScreen15AccommodationRoomsState extends State<HostScreen15Accommodati
             Expanded(
               child: Text(
                 label,
-                style: GoogleFonts.poppins(
+                style: TextStyle(
                   fontSize: 13,
                   fontWeight: FontWeight.w400,
                   color: const Color(0xFF424252),
@@ -1016,7 +1016,7 @@ class _HostScreen15AccommodationRoomsState extends State<HostScreen15Accommodati
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(label, style: GoogleFonts.poppins(fontSize: 11, color: const Color(0xFF757585))),
+        Text(label, style: TextStyle(fontSize: 11, color: const Color(0xFF757585))),
         const SizedBox(height: 4),
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 10),
@@ -1028,7 +1028,7 @@ class _HostScreen15AccommodationRoomsState extends State<HostScreen15Accommodati
             child: DropdownButton<String>(
               value: value,
               isExpanded: true,
-              items: _timeOptions.map((t) => DropdownMenuItem(value: t, child: Text(t, style: GoogleFonts.poppins(fontSize: 13)))).toList(),
+              items: _timeOptions.map((t) => DropdownMenuItem(value: t, child: Text(t, style: TextStyle(fontSize: 13)))).toList(),
               onChanged: (val) {
                 if (val != null) onChanged(val);
               },
@@ -1059,7 +1059,7 @@ class _HostScreen15AccommodationRoomsState extends State<HostScreen15Accommodati
         Expanded(
           child: Text(
             text,
-            style: GoogleFonts.poppins(fontSize: 12, color: const Color(0xFF424252)),
+            style: TextStyle(fontSize: 12, color: const Color(0xFF424252)),
           ),
         ),
       ],
@@ -1072,8 +1072,8 @@ class _HostScreen15AccommodationRoomsState extends State<HostScreen15Accommodati
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Text(rx, style: GoogleFonts.poppins(fontSize: 13, color: const Color(0xFF757585))),
-          Text(price, style: GoogleFonts.poppins(fontSize: 13, fontWeight: FontWeight.w600, color: const Color(0xFF1E1E24))),
+          Text(rx, style: TextStyle(fontSize: 13, color: const Color(0xFF757585))),
+          Text(price, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: const Color(0xFF1E1E24))),
         ],
       ),
     );
@@ -1105,7 +1105,7 @@ class _HostScreen15AccommodationRoomsState extends State<HostScreen15Accommodati
             Expanded(
               child: Text(
                 title,
-                style: GoogleFonts.poppins(
+                style: TextStyle(
                   fontSize: 14,
                   fontWeight: FontWeight.w400,
                   color: const Color(0xFF1E1E24),

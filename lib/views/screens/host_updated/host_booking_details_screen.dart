@@ -4,6 +4,7 @@ import 'package:google_fonts/google_fonts.dart';
 
 import '../../../models/host_booking_model.dart';
 import '../../../services/host_api_service.dart';
+import '../../../services/ride_socket_service.dart';
 import 'host_bookings_list_screen.dart' show formatInr;
 import 'host_cancel_booking_screen.dart';
 import 'host_collect_payment_screen.dart';
@@ -37,10 +38,20 @@ class _HostBookingDetailsScreenState extends State<HostBookingDetailsScreen> {
   void initState() {
     super.initState();
     _load();
+    RideSocketService.socket?.on('booking:payment_updated', _onPaymentUpdated);
+  }
+
+  void _onPaymentUpdated(dynamic data) {
+    if (!mounted || data is! Map) return;
+    final id = (data['bookingId'] ?? data['id'] ?? '').toString();
+    if (id.isEmpty || id == widget.bookingId || id == _booking?.id) {
+      _load();
+    }
   }
 
   @override
   void dispose() {
+    RideSocketService.socket?.off('booking:payment_updated', _onPaymentUpdated);
     _advanceCtrl.dispose();
     super.dispose();
   }
@@ -161,7 +172,7 @@ class _HostBookingDetailsScreenState extends State<HostBookingDetailsScreen> {
               Text(
                 _error ?? 'Could not load booking',
                 textAlign: TextAlign.center,
-                style: GoogleFonts.poppins(fontSize: 14, color: _grey),
+                style: TextStyle(fontSize: 14, color: _grey),
               ),
               const SizedBox(height: 12),
               OutlinedButton(onPressed: _load, child: const Text('Retry')),
@@ -305,7 +316,7 @@ class _HostBookingDetailsScreenState extends State<HostBookingDetailsScreen> {
           padding: const EdgeInsets.symmetric(vertical: 12),
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
         ),
-        child: Text(text, style: GoogleFonts.poppins(fontSize: 13, fontWeight: FontWeight.w500)),
+        child: Text(text, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500)),
       );
 
   Widget _iconRow(IconData? icon, String label, String value) {
@@ -330,12 +341,12 @@ class _HostBookingDetailsScreenState extends State<HostBookingDetailsScreen> {
           ),
           SizedBox(
             width: 122,
-            child: Text('$label :', style: GoogleFonts.poppins(fontSize: 13, color: _grey)),
+            child: Text('$label :', style: TextStyle(fontSize: 13, color: _grey)),
           ),
           Expanded(
             child: Text(
               value,
-              style: GoogleFonts.poppins(fontSize: 13, fontWeight: FontWeight.w500, color: _ink),
+              style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: _ink),
             ),
           ),
         ],
@@ -350,7 +361,7 @@ class _HostBookingDetailsScreenState extends State<HostBookingDetailsScreen> {
         children: [
           Expanded(
             flex: 4,
-            child: Text('Request Advance', style: GoogleFonts.poppins(fontSize: 13, color: _grey)),
+            child: Text('Request Advance', style: TextStyle(fontSize: 13, color: _grey)),
           ),
           Expanded(
             flex: 6,
@@ -359,7 +370,7 @@ class _HostBookingDetailsScreenState extends State<HostBookingDetailsScreen> {
               keyboardType: TextInputType.number,
               inputFormatters: [FilteringTextInputFormatter.digitsOnly],
               textAlign: TextAlign.right,
-              style: GoogleFonts.poppins(fontSize: 13, fontWeight: FontWeight.w500, color: _ink),
+              style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: _ink),
               decoration: InputDecoration(
                 prefixText: '₹ ',
                 hintText: 'Enter amount',

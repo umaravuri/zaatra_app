@@ -159,7 +159,7 @@ class _HostOtpConfirmScreenState extends State<HostOtpConfirmScreen> {
                       : Column(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            Text(_error, style: GoogleFonts.poppins(color: _kInk)),
+                            Text(_error, style: TextStyle(color: _kInk)),
                             TextButton(onPressed: _load, child: const Text('Retry')),
                           ],
                         ),
@@ -235,12 +235,12 @@ class _HostOtpConfirmScreenState extends State<HostOtpConfirmScreen> {
             children: [
               Text(
                 'Balance amount ₹ ${formatRupees(b.due)}',
-                style: GoogleFonts.poppins(fontSize: 15, fontWeight: FontWeight.w600, color: _kInk),
+                style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: _kInk),
               ),
               const SizedBox(height: 4),
               Text(
                 'Booking ID : ${b.confirmId}',
-                style: GoogleFonts.poppins(fontSize: 13, color: _kMuted),
+                style: TextStyle(fontSize: 13, color: _kMuted),
               ),
               if (b.due <= 0) ...[
                 const SizedBox(height: 6),
@@ -250,7 +250,7 @@ class _HostOtpConfirmScreenState extends State<HostOtpConfirmScreen> {
                     const SizedBox(width: 6),
                     Text(
                       'Paid successfully',
-                      style: GoogleFonts.poppins(fontSize: 13, color: _kGreen),
+                      style: TextStyle(fontSize: 13, color: _kGreen),
                     ),
                   ],
                 ),
@@ -266,7 +266,7 @@ class _HostOtpConfirmScreenState extends State<HostOtpConfirmScreen> {
           maxLength: 4,
           obscureText: true,
           inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-          style: GoogleFonts.poppins(
+          style: TextStyle(
             fontSize: 26,
             fontWeight: FontWeight.w600,
             letterSpacing: 18,
@@ -275,7 +275,7 @@ class _HostOtpConfirmScreenState extends State<HostOtpConfirmScreen> {
           decoration: InputDecoration(
             counterText: '',
             hintText: '- - - -',
-            hintStyle: GoogleFonts.poppins(fontSize: 22, color: _kMuted, letterSpacing: 6),
+            hintStyle: TextStyle(fontSize: 22, color: _kMuted, letterSpacing: 6),
             border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
             focusedBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(12),
@@ -289,7 +289,7 @@ class _HostOtpConfirmScreenState extends State<HostOtpConfirmScreen> {
           child: OutlinedButton.icon(
             onPressed: _callCustomer,
             icon: const Icon(Icons.call_rounded, color: _kPurple),
-            label: Text('Call customer', style: GoogleFonts.poppins(color: _kPurple)),
+            label: Text('Call customer', style: TextStyle(color: _kPurple)),
             style: OutlinedButton.styleFrom(
               padding: const EdgeInsets.symmetric(vertical: 14),
               side: const BorderSide(color: _kPurple),
@@ -329,7 +329,7 @@ class _HostOtpConfirmScreenState extends State<HostOtpConfirmScreen> {
                           Text(
                             heading,
                             textAlign: TextAlign.center,
-                            style: GoogleFonts.poppins(
+                            style: TextStyle(
                               fontSize: 20,
                               fontWeight: FontWeight.w600,
                               color: color,
@@ -340,7 +340,7 @@ class _HostOtpConfirmScreenState extends State<HostOtpConfirmScreen> {
                             Text(
                               subtext,
                               textAlign: TextAlign.center,
-                              style: GoogleFonts.poppins(fontSize: 14, color: _kMuted),
+                              style: TextStyle(fontSize: 14, color: _kMuted),
                             ),
                           ],
                         ],

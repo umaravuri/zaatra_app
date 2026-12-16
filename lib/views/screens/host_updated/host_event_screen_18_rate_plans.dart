@@ -103,7 +103,7 @@ class _HostEventScreen18RatePlansState extends State<HostEventScreen18RatePlans>
         padding: const EdgeInsets.only(top: 28, bottom: 4),
         child: Text(
           text,
-          style: GoogleFonts.poppins(
+          style: TextStyle(
             fontSize: 17,
             fontWeight: FontWeight.w700,
             color: const Color(0xFF5E42C2),
@@ -121,11 +121,11 @@ class _HostEventScreen18RatePlansState extends State<HostEventScreen18RatePlans>
         Row(
           children: [
             Expanded(
-              child: Text('Events', style: GoogleFonts.poppins(fontWeight: FontWeight.w600)),
+              child: Text('Events', style: TextStyle(fontWeight: FontWeight.w600)),
             ),
             SizedBox(
               width: 130,
-              child: Text('Guest Key', style: GoogleFonts.poppins(fontWeight: FontWeight.w600)),
+              child: Text('Guest Key', style: TextStyle(fontWeight: FontWeight.w600)),
             ),
           ],
         ),
@@ -135,7 +135,7 @@ class _HostEventScreen18RatePlansState extends State<HostEventScreen18RatePlans>
             padding: const EdgeInsets.only(bottom: 10),
             child: Row(
               children: [
-                Expanded(child: Text(_planNames[i], style: GoogleFonts.poppins(fontSize: 14))),
+                Expanded(child: Text(_planNames[i], style: TextStyle(fontSize: 14))),
                 SizedBox(
                   width: 130,
                   child: HostTextField(controller: _planPrices[i], hint: '₹', numeric: true),

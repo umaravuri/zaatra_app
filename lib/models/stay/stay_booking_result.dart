@@ -4,15 +4,38 @@
 class StayBookingResult {
   final String? message;
   final String? bookingId;
+  final String? bookingMode;
+  final bool? requiresHostApproval;
+  final String? conversationId;
+  final DateTime? expiresAt;
   final StayBookingDetails booking;
 
-  const StayBookingResult({this.message, this.bookingId, required this.booking});
+  const StayBookingResult({
+    this.message,
+    this.bookingId,
+    this.bookingMode,
+    this.requiresHostApproval,
+    this.conversationId,
+    this.expiresAt,
+    required this.booking,
+  });
+
+  bool get isReviewRequest =>
+      requiresHostApproval == true || bookingMode == 'review_request';
 
   factory StayBookingResult.fromJson(Map<String, dynamic> json) {
     final raw = json['booking'];
     return StayBookingResult(
       message: json['message']?.toString(),
       bookingId: json['bookingId']?.toString(),
+      bookingMode: json['bookingMode']?.toString(),
+      requiresHostApproval: json['requiresHostApproval'] is bool
+          ? json['requiresHostApproval'] as bool
+          : null,
+      conversationId: json['conversationId']?.toString(),
+      expiresAt: json['expiresAt'] == null
+          ? null
+          : DateTime.tryParse(json['expiresAt'].toString()),
       booking: StayBookingDetails.fromJson(
         raw is Map ? Map<String, dynamic>.from(raw) : const <String, dynamic>{},
       ),

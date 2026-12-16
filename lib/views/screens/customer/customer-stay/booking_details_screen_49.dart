@@ -1,12 +1,15 @@
 import 'package:flutter/material.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../models/customer_booking_model.dart';
+import '../../../../models/stay/stay_booking_result.dart';
 import '../../../../models/stay/stay_booking_session.dart';
+import '../../../../models/stay/stay_search_query.dart';
 import '../../../../services/customer_stay_service.dart';
 import '../../../widgets/custom_button.dart';
 import '../../../widgets/custom_image_placeholder.dart';
 // import 'booking_invoice_screen_50.dart';
 import '../customer-common/help_support_screen_48.dart';
+import 'stay_booking_confirmed_screen.dart';
 import 'stay_host_chat_screen.dart';
 
 class CustomerBookingDetailsScreen extends StatefulWidget {
@@ -218,52 +221,54 @@ class _CustomerBookingDetailsScreenState extends State<CustomerBookingDetailsScr
           SingleChildScrollView(
             child: Column(
               children: [
-                Container(
-                  width: double.infinity,
-                  color: const Color(0xFFF3EDF7),
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-                  child: Row(
-                    children: [
-                      const Icon(Icons.access_time_rounded, size: 16, color: AppColors.textSecondary),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          bannerText,
-                          style: const TextStyle(fontSize: 13, color: AppColors.textPrimary),
+                if (bannerText.trim().isNotEmpty)
+                  Container(
+                    width: double.infinity,
+                    color: const Color(0xFFF3EDF7),
+                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                    child: Row(
+                      children: [
+                        const Icon(Icons.access_time_rounded, size: 16, color: AppColors.textSecondary),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            bannerText,
+                            style: const TextStyle(fontSize: 13, color: AppColors.textPrimary),
+                          ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
-                ),
                 Padding(
                   padding: const EdgeInsets.all(16),
                   child: Column(
                     children: [
-                      Container(
-                        width: double.infinity,
-                        padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 16),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFEDE7F6),
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: Column(
-                          children: [
-                            const Row(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                Icon(Icons.access_time_rounded, size: 15, color: AppColors.primary),
-                                SizedBox(width: 6),
-                                Text(
-                                  'Time Remaining',
-                                  style: TextStyle(fontSize: 12, color: AppColors.primary, fontWeight: FontWeight.w500),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 4),
-                            Text(
-                              remainingFormatted,
-                              style: const TextStyle(
-                                fontSize: 14,
+                      if (remainingFormatted.trim().isNotEmpty)
+                        Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 16),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFEDE7F6),
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: Column(
+                            children: [
+                              const Row(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  Icon(Icons.access_time_rounded, size: 15, color: AppColors.primary),
+                                  SizedBox(width: 6),
+                                  Text(
+                                    'Time Remaining',
+                                    style: TextStyle(fontSize: 12, color: AppColors.primary, fontWeight: FontWeight.w500),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                remainingFormatted,
+                                style: const TextStyle(
+                                  fontSize: 14,
                                 fontWeight: FontWeight.bold,
                                 color: AppColors.primary,
                               ),
@@ -364,8 +369,9 @@ class _CustomerBookingDetailsScreenState extends State<CustomerBookingDetailsScr
                                   color: const Color(0xFFF3EDF7),
                                   borderRadius: BorderRadius.circular(12),
                                 ),
-                                child: const Row(
-                                  mainAxisAlignment: MainAxisAlignment.center,
+                                child: const Wrap(
+                                  alignment: WrapAlignment.center,
+                                  crossAxisAlignment: WrapCrossAlignment.center,
                                   children: [
                                     Text(
                                       'Any change requested ',
@@ -386,6 +392,35 @@ class _CustomerBookingDetailsScreenState extends State<CustomerBookingDetailsScr
                             ),
                           ],
                         ),
+                      ),
+                      const SizedBox(height: 20),
+                      CustomButton(
+                        text: 'Confirm Booking',
+                        onPressed: () async {
+                          final activeSession = session ??
+                              StayBookingSession(
+                                propertyId: '',
+                                propertyTitle: title,
+                                query: const StaySearchQuery(),
+                              );
+                          final res = await CustomerStayService.createStayBooking(activeSession);
+                          if (!context.mounted) return;
+                          if (!res.ok || res.data == null) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(content: Text(res.message ?? 'Could not confirm booking.')),
+                            );
+                            return;
+                          }
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => StayBookingConfirmedScreen(
+                                session: activeSession,
+                                result: res.data!,
+                              ),
+                            ),
+                          );
+                        },
                       ),
                     ],
                   ),
@@ -477,12 +512,14 @@ class _CustomerBookingDetailsScreenState extends State<CustomerBookingDetailsScr
 
       return _buildFigmaBookingDetailsScaffold(
         context,
-        bannerText: 'Your request is with host,',
-        remainingFormatted: '45 Mins : 00 Secs',
+        bannerText: '',
+        remainingFormatted: '',
         title: s.propertyTitle,
-        location: '',
-        imageUrl: '',
-        ratingText: '4.8 (0 Reviews)',
+        location: s.propertyCity ?? '',
+        imageUrl: s.propertyImage ?? '',
+        ratingText: s.rating != null
+            ? '${s.rating!.toStringAsFixed(1)} (${s.reviewsCount ?? 0} Reviews)'
+            : '',
         checkIn: checkInStr,
         checkOut: checkOutStr,
         rooms: q.rooms,
@@ -648,6 +685,35 @@ class _CustomerBookingDetailsScreenState extends State<CustomerBookingDetailsScr
               padding: const EdgeInsets.all(20.0),
               child: Column(
                 children: [
+                  CustomButton(
+                    text: 'Confirm Booking',
+                    onPressed: () {
+                      final activeSession = session ??
+                          const StayBookingSession(
+                            propertyId: '',
+                            propertyTitle: 'Stay Booking',
+                            query: StaySearchQuery(),
+                          );
+                      final activeResult = StayBookingResult.fromJson({
+                        'booking': {
+                          'bookingId': bookingId ?? booking?.bookingId ?? '',
+                          'propertyTitle': activeSession.propertyTitle,
+                          'totalAmount': activeSession.quote?.totalAmount ?? 0,
+                          'status': 'confirmed',
+                        },
+                      });
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => StayBookingConfirmedScreen(
+                            session: activeSession,
+                            result: activeResult,
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                  const SizedBox(height: 12),
                   CustomButton(
                     text: 'Message to Host',
                     onPressed: () {
