@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:url_launcher/url_launcher.dart';
+import '../../../../core/config/app_env.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../models/stay/property_details.dart';
 import '../../../../models/stay/stay_booking_session.dart';
@@ -31,6 +34,7 @@ class _PropertyDetailScreenState extends State<PropertyDetailScreen> {
   bool _loading = true;
   String? _error;
   late bool _isFavorite;
+  late StaySearchQuery _query;
   int _selectedImageIndex = 0;
   bool _isDescriptionExpanded = false;
   int _testimonialIndex = 0;
@@ -39,6 +43,7 @@ class _PropertyDetailScreenState extends State<PropertyDetailScreen> {
   void initState() {
     super.initState();
     _isFavorite = widget.initialWishlisted;
+    _query = widget.query;
     _load();
   }
 
@@ -83,7 +88,7 @@ class _PropertyDetailScreenState extends State<PropertyDetailScreen> {
     final d = _details!;
     final r = d.reviewsSummary;
     return StayBookingSession(
-      query: widget.query,
+      query: _query,
       propertyId: d.propertyId.isNotEmpty ? d.propertyId : widget.propertyId,
       propertyTitle: d.title,
       propertyImage: d.coverImage,
@@ -93,6 +98,16 @@ class _PropertyDetailScreenState extends State<PropertyDetailScreen> {
       checkInTime: d.propertyRules?.checkInFrom,
       checkOutTime: d.propertyRules?.checkOutUntil,
     );
+  }
+
+  Future<void> _openGoogleMaps(double? lat, double? lng) async {
+    if (lat == null || lng == null) return;
+    final uri = Uri.parse(
+      'https://www.google.com/maps/dir/?api=1&destination=$lat,$lng',
+    );
+    if (await canLaunchUrl(uri)) {
+      await launchUrl(uri, mode: LaunchMode.externalApplication);
+    }
   }
 
   void _openRooms() {
@@ -216,17 +231,24 @@ class _PropertyDetailScreenState extends State<PropertyDetailScreen> {
                           ],
                           if (location.isNotEmpty) ...[
                             const SizedBox(height: 4),
-                            Row(
-                              children: [
-                                const Icon(Icons.location_on, size: 15, color: AppColors.textSecondary),
-                                const SizedBox(width: 4),
-                                Expanded(
-                                  child: Text(location,
-                                      style: const TextStyle(fontSize: 12.5, color: AppColors.textSecondary),
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis),
-                                ),
-                              ],
+                            InkWell(
+                              onTap: () => _openGoogleMaps(d.latitude, d.longitude),
+                              child: Row(
+                                children: [
+                                  const Icon(Icons.location_on, size: 15, color: AppColors.primary),
+                                  const SizedBox(width: 4),
+                                  Expanded(
+                                    child: Text(location,
+                                        style: const TextStyle(
+                                          fontSize: 12.5,
+                                          color: AppColors.primary,
+                                          decoration: TextDecoration.underline,
+                                        ),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis),
+                                  ),
+                                ],
+                              ),
                             ),
                           ],
                           const SizedBox(height: 18),
@@ -298,7 +320,7 @@ class _PropertyDetailScreenState extends State<PropertyDetailScreen> {
   Widget _buildBottomBar(StayPreview? preview) {
     final price = preview?.priceDisplayText ??
         (preview?.totalPrice != null ? '₹${preview!.totalPrice!.round()}' : null);
-    final nights = preview?.nights ?? widget.query.nights;
+    final nights = _query.nights;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
       decoration: BoxDecoration(
@@ -452,47 +474,197 @@ class _PropertyDetailScreenState extends State<PropertyDetailScreen> {
   }
 
   Widget _buildReservationCard(StayPreview? preview) {
-    final q = widget.query;
-    final checkIn = q.checkIn ?? preview?.checkIn;
-    final checkOut = q.checkOut ?? preview?.checkOut;
+    final q = _query;
+    final checkIn = q.checkIn;
+    final checkOut = q.checkOut;
     final priceLine = preview?.priceDisplayText;
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: const Color(0xFFF8F5FD),
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: const Color(0xFFE8DEF8)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              const Icon(Icons.calendar_month_outlined, color: AppColors.primary, size: 20),
-              const SizedBox(width: 8),
-              Text(
-                (checkIn != null && checkOut != null) ? '${_fmt(checkIn)}  -  ${_fmt(checkOut)}' : 'Select dates',
-                style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.bold, color: AppColors.textPrimary),
-              ),
-            ],
-          ),
-          const Padding(padding: EdgeInsets.symmetric(vertical: 8), child: Divider(height: 1, color: Color(0xFFEAE3F7))),
-          Row(
-            children: [
-              const Icon(Icons.people_outline_rounded, color: AppColors.primary, size: 20),
-              const SizedBox(width: 8),
-              Text(
-                '${q.rooms} ${q.rooms == 1 ? 'Room' : 'Rooms'}, ${q.adults} ${q.adults == 1 ? 'Adult' : 'Adults'}, ${q.children} ${q.children == 1 ? 'Child' : 'Children'}',
-                style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: AppColors.textPrimary),
-              ),
-            ],
-          ),
-          if (priceLine != null) ...[
+    return InkWell(
+      onTap: _showEditRequirementsSheet,
+      borderRadius: BorderRadius.circular(18),
+      child: Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: const Color(0xFFF8F5FD),
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: const Color(0xFFE8DEF8)),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                const Icon(Icons.calendar_month_outlined, color: AppColors.primary, size: 20),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    (checkIn != null && checkOut != null) ? '${_fmt(checkIn)}  -  ${_fmt(checkOut)}' : '-',
+                    style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.bold, color: AppColors.textPrimary),
+                  ),
+                ),
+                const Icon(Icons.edit_outlined, color: AppColors.primary, size: 18),
+              ],
+            ),
             const Padding(padding: EdgeInsets.symmetric(vertical: 8), child: Divider(height: 1, color: Color(0xFFEAE3F7))),
-            Text(priceLine,
-                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: AppColors.textSecondary)),
+            Row(
+              children: [
+                const Icon(Icons.people_outline_rounded, color: AppColors.primary, size: 20),
+                const SizedBox(width: 8),
+                Text(
+                  '${q.rooms} ${q.rooms == 1 ? 'Room' : 'Rooms'}, ${q.adults} ${q.adults == 1 ? 'Adult' : 'Adults'}, ${q.children} ${q.children == 1 ? 'Child' : 'Children'}',
+                  style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: AppColors.textPrimary),
+                ),
+              ],
+            ),
+            if (priceLine != null) ...[
+              const Padding(padding: EdgeInsets.symmetric(vertical: 8), child: Divider(height: 1, color: Color(0xFFEAE3F7))),
+              Text(priceLine,
+                  style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: AppColors.textSecondary)),
+            ],
           ],
-        ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _showEditRequirementsSheet() async {
+    DateTime? selectedIn = _query.checkIn;
+    DateTime? selectedOut = _query.checkOut;
+    final roomsCtrl = TextEditingController(text: _query.rooms.toString());
+    final adultsCtrl = TextEditingController(text: _query.adults.toString());
+    final childrenCtrl = TextEditingController(text: _query.children.toString());
+
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) {
+        return StatefulBuilder(
+          builder: (ctx, setSheetState) {
+            final now = DateTime.now();
+            final today = DateTime(now.year, now.month, now.day);
+            final dateLabel = (selectedIn != null && selectedOut != null)
+                ? '${_fmt(selectedIn!)}  -  ${_fmt(selectedOut!)}'
+                : 'Select Check-in & Check-out';
+
+            return Padding(
+              padding: EdgeInsets.fromLTRB(
+                20,
+                20,
+                20,
+                MediaQuery.of(ctx).viewInsets.bottom + 24,
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'Change Requirements',
+                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: AppColors.textPrimary),
+                  ),
+                  const SizedBox(height: 16),
+                  InkWell(
+                    onTap: () async {
+                      final picked = await showDateRangePicker(
+                        context: ctx,
+                        firstDate: today,
+                        lastDate: today.add(const Duration(days: 365)),
+                        initialDateRange: (selectedIn != null &&
+                                selectedOut != null &&
+                                !selectedIn!.isBefore(today))
+                            ? DateTimeRange(start: selectedIn!, end: selectedOut!)
+                            : null,
+                      );
+                      if (picked != null) {
+                        setSheetState(() {
+                          selectedIn = picked.start;
+                          selectedOut = picked.end;
+                        });
+                      }
+                    },
+                    borderRadius: BorderRadius.circular(12),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+                      decoration: BoxDecoration(
+                        border: Border.all(color: const Color(0xFFDAD3E8)),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Row(
+                        children: [
+                          const Icon(Icons.calendar_month_outlined, color: AppColors.primary, size: 20),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              dateLabel,
+                              style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  Row(
+                    children: [
+                      Expanded(child: _numField('Rooms', roomsCtrl)),
+                      const SizedBox(width: 12),
+                      Expanded(child: _numField('Adults', adultsCtrl)),
+                      const SizedBox(width: 12),
+                      Expanded(child: _numField('Children', childrenCtrl)),
+                    ],
+                  ),
+                  const SizedBox(height: 20),
+                  SizedBox(
+                    width: double.infinity,
+                    height: 48,
+                    child: ElevatedButton(
+                      onPressed: () {
+                        final rooms = (int.tryParse(roomsCtrl.text.trim()) ?? 1).clamp(1, 50);
+                        final adults = (int.tryParse(adultsCtrl.text.trim()) ?? 1).clamp(1, 50);
+                        final children = (int.tryParse(childrenCtrl.text.trim()) ?? 0).clamp(0, 50);
+                        setState(() {
+                          _query = StaySearchQuery(
+                            destination: _query.destination,
+                            checkIn: selectedIn,
+                            checkOut: selectedOut,
+                            rooms: rooms,
+                            adults: adults,
+                            children: children,
+                            travellingWithPets: _query.travellingWithPets,
+                            lat: _query.lat,
+                            lng: _query.lng,
+                          );
+                        });
+                        Navigator.pop(ctx);
+                      },
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: AppColors.primary,
+                        foregroundColor: Colors.white,
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                      ),
+                      child: const Text('Apply', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
+                    ),
+                  ),
+                ],
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
+  Widget _numField(String label, TextEditingController controller) {
+    return TextField(
+      controller: controller,
+      keyboardType: TextInputType.number,
+      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+      decoration: InputDecoration(
+        labelText: label,
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
       ),
     );
   }
@@ -781,33 +953,77 @@ class _PropertyDetailScreenState extends State<PropertyDetailScreen> {
           Text(location, style: const TextStyle(fontSize: 13, color: AppColors.textSecondary)),
         ],
         const SizedBox(height: 10),
-        Container(
-          height: 140,
-          width: double.infinity,
-          decoration: BoxDecoration(
-            color: const Color(0xFFF3EDF7),
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: const Color(0xFFE4DFEC)),
-          ),
-          child: Stack(
-            alignment: Alignment.center,
-            children: [
-              const Icon(Icons.map_rounded, size: 48, color: AppColors.primary),
-              if (d.approximateNote != null)
-                Positioned(
-                  bottom: 12,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                    decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.92),
-                      borderRadius: BorderRadius.circular(12),
+        InkWell(
+          onTap: () => _openGoogleMaps(d.latitude, d.longitude),
+          borderRadius: BorderRadius.circular(16),
+          child: Container(
+            height: 140,
+            width: double.infinity,
+            decoration: BoxDecoration(
+              color: const Color(0xFFF3EDF7),
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: const Color(0xFFE4DFEC)),
+            ),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(16),
+              child: Stack(
+                alignment: Alignment.center,
+                children: [
+                  if (d.latitude != null && d.longitude != null)
+                    Positioned.fill(
+                      child: Image.network(
+                        'https://maps.googleapis.com/maps/api/staticmap'
+                        '?center=${d.latitude},${d.longitude}'
+                        '&zoom=15&size=600x300'
+                        '&markers=color:red|${d.latitude},${d.longitude}'
+                        '&key=${AppEnv.googleMapsApiKey}',
+                        fit: BoxFit.cover,
+                        errorBuilder: (_, __, ___) => const Center(
+                          child: Icon(Icons.map_rounded, size: 42, color: AppColors.primary),
+                        ),
+                      ),
+                    )
+                  else
+                    Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: const [
+                        Icon(Icons.map_rounded, size: 42, color: AppColors.primary),
+                        SizedBox(height: 6),
+                        Text(
+                          'Tap to open in Google Maps',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.primary,
+                          ),
+                        ),
+                      ],
                     ),
-                    child: Text(d.approximateNote!,
-                        style: const TextStyle(
-                            fontSize: 11, fontWeight: FontWeight.w500, color: AppColors.textPrimary)),
+                  Positioned(
+                    bottom: 10,
+                    left: 12,
+                    right: 12,
+                    child: Center(
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(alpha: 0.92),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: const Text(
+                          'Tap to navigate',
+                          textAlign: TextAlign.center,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                              fontSize: 11, fontWeight: FontWeight.w600, color: AppColors.primary),
+                        ),
+                      ),
+                    ),
                   ),
-                ),
-            ],
+                ],
+              ),
+            ),
           ),
         ),
       ],

@@ -1,4 +1,5 @@
 // Models for Customer-Side Event Booking Flow (Screens 1–10)
+import '../services/api_service.dart';
 
 double _toDouble(dynamic v, [double fallback = 0.0]) {
   if (v == null) return fallback;
@@ -25,6 +26,49 @@ List<String> _toStringList(dynamic v) {
   return const [];
 }
 
+String _resolveUrl(dynamic v) {
+  final raw = (v ?? '').toString().trim();
+  if (raw.isEmpty) return '';
+  if (raw.startsWith('http://') || raw.startsWith('https://')) return raw;
+  final base = ApiService.serverBaseUrl.replaceAll(RegExp(r'/+$'), '');
+  final path = raw.startsWith('/') ? raw : '/$raw';
+  return '$base$path';
+}
+
+List<String> _toUrlList(dynamic v) {
+  final out = <String>[];
+  void addItem(dynamic item) {
+    if (item == null) return;
+    final raw = item is Map ? (item['url'] ?? item['path'] ?? item['src'] ?? '') : item;
+    final resolved = _resolveUrl(raw);
+    if (resolved.isNotEmpty && !out.contains(resolved)) {
+      out.add(resolved);
+    }
+  }
+  if (v is List) {
+    for (final e in v) {
+      addItem(e);
+    }
+  } else if (v is String && v.trim().isNotEmpty) {
+    addItem(v);
+  }
+  return out;
+}
+
+List<String> _toAmenitiesList(dynamic v) {
+  if (v is! List) return const [];
+  final out = <String>[];
+  for (final e in v) {
+    final text = e is Map
+        ? (e['label'] ?? e['facility'] ?? e['name'] ?? '').toString().trim()
+        : e.toString().trim();
+    if (text.isNotEmpty && !out.contains(text)) {
+      out.add(text);
+    }
+  }
+  return out;
+}
+
 class EventCoordinates {
   final double lat;
   final double lng;
@@ -34,8 +78,8 @@ class EventCoordinates {
   factory EventCoordinates.fromJson(Map<String, dynamic>? json) {
     if (json == null) return const EventCoordinates(lat: 0, lng: 0);
     return EventCoordinates(
-      lat: _toDouble(json['lat']),
-      lng: _toDouble(json['lng']),
+      lat: _toDouble(json['lat'] ?? json['latitude']),
+      lng: _toDouble(json['lng'] ?? json['longitude']),
     );
   }
 }
@@ -137,7 +181,7 @@ class EventHallSummary {
       ),
       isWishlisted: _toBool(json['isWishlisted']),
       isAvailableOnDate: _toBool(json['isAvailableOnDate'], true),
-      thumbnail: (json['thumbnail'] ?? '').toString(),
+      thumbnail: _resolveUrl(json['thumbnail'] ?? json['image']),
     );
   }
 }
@@ -195,14 +239,75 @@ class EventTimeSlot {
     required this.isAvailable,
   });
 
+  /// Normalizes backend/UI slot labels into one of the four backend enum values:
+  /// `morning`, `afternoon`, `custom`, or `full_day`.
+  static String normalizeSlotType(
+    String raw, {
+    String slotName = '',
+    String startTime = '',
+    int slotIndex = 0,
+  }) {
+    final cleaned = raw.trim().toLowerCase();
+    if (cleaned == 'morning' ||
+        cleaned == 'afternoon' ||
+        cleaned == 'custom' ||
+        cleaned == 'full_day') {
+      return cleaned;
+    }
+
+    final combined = '$cleaned ${slotName.trim().toLowerCase()}';
+    if (combined.contains('custom')) return 'custom';
+    if (combined.contains('full') || combined.contains('all_day') || combined.contains('all day')) {
+      return 'full_day';
+    }
+    if (combined.contains('morning') || combined.contains('slot 1') || combined.contains('slot_1')) {
+      return 'morning';
+    }
+    if (combined.contains('afternoon') ||
+        combined.contains('evening') ||
+        combined.contains('night') ||
+        combined.contains('slot 2') ||
+        combined.contains('slot_2')) {
+      return 'afternoon';
+    }
+
+    final upperTime = startTime.trim().toUpperCase();
+    if (upperTime.contains('AM')) return 'morning';
+    if (upperTime.contains('PM')) return 'afternoon';
+
+    return slotIndex <= 1 ? 'morning' : 'afternoon';
+  }
+
   factory EventTimeSlot.fromJson(Map<String, dynamic> json) {
+    final slotName = (json['slotName'] ?? '').toString().trim();
+    final timeWindow = (json['timeWindow'] ?? json['duration'] ?? '').toString().trim();
+    var startTime = (json['startTime'] ?? '').toString().trim();
+    var endTime = (json['endTime'] ?? '').toString().trim();
+    if (startTime.isEmpty && endTime.isEmpty && timeWindow.contains('-')) {
+      final parts = timeWindow.split('-');
+      if (parts.length >= 2) {
+        startTime = parts[0].trim();
+        endTime = parts[1].trim();
+      }
+    }
+    var label = (json['label'] ?? '').toString().trim();
+    if (label.isEmpty && timeWindow.isNotEmpty) {
+      label = slotName.isNotEmpty ? '$slotName • $timeWindow' : timeWindow;
+    }
+    final slotIndex = _toInt(json['slotIndex']);
+    final normalizedType = normalizeSlotType(
+      (json['slotType'] ?? '').toString(),
+      slotName: slotName,
+      startTime: startTime,
+      slotIndex: slotIndex,
+    );
     return EventTimeSlot(
-      slotIndex: _toInt(json['slotIndex']),
-      slotType: (json['slotType'] ?? '').toString(),
-      slotName: (json['slotName'] ?? '').toString(),
-      startTime: (json['startTime'] ?? '').toString(),
-      endTime: (json['endTime'] ?? '').toString(),
-      label: (json['label'] ?? '').toString(),
+      slotIndex: slotIndex,
+      slotType: normalizedType,
+      slotName: slotName,
+      startTime: startTime,
+      endTime: endTime,
+      label: label,
       isAvailable: _toBool(json['isAvailable'], true),
     );
   }
@@ -336,7 +441,7 @@ class EventReviewItem {
     return EventReviewItem(
       reviewId: (json['reviewId'] ?? '').toString(),
       customerName: (json['customerName'] ?? '').toString(),
-      customerAvatar: (json['customerAvatar'] ?? '').toString(),
+      customerAvatar: _resolveUrl(json['customerAvatar']),
       rating: _toDouble(json['rating']),
       comment: (json['comment'] ?? '').toString(),
       createdAt: (json['createdAt'] ?? '').toString(),
@@ -444,21 +549,59 @@ class EventDetailModel {
         : json;
     final rawSlots = hall['timeSlots'] as List? ?? const [];
     final rawFaqs = hall['faqs'] as List? ?? const [];
+    final galleryMap = hall['gallery'] is Map ? hall['gallery'] as Map : null;
+    final resolvedPhotos = <String>[
+      ..._toUrlList(hall['photos']),
+      ..._toUrlList(hall['images']),
+      ..._toUrlList(galleryMap?['photos']),
+      ..._toUrlList(hall['coverImage']),
+      ..._toUrlList(hall['image']),
+      ..._toUrlList(hall['thumbnail']),
+    ];
+    final uniquePhotos = <String>[];
+    for (final p in resolvedPhotos) {
+      if (!uniquePhotos.contains(p)) uniquePhotos.add(p);
+    }
+
+    final resolvedAmenities = <String>[
+      ..._toAmenitiesList(hall['amenities']),
+      ..._toAmenitiesList(hall['facilities']),
+      ..._toAmenitiesList(hall['popularAmenities']),
+      ..._toAmenitiesList(hall['equipmentAmenities']),
+    ];
+    final uniqueAmenities = <String>[];
+    for (final a in resolvedAmenities) {
+      if (!uniqueAmenities.contains(a)) uniqueAmenities.add(a);
+    }
+
+    final coordsRaw = hall['approximateCoordinates'] ??
+        hall['coordinates'] ??
+        (hall['location'] is Map ? hall['location'] : null);
+
     return EventDetailModel(
-      propertyId: (hall['propertyId'] ?? '').toString(),
-      name: (hall['name'] ?? '').toString(),
-      categoryBadge: (hall['categoryBadge'] ?? '').toString(),
+      propertyId: (hall['propertyId'] ?? json['propertyId'] ?? '').toString(),
+      name: (hall['name'] ??
+              hall['title'] ??
+              json['propertyName'] ??
+              json['title'] ??
+              '')
+          .toString()
+          .trim(),
+      categoryBadge: (hall['categoryBadge'] ?? hall['type'] ?? '').toString(),
       rating: _toDouble(hall['rating']),
-      reviewCount: _toInt(hall['reviewCount']),
-      approximateAddress: (hall['approximateAddress'] ?? '').toString(),
+      reviewCount: _toInt(hall['reviewCount'] ?? hall['reviewsCount']),
+      approximateAddress: (hall['approximateAddress'] ??
+              hall['address'] ??
+              (hall['location'] is String ? hall['location'] : null) ??
+              hall['city'] ??
+              '')
+          .toString(),
       locationNote: (hall['locationNote'] ?? '').toString(),
       approximateCoordinates: EventCoordinates.fromJson(
-        hall['approximateCoordinates'] is Map<String, dynamic>
-            ? hall['approximateCoordinates'] as Map<String, dynamic>
-            : null,
+        coordsRaw is Map ? Map<String, dynamic>.from(coordsRaw) : null,
       ),
       isWishlisted: _toBool(hall['isWishlisted']),
-      photos: _toStringList(hall['photos']),
+      photos: uniquePhotos,
       timeSlots: rawSlots
           .whereType<Map<String, dynamic>>()
           .map(EventTimeSlot.fromJson)
@@ -468,8 +611,13 @@ class EventDetailModel {
             ? hall['pricingSummary'] as Map<String, dynamic>
             : null,
       ),
-      aboutProperty: (hall['aboutProperty'] ?? '').toString(),
-      amenities: _toStringList(hall['amenities']),
+      aboutProperty: (hall['aboutProperty'] ??
+              hall['description'] ??
+              hall['about'] ??
+              '')
+          .toString()
+          .trim(),
+      amenities: uniqueAmenities,
       reviewsSummary: EventReviewsSummary.fromJson(
         hall['reviewsSummary'] is Map<String, dynamic>
             ? hall['reviewsSummary'] as Map<String, dynamic>
@@ -608,7 +756,7 @@ class EventHallUnit {
           .whereType<Map<String, dynamic>>()
           .map(EventRatePlan.fromJson)
           .toList(),
-      photos: _toStringList(json['photos']),
+      photos: _toUrlList(json['photos']),
       isAvailable: _toBool(json['isAvailable'], true),
     );
   }
@@ -667,7 +815,9 @@ class EventVenuesResponse {
         : const <String, dynamic>{};
     return EventVenuesResponse(
       propertyId: (json['propertyId'] ?? '').toString(),
-      propertyName: (json['propertyName'] ?? '').toString(),
+      propertyName: (json['propertyName'] ?? json['title'] ?? json['name'] ?? '')
+          .toString()
+          .trim(),
       eventDate: (json['eventDate'] ?? '').toString(),
       slotType: (json['slotType'] ?? '').toString(),
       guests: _toInt(json['guests']),

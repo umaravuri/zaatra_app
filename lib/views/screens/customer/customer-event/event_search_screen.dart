@@ -213,7 +213,6 @@ class _EventSearchScreenState extends State<EventSearchScreen> {
   }
 
   Widget _buildForm() {
-    final cities = _meta?.cities ?? const <String>[];
     final eventTypes = _meta?.eventTypes ?? const <String>[];
 
     return ListView(
@@ -221,8 +220,6 @@ class _EventSearchScreenState extends State<EventSearchScreen> {
       children: [
         _locationCard(),
         if (_suggestions.isNotEmpty) _suggestionsList(),
-        const SizedBox(height: 12),
-        _radioGrid(cities),
         const SizedBox(height: 20),
         const Text('Select date',
             style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),

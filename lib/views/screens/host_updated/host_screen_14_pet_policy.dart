@@ -126,29 +126,31 @@ class _HostScreen14PetPolicyState extends State<HostScreen14PetPolicy> {
                       title: 'No',
                       onTap: () => setState(() => _allowsPets = 'no'),
                     ),
-                    const SizedBox(height: 20),
-                    const Divider(color: Color(0xFFEEEEF2)),
-                    const SizedBox(height: 16),
-                    Text(
-                      'Are they any additional changes for pets?',
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w600,
-                        color: const Color(0xFF1E1E24),
+                    if (_allowsPets != 'no') ...[
+                      const SizedBox(height: 20),
+                      const Divider(color: Color(0xFFEEEEF2)),
+                      const SizedBox(height: 16),
+                      Text(
+                        'Are there any additional charges for pets?',
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w600,
+                          color: const Color(0xFF1E1E24),
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 14),
-                    _buildRadioItem(
-                      selected: _petFeeMode == 'free',
-                      title: 'Pets can stay for free',
-                      onTap: () => setState(() => _petFeeMode = 'free'),
-                    ),
-                    const SizedBox(height: 10),
-                    _buildRadioItem(
-                      selected: _petFeeMode == 'charges',
-                      title: 'Charges may apply',
-                      onTap: () => setState(() => _petFeeMode = 'charges'),
-                    ),
+                      const SizedBox(height: 14),
+                      _buildRadioItem(
+                        selected: _petFeeMode == 'free',
+                        title: 'Pets can stay for free',
+                        onTap: () => setState(() => _petFeeMode = 'free'),
+                      ),
+                      const SizedBox(height: 10),
+                      _buildRadioItem(
+                        selected: _petFeeMode == 'charges',
+                        title: 'Charges may apply',
+                        onTap: () => setState(() => _petFeeMode = 'charges'),
+                      ),
+                    ],
                     const SizedBox(height: 24),
                   ],
                 ),

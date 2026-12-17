@@ -20,8 +20,17 @@ class StayBookingResult {
     required this.booking,
   });
 
-  bool get isReviewRequest =>
-      requiresHostApproval == true || bookingMode == 'review_request';
+  bool get isReviewRequest {
+    if (requiresHostApproval == true || bookingMode == 'review_request') {
+      return true;
+    }
+    final approval = (booking.bookingApprovalStatus ?? '').toLowerCase();
+    final st = (booking.status ?? '').toLowerCase();
+    return approval == 'pending' ||
+        approval == 'pending_approval' ||
+        st == 'pending_approval' ||
+        st == 'awaiting_host';
+  }
 
   factory StayBookingResult.fromJson(Map<String, dynamic> json) {
     final raw = json['booking'];

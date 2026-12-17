@@ -24,6 +24,7 @@ class HostScreen17UnitDetails extends StatefulWidget {
   final Future<bool> Function(String, Map<String, dynamic>) saveRoomDetails;
   final Future<Map<String, dynamic>> Function(Map<String, dynamic>) loadQuote;
   final Map<String, dynamic>? currentUnit;
+  final int stepPart;
 
   const HostScreen17UnitDetails({
     super.key,
@@ -33,6 +34,7 @@ class HostScreen17UnitDetails extends StatefulWidget {
     this.managingListing = false,
     this.saveRoomDetails = _saveRoomDetails,
     this.loadQuote = HostApiService.calculateStayPricing,
+    this.stepPart = 1,
   });
 
   @override
@@ -194,6 +196,31 @@ class _HostScreen17UnitDetailsState extends State<HostScreen17UnitDetails> {
 
   void _onNext() async {
     if (_savingStep) return;
+    if (widget.stepPart == 1) {
+      final rooms = int.tryParse(_roomsCountController.text.trim());
+      if (rooms == null || rooms <= 0) {
+        showHostError(context, 'Enter a valid number of rooms.');
+        return;
+      }
+      final result = await Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => HostScreen17UnitDetails(
+            draft: _draft,
+            currentUnit: widget.currentUnit,
+            editIndex: widget.editIndex,
+            managingListing: widget.managingListing,
+            saveRoomDetails: widget.saveRoomDetails,
+            loadQuote: widget.loadQuote,
+            stepPart: 2,
+          ),
+        ),
+      );
+      if (result != null && mounted) {
+        Navigator.pop(context, result);
+      }
+      return;
+    }
     final rooms = int.tryParse(_roomsCountController.text.trim());
     if (_requested != (_basePrice, _maxGuests, _coupon) || _quote == null || rooms == null || rooms <= 0 || _draft.propertyId.isEmpty) {
       showHostError(context, 'Save the property draft, enter a positive room count and confirm pricing.');
@@ -310,6 +337,7 @@ class _HostScreen17UnitDetailsState extends State<HostScreen17UnitDetails> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
+                    if (widget.stepPart == 1) ...[
                     // 1. How you accept booking
                     _buildSectionTitle('How you accept booking?'),
                     const SizedBox(height: 10),
@@ -567,6 +595,8 @@ class _HostScreen17UnitDetailsState extends State<HostScreen17UnitDetails> {
                     const Divider(color: Color(0xFFEEEEF2)),
 
                     // 9. Room Name
+                    ],
+                    if (widget.stepPart == 2) ...[
                     _buildSectionTitle('What is the name of this room?'),
                     const SizedBox(height: 4),
                     Text(
@@ -882,6 +912,7 @@ class _HostScreen17UnitDetailsState extends State<HostScreen17UnitDetails> {
                     const SizedBox(height: 8),
                     _buildSimpleTextField(controller: _safetySecurityController, hint: 'Stay about Safety & security'),
                     const SizedBox(height: 80),
+                    ],
                   ],
                 ),
               ),

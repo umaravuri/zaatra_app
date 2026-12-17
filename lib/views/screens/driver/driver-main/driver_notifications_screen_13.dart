@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../../../core/constants/app_colors.dart';
+import '../../../../core/navigation/notification_router.dart';
 import '../../../../services/driver_service.dart';
 import '../../../widgets/driver_detour_decision_dialog.dart';
 
@@ -450,7 +451,7 @@ class _DriverNotificationsScreenState extends State<DriverNotificationsScreen> {
                             final styleInfo = _getIconAndColor(notif);
 
                             return InkWell(
-                              onTap: () => _showNotificationDetail(notif),
+                              onTap: () => NotificationRouter.handleDriverTap(context, notif, () => _showNotificationDetail(notif)),
                               borderRadius: BorderRadius.circular(12),
                               child: AnimatedContainer(
                                 duration: const Duration(milliseconds: 200),

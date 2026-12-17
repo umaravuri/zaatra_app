@@ -37,8 +37,33 @@ class _HostEventScreen17UnitPricingState extends State<HostEventScreen17UnitPric
   List<String> get _facilities => (widget.eventData['eventOptions']?['equipmentAmenities'] as List?)?.cast<String>() ?? const [];
 
   final _nameController = TextEditingController();
-  final _slot1Controller = TextEditingController();
-  final _slot2Controller = TextEditingController();
+  final _slot1Controller = TextEditingController(text: '06:00 AM to 01:00 PM');
+  final _slot2Controller = TextEditingController(text: '04:00 PM to 11:00 PM');
+  TimeOfDay _slot1Start = const TimeOfDay(hour: 6, minute: 0);
+  TimeOfDay _slot1End = const TimeOfDay(hour: 13, minute: 0);
+  TimeOfDay _slot2Start = const TimeOfDay(hour: 16, minute: 0);
+  TimeOfDay _slot2End = const TimeOfDay(hour: 23, minute: 0);
+
+  String _format12h(TimeOfDay t) {
+    final hour = t.hourOfPeriod == 0 ? 12 : t.hourOfPeriod;
+    final min = t.minute.toString().padLeft(2, '0');
+    final period = t.period == DayPeriod.am ? 'AM' : 'PM';
+    return '${hour.toString().padLeft(2, '0')}:$min $period';
+  }
+
+  Future<void> _pickSlotTime(TimeOfDay initial, ValueChanged<TimeOfDay> onPicked) async {
+    final picked = await showTimePicker(
+      context: context,
+      initialTime: initial,
+      builder: (ctx, child) => MediaQuery(
+        data: MediaQuery.of(ctx).copyWith(alwaysUse24HourFormat: false),
+        child: child!,
+      ),
+    );
+    if (picked != null && mounted) {
+      setState(() => onPicked(picked));
+    }
+  }
   final _priceController = TextEditingController();
   final _vegPlateController = TextEditingController();
   final _nonVegPlateController = TextEditingController();
@@ -146,6 +171,38 @@ class _HostEventScreen17UnitPricingState extends State<HostEventScreen17UnitPric
     if (result is HostUpdatedPropertyDraft && mounted) Navigator.pop(context, result);
   }
 
+  Widget _timePickerBox({
+    required String label,
+    required String value,
+    required VoidCallback onTap,
+  }) =>
+      GestureDetector(
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          decoration: BoxDecoration(
+            color: const Color(0xFFF6F6F9),
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(color: const Color(0xFFE5E5EC)),
+          ),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(label, style: const TextStyle(fontSize: 11, color: Color(0xFF757585))),
+                    const SizedBox(height: 2),
+                    Text(value, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500)),
+                  ],
+                ),
+              ),
+              const Icon(Icons.access_time_rounded, size: 18, color: Color(0xFF5E42C2)),
+            ],
+          ),
+        ),
+      );
+
   Widget _label(String text) => Padding(
         padding: const EdgeInsets.only(bottom: 6, top: 4),
         child: Text(
@@ -189,10 +246,58 @@ class _HostEventScreen17UnitPricingState extends State<HostEventScreen17UnitPric
 
         const HostQuestion('What are your check in and check out time'),
         _label('Slot 1'),
-        HostTextField(controller: _slot1Controller, hint: '06:00 AM to 01:00 PM'),
-        const SizedBox(height: 10),
+        Row(
+          children: [
+            Expanded(
+              child: _timePickerBox(
+                label: 'Check-in',
+                value: _format12h(_slot1Start),
+                onTap: () => _pickSlotTime(_slot1Start, (t) {
+                  _slot1Start = t;
+                  _slot1Controller.text = '${_format12h(_slot1Start)} to ${_format12h(_slot1End)}';
+                }),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: _timePickerBox(
+                label: 'Check-out',
+                value: _format12h(_slot1End),
+                onTap: () => _pickSlotTime(_slot1End, (t) {
+                  _slot1End = t;
+                  _slot1Controller.text = '${_format12h(_slot1Start)} to ${_format12h(_slot1End)}';
+                }),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 12),
         _label('Slot 2'),
-        HostTextField(controller: _slot2Controller, hint: '04:00 PM to 11:00 PM'),
+        Row(
+          children: [
+            Expanded(
+              child: _timePickerBox(
+                label: 'Check-in',
+                value: _format12h(_slot2Start),
+                onTap: () => _pickSlotTime(_slot2Start, (t) {
+                  _slot2Start = t;
+                  _slot2Controller.text = '${_format12h(_slot2Start)} to ${_format12h(_slot2End)}';
+                }),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: _timePickerBox(
+                label: 'Check-out',
+                value: _format12h(_slot2End),
+                onTap: () => _pickSlotTime(_slot2End, (t) {
+                  _slot2End = t;
+                  _slot2Controller.text = '${_format12h(_slot2Start)} to ${_format12h(_slot2End)}';
+                }),
+              ),
+            ),
+          ],
+        ),
         const SizedBox(height: 6),
         HostCheckRow(
           title: '24 Hours',

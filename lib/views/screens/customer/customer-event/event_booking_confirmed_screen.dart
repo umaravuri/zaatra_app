@@ -53,13 +53,8 @@ class _EventBookingConfirmedScreenState
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: Colors.white,
-      appBar: AppBar(
-        backgroundColor: AppColors.primary,
-        foregroundColor: Colors.white,
-        title: const Text('Booking Confirmed',
-            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
-      ),
-      body: _loading
+      body: SafeArea(
+        child: _loading
           ? const Center(child: CircularProgressIndicator())
           : _error != null || _confirmation == null
               ? Center(
@@ -78,59 +73,159 @@ class _EventBookingConfirmedScreenState
                   ),
                 )
               : _buildBody(_confirmation!),
+      ),
     );
   }
 
   Widget _buildBody(EventConfirmationModel c) {
+    final venueLine = [
+      if (c.venueName.isNotEmpty) c.venueName,
+      if (c.hallName.isNotEmpty) c.hallName,
+    ].join(', ');
+
     return ListView(
-      padding: const EdgeInsets.all(20),
+      padding: const EdgeInsets.fromLTRB(20, 32, 20, 24),
       children: [
-        const Icon(Icons.check_circle, color: Color(0xFF16A34A), size: 64),
-        const SizedBox(height: 12),
-        const Text('Booking Confirmed!',
-            textAlign: TextAlign.center,
-            style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
-        const SizedBox(height: 6),
-        Text('Confirmation ID: ${c.confirmId}',
-            textAlign: TextAlign.center,
-            style: const TextStyle(fontSize: 13, color: AppColors.textSecondary)),
-        const SizedBox(height: 20),
-        Container(
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            color: const Color(0xFFFAFAFC),
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: const Color(0xFFEFEDF6)),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(c.venueName,
-                  style: const TextStyle(
-                      fontSize: 16, fontWeight: FontWeight.w700)),
-              if (c.hallName.isNotEmpty) Text(c.hallName),
-              const SizedBox(height: 6),
-              Text(c.exactAddress,
-                  style: const TextStyle(
-                      fontSize: 12, color: AppColors.textSecondary)),
-              const Divider(height: 20),
-              Text('Date: ${c.eventDate} • ${c.timeWindow}'),
-              Text('Guests: ${c.guestCount}'),
-              const SizedBox(height: 8),
-              Text('Paid Advance (${c.advancePercentage}%): ₹${c.paidAdvanceAmount.toInt()}',
-                  style: const TextStyle(fontWeight: FontWeight.w600)),
-              Text('Balance Due at Venue: ₹${c.balanceDueAtVenue.toInt()}',
-                  style: const TextStyle(fontWeight: FontWeight.w600)),
-            ],
+        Center(
+          child: Container(
+            width: 84,
+            height: 84,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: const Color(0xFF22C55E).withValues(alpha: 0.14),
+            ),
+            child: Center(
+              child: Container(
+                width: 60,
+                height: 60,
+                decoration: const BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: Color(0xFF16A34A),
+                ),
+                child: const Icon(Icons.check_rounded,
+                    color: Colors.white, size: 36),
+              ),
+            ),
           ),
         ),
-        const SizedBox(height: 24),
+        const SizedBox(height: 18),
+        const Text(
+          'Booking Confirmed',
+          textAlign: TextAlign.center,
+          style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+        ),
+        const SizedBox(height: 6),
+        Center(
+          child: RichText(
+            text: TextSpan(
+              style: const TextStyle(fontSize: 14),
+              children: [
+                const TextSpan(
+                  text: 'Booking ID  ',
+                  style: TextStyle(color: AppColors.textSecondary),
+                ),
+                TextSpan(
+                  text: c.confirmId,
+                  style: const TextStyle(
+                    color: AppColors.primary,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 20),
+        const Divider(color: Color(0xFFEFEDF6)),
+        const SizedBox(height: 16),
+        _detailRow(
+          Icons.apartment_rounded,
+          venueLine.isNotEmpty ? venueLine : c.exactAddress,
+        ),
+        _detailRow(Icons.calendar_today_outlined, c.eventDate),
+        _detailRow(Icons.access_time_rounded, 'Time : ${c.timeWindow}'),
+        _detailRow(Icons.people_outline_rounded, '${c.guestCount} Guest'),
+        _detailRow(
+          Icons.monetization_on_outlined,
+          'Paid (${c.advancePercentage}% , advance ₹ ${c.paidAdvanceAmount.toInt()})',
+        ),
+        _detailRow(
+          Icons.remove_circle_outline_rounded,
+          'Balance due at venue : ',
+          trailingHighlight: '₹${c.balanceDueAtVenue.toInt()}',
+          isWarning: true,
+        ),
+        const SizedBox(height: 28),
         CustomButton(
-          text: 'Done',
+          text: 'View My Booking',
           onPressed: () =>
               Navigator.popUntil(context, (route) => route.isFirst),
         ),
+        const SizedBox(height: 14),
+        Center(
+          child: TextButton(
+            onPressed: () =>
+                Navigator.popUntil(context, (route) => route.isFirst),
+            child: const Text(
+              'Go To Home',
+              style: TextStyle(
+                color: AppColors.primary,
+                fontSize: 13.5,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+        ),
       ],
+    );
+  }
+
+  Widget _detailRow(
+    IconData icon,
+    String text, {
+    String? trailingHighlight,
+    bool isWarning = false,
+  }) {
+    final bg = isWarning ? const Color(0xFFFEF2F2) : const Color(0xFFF3F1FA);
+    final fg = isWarning ? const Color(0xFFEF4444) : AppColors.primary;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 14),
+      child: Row(
+        children: [
+          Container(
+            width: 32,
+            height: 32,
+            decoration: BoxDecoration(
+              color: bg,
+              shape: BoxShape.circle,
+              border: Border.all(color: fg.withValues(alpha: 0.25)),
+            ),
+            child: Icon(icon, size: 16, color: fg),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: RichText(
+              text: TextSpan(
+                style: const TextStyle(
+                  fontSize: 13,
+                  color: AppColors.textPrimary,
+                ),
+                children: [
+                  TextSpan(text: text),
+                  if (trailingHighlight != null)
+                    TextSpan(
+                      text: trailingHighlight,
+                      style: const TextStyle(
+                        color: AppColors.primary,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

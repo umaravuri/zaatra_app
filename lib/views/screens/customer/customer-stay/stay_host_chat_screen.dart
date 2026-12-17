@@ -7,6 +7,7 @@ import '../../../../core/utils/ist_time.dart';
 import '../../../../models/stay/stay_quote.dart';
 import '../../../../services/api_service.dart';
 import '../../../../services/customer_stay_service.dart';
+import '../../../../services/event_api_service.dart';
 import '../../../../services/host_api_service.dart';
 import '../../../../services/ride_socket_service.dart';
 import '../../../../models/stay/stay_booking_session.dart';
@@ -24,6 +25,7 @@ class StayHostChatScreen extends StatefulWidget {
   final StayBookingSession? session;
   final String moduleType;
   final Map<String, dynamic>? initialDetails;
+  final Map<String, dynamic>? bookingPayload;
 
   const StayHostChatScreen({
     super.key,
@@ -34,6 +36,7 @@ class StayHostChatScreen extends StatefulWidget {
     this.session,
     this.moduleType = 'stay',
     this.initialDetails,
+    this.bookingPayload,
   });
 
   @override
@@ -917,14 +920,53 @@ class _StayHostChatScreenState extends State<StayHostChatScreen> {
       }
     }
     if (!mounted) return;
-    if (_moduleType == 'event' && _bookingId != null && _bookingId!.isNotEmpty) {
-      Navigator.push(
-        context,
-        MaterialPageRoute(
-          builder: (_) => EventBookingSummaryScreen(bookingId: _bookingId!),
-        ),
-      );
-      return;
+    if (_moduleType == 'event') {
+      if ((_bookingId == null || _bookingId!.isEmpty) &&
+          widget.bookingPayload != null) {
+        try {
+          final payload = Map<String, dynamic>.from(widget.bookingPayload!);
+          if (acceptedTerms['eventType'] != null) {
+            payload['eventType'] = acceptedTerms['eventType'];
+          }
+          if (acceptedTerms['date'] != null &&
+              acceptedTerms['date'].toString().isNotEmpty) {
+            payload['eventDate'] = acceptedTerms['date'];
+          }
+          final g = int.tryParse('${acceptedTerms['guests'] ?? ''}');
+          if (g != null && g > 0) payload['guests'] = g;
+          final res = await EventApiService.createEventBooking(payload);
+          if (!mounted) return;
+          final createdId = (res['bookingId'] ?? '').toString().trim();
+          if (createdId.isNotEmpty) {
+            _bookingId = createdId;
+          } else {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text(
+                  res['message']?.toString() ?? 'Could not create event booking.',
+                ),
+              ),
+            );
+            return;
+          }
+        } catch (e) {
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(content: Text(e.toString().replaceFirst('Exception: ', ''))),
+            );
+          }
+          return;
+        }
+      }
+      if (_bookingId != null && _bookingId!.isNotEmpty) {
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => EventBookingSummaryScreen(bookingId: _bookingId!),
+          ),
+        );
+        return;
+      }
     }
 
     final baseSession = widget.session ??

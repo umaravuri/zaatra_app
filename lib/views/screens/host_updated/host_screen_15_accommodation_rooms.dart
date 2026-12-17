@@ -14,11 +14,15 @@ import 'host_event_screen_15_venue_facilities.dart';
 class HostScreen15AccommodationRooms extends StatefulWidget {
   final HostUpdatedPropertyDraft draft;
   final Map<String, dynamic>? eventData;
+  final int stepPart;
+  final Map<String, dynamic>? part1Data;
 
   const HostScreen15AccommodationRooms({
     super.key,
     required this.draft,
     this.eventData,
+    this.stepPart = 1,
+    this.part1Data,
   });
 
   @override
@@ -121,8 +125,32 @@ class _HostScreen15AccommodationRoomsState extends State<HostScreen15Accommodati
   void initState() {
     super.initState();
     _draft = widget.draft;
-    _roomsCountController = TextEditingController(text: '2');
+    final p1 = widget.part1Data;
+    _roomsCountController = TextEditingController(text: p1?['roomsCount']?.toString() ?? '2');
     _priceController = TextEditingController(text: '4500');
+    if (p1 != null) {
+      _singleBeds = (p1['singleBeds'] as int?) ?? _singleBeds;
+      _doubleBeds = (p1['doubleBeds'] as int?) ?? _doubleBeds;
+      _largeBeds = (p1['largeBeds'] as int?) ?? _largeBeds;
+      _extraLargeBeds = (p1['extraLargeBeds'] as int?) ?? _extraLargeBeds;
+      _guestCount = (p1['guestCount'] as int?) ?? _guestCount;
+      _isBathroomPrivate = (p1['isBathroomPrivate'] as bool?) ?? _isBathroomPrivate;
+      if (p1['bathroomItems'] is List) {
+        _selectedBathroomItems
+          ..clear()
+          ..addAll((p1['bathroomItems'] as List).map((e) => e.toString()));
+      }
+      if (p1['outdoor'] is List) {
+        _selectedOutdoorViews
+          ..clear()
+          ..addAll((p1['outdoor'] as List).map((e) => e.toString()));
+      }
+      if (p1['food'] is List) {
+        _selectedFoodDrink
+          ..clear()
+          ..addAll((p1['food'] as List).map((e) => e.toString()));
+      }
+    }
   }
 
   @override
@@ -179,6 +207,44 @@ class _HostScreen15AccommodationRoomsState extends State<HostScreen15Accommodati
         return;
       }
       Navigator.pop(context, _draft);
+      return;
+    }
+
+    if (widget.stepPart == 1) {
+      final countErr = (int.tryParse(_roomsCountController.text.trim()) ?? 0) < 1
+          ? 'Enter a positive room count'
+          : null;
+      if (countErr != null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(countErr), backgroundColor: Colors.red),
+        );
+        return;
+      }
+      final result = await Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => HostScreen15AccommodationRooms(
+            draft: _draft,
+            eventData: widget.eventData,
+            stepPart: 2,
+            part1Data: {
+              'roomsCount': _roomsCountController.text.trim(),
+              'singleBeds': _singleBeds,
+              'doubleBeds': _doubleBeds,
+              'largeBeds': _largeBeds,
+              'extraLargeBeds': _extraLargeBeds,
+              'guestCount': _guestCount,
+              'isBathroomPrivate': _isBathroomPrivate,
+              'bathroomItems': _selectedBathroomItems.toList(),
+              'outdoor': _selectedOutdoorViews.toList(),
+              'food': _selectedFoodDrink.toList(),
+            },
+          ),
+        ),
+      );
+      if (result != null && mounted) {
+        Navigator.pop(context, result);
+      }
       return;
     }
 
@@ -366,6 +432,7 @@ class _HostScreen15AccommodationRoomsState extends State<HostScreen15Accommodati
                         ),
                         const SizedBox(height: 24),
 
+                        if (widget.stepPart == 1) ...[
                         // 1. Accommodation Rooms Radio
                         _buildSectionHeader('Accommodation Rooms'),
                         const SizedBox(height: 10),
@@ -537,7 +604,8 @@ class _HostScreen15AccommodationRoomsState extends State<HostScreen15Accommodati
                                 },
                               )),
                           const SizedBox(height: 20),
-
+                        ],
+                        if (widget.stepPart == 2) ...[
                           // 7. What is the name of this room?
                           _buildSectionHeader('What is the name of this room?'),
                           const SizedBox(height: 4),
@@ -814,6 +882,7 @@ class _HostScreen15AccommodationRoomsState extends State<HostScreen15Accommodati
                             ),
                           ),
                           const SizedBox(height: 32),
+                        ],
                         ],
                       ],
                     ),

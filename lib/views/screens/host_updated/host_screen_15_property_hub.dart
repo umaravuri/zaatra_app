@@ -435,24 +435,6 @@ class _HostScreen15PropertyHubState extends State<HostScreen15PropertyHub> {
                 color: const Color(0xFF1E1E24),
               ),
             ),
-            TextButton.icon(
-              onPressed: _uploadingPropertyPhotos ? null : _onAddPropertyPhotos,
-              icon: _uploadingPropertyPhotos
-                  ? const SizedBox(
-                      width: 14,
-                      height: 14,
-                      child: CircularProgressIndicator(strokeWidth: 2, color: Color(0xFF5E42C2)),
-                    )
-                  : const Icon(Icons.add_photo_alternate_outlined, size: 16, color: Color(0xFF5E42C2)),
-              label: Text(
-                _uploadingPropertyPhotos ? 'Uploading...' : 'Add Photos',
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                  color: const Color(0xFF5E42C2),
-                ),
-              ),
-            ),
           ],
         ),
         if (photos.isNotEmpty) ...[

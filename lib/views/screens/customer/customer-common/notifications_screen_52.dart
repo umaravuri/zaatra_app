@@ -1,10 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../../../core/constants/app_colors.dart';
+import '../../../../core/navigation/notification_router.dart';
 import '../../../../services/api_service.dart';
 import '../../../../services/customer_notification_service.dart';
-import '../customer-ride/ride_confirmed_detail_screen_112.dart';
-import '../customer-stay/booking_details_screen_49.dart';
 
 class CustomerNotificationsScreen extends StatefulWidget {
   const CustomerNotificationsScreen({super.key});
@@ -434,47 +433,11 @@ class _CustomerNotificationsScreenState extends State<CustomerNotificationsScree
       }
     }
 
-    final redirect = notif['redirect'];
-    String bookingId = notif['bookingId']?.toString() ?? '';
-    String screen = '';
-    String route = '';
-
-    if (redirect is Map) {
-      screen = redirect['screen']?.toString() ?? '';
-      route = redirect['route']?.toString() ?? '';
-      if (redirect['params'] is Map) {
-        final params = redirect['params'] as Map;
-        bookingId = params['bookingId']?.toString() ?? params['id']?.toString() ?? bookingId;
-      }
-    }
-
-    // Direct routing if bookingId or pass/confirmation screen specified
-    if (bookingId.isNotEmpty || screen == 'TripDetailsScreen' || route.contains('/pass') || route.contains('/confirmation')) {
-      Navigator.push(
-        context,
-        MaterialPageRoute(
-          builder: (context) => RideConfirmedDetailScreen112(
-            bookingId: bookingId,
-            bookingData: notif['raw'] is Map<String, dynamic> ? notif['raw'] as Map<String, dynamic> : notif,
-          ),
-        ),
-      );
-      return;
-    }
-
-    final category = notif['category']?.toString().toLowerCase() ?? '';
-    if (category.contains('stay') || category.contains('hotel')) {
-      Navigator.push(
-        context,
-        MaterialPageRoute(
-          builder: (context) => const CustomerBookingDetailsScreen(),
-        ),
-      );
-      return;
-    }
-
-    // Otherwise show detail bottom sheet
-    _showNotificationDetail(notif);
+    NotificationRouter.handleCustomerTap(
+      context,
+      notif,
+      () => _showNotificationDetail(notif),
+    );
   }
 
   @override

@@ -11,6 +11,10 @@ import 'event_guest_details_screen.dart';
 class EventChooseVenueScreen extends StatefulWidget {
   final String propertyId;
   final String propertyName;
+  final String propertyImage;
+  final String propertyAddress;
+  final double rating;
+  final int reviewCount;
   final String date;
   final String slotType;
   final String startTime;
@@ -22,6 +26,10 @@ class EventChooseVenueScreen extends StatefulWidget {
     super.key,
     required this.propertyId,
     required this.propertyName,
+    this.propertyImage = '',
+    this.propertyAddress = '',
+    this.rating = 0,
+    this.reviewCount = 0,
     required this.date,
     required this.slotType,
     required this.startTime,
@@ -93,6 +101,13 @@ class _EventChooseVenueScreenState extends State<EventChooseVenueScreen> {
       MaterialPageRoute(
         builder: (_) => EventGuestDetailsScreen(
           propertyId: widget.propertyId,
+          propertyName: (_venues?.propertyName.isNotEmpty == true)
+              ? _venues!.propertyName
+              : widget.propertyName,
+          propertyImage: hall.photos.isNotEmpty ? hall.photos.first : widget.propertyImage,
+          propertyAddress: widget.propertyAddress,
+          rating: widget.rating,
+          reviewCount: widget.reviewCount,
           unitId: hall.unitId,
           hallName: hall.name,
           eventType: widget.eventType,
@@ -105,6 +120,8 @@ class _EventChooseVenueScreenState extends State<EventChooseVenueScreen> {
           djSoundIncluded: _djSoundIncluded,
           acRoomsCount: hall.acRoomsIncluded,
           deluxeRoomsCount: hall.deluxeRoomsIncluded,
+          baseHallRent: hall.baseHallRent,
+          taxesAndCharges: hall.taxesAndCharges,
         ),
       ),
     );
@@ -156,7 +173,7 @@ class _EventChooseVenueScreenState extends State<EventChooseVenueScreen> {
           child: ListView(
             padding: const EdgeInsets.all(16),
             children: [
-              Text(v.propertyName,
+              Text(v.propertyName.isNotEmpty ? v.propertyName : widget.propertyName,
                   style: const TextStyle(
                       fontSize: 16, fontWeight: FontWeight.w700)),
               const SizedBox(height: 4),
@@ -241,6 +258,25 @@ class _EventChooseVenueScreenState extends State<EventChooseVenueScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            if (hall.photos.isNotEmpty) ...[
+              ClipRRect(
+                borderRadius: BorderRadius.circular(10),
+                child: Image.network(
+                  hall.photos.first,
+                  height: 130,
+                  width: double.infinity,
+                  fit: BoxFit.cover,
+                  errorBuilder: (_, __, ___) => Container(
+                    height: 130,
+                    color: const Color(0xFFEEEAF6),
+                    child: const Center(
+                      child: Icon(Icons.apartment, size: 36, color: AppColors.primary),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 10),
+            ],
             Row(
               children: [
                 Expanded(

@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
+import '../../../core/navigation/notification_router.dart';
 import '../../../services/host_api_service.dart';
-import '../../../services/ride_socket_service.dart';
 
 /// Host Notifications screen matching Figma screen 88246855.
 ///
-/// Currently backed by local static/mock data; structured so a live
-/// host notifications API can be plugged in without changing the UI.
+/// Loads live notifications from `GET /api/hosts/notifications` and falls back
+/// to local sample items if the backend is unavailable or returns empty.
 class HostNotificationsScreen extends StatefulWidget {
   const HostNotificationsScreen({super.key});
 
@@ -19,7 +19,7 @@ class _HostNotificationsScreenState extends State<HostNotificationsScreen> {
 
   static const List<String> _filters = ['ALL', 'read', 'unread'];
 
-  final List<Map<String, dynamic>> _notifications = [
+  List<Map<String, dynamic>> _notifications = [
     {
       'id': 'hn-1',
       'title': 'New Booking Received',
@@ -70,6 +70,43 @@ class _HostNotificationsScreenState extends State<HostNotificationsScreen> {
     },
   ];
 
+  @override
+  void initState() {
+    super.initState();
+    _fetchNotifications();
+  }
+
+  Future<void> _fetchNotifications() async {
+    try {
+      final res = await HostApiService.getHostNotifications(filter: 'all');
+      if (!mounted || res['success'] != true) return;
+      final raw = res['notifications'] ?? res['data'] ?? res['items'];
+      if (raw is List && raw.isNotEmpty) {
+        final mapped = raw.whereType<Map>().map((item) {
+          final m = Map<String, dynamic>.from(item);
+          return <String, dynamic>{
+            'id': (m['notificationId'] ?? m['_id'] ?? m['id'] ?? m.hashCode).toString(),
+            'title': (m['title'] ?? m['subject'] ?? 'Notification').toString(),
+            'subtitle': (m['subtitle'] ?? m['message'] ?? m['body'] ?? '').toString(),
+            'time': (m['timeAgo'] ?? m['time'] ?? 'Just now').toString(),
+            'type': (m['type'] ?? m['category'] ?? 'system').toString(),
+            'category': (m['category'] ?? '').toString(),
+            'read': m['read'] == true,
+            'redirect': m['redirect'],
+            'metadata': m['metadata'],
+            'bookingId': m['bookingId'],
+            'propertyId': m['propertyId'],
+          };
+        }).toList();
+        if (mapped.isNotEmpty && mounted) {
+          setState(() => _notifications = mapped);
+        }
+      }
+    } catch (_) {
+      // Keep local fallback items when offline or in widget tests.
+    }
+  }
+
   String _filterLabel(String filter) {
     switch (filter) {
       case 'ALL':
@@ -94,145 +131,52 @@ class _HostNotificationsScreenState extends State<HostNotificationsScreen> {
   }
 
   IconData _iconForType(String type) {
-    switch (type) {
-      case 'booking':
-        return Icons.calendar_today_rounded;
-      case 'confirmed':
-        return Icons.check_circle_outline_rounded;
-      case 'payout':
-        return Icons.account_balance_wallet_outlined;
-      case 'listing':
-        return Icons.home_work_outlined;
-      case 'review':
-        return Icons.star_outline_rounded;
-      case 'reminder':
-        return Icons.notifications_active_outlined;
-      default:
-        return Icons.notifications_none_rounded;
+    final t = type.toLowerCase();
+    if (t.contains('booking')) return Icons.calendar_today_rounded;
+    if (t.contains('confirmed')) return Icons.check_circle_outline_rounded;
+    if (t.contains('payout') || t.contains('payment')) {
+      return Icons.account_balance_wallet_outlined;
     }
-  }
-
-  @override
-  void initState() {
-    super.initState();
-    _loadNotifications();
-    RideSocketService.socket?.on('host:notification', _onSocketNotification);
-  }
-
-  @override
-  void dispose() {
-    RideSocketService.socket?.off('host:notification', _onSocketNotification);
-    super.dispose();
-  }
-
-  void _onSocketNotification(dynamic data) {
-    if (!mounted || data is! Map) return;
-    setState(() {
-      _notifications.insert(0, Map<String, dynamic>.from(data));
-    });
-  }
-
-  Future<void> _loadNotifications() async {
-    if (HostApiService.useStaticData) return;
-    final res = await HostApiService.getHostNotifications(
-      filter: _selectedFilter.toLowerCase(),
-    );
-    if (!mounted) return;
-    if (res['success'] == true && res['notifications'] is List) {
-      setState(() {
-        _notifications
-          ..clear()
-          ..addAll((res['notifications'] as List)
-              .whereType<Map>()
-              .map((e) => Map<String, dynamic>.from(e)));
-      });
+    if (t.contains('listing') || t.contains('property')) {
+      return Icons.home_work_outlined;
     }
+    if (t.contains('review')) return Icons.star_outline_rounded;
+    if (t.contains('message')) return Icons.chat_bubble_outline_rounded;
+    if (t.contains('reminder')) return Icons.notifications_active_outlined;
+    return Icons.notifications_none_rounded;
   }
 
-  Future<void> _markAsRead(String id) async {
+  void _markAsRead(String id) {
     setState(() {
-      final index = _notifications.indexWhere((n) => n['id'].toString() == id);
+      final index = _notifications.indexWhere((n) => n['id'] == id);
       if (index != -1) {
         _notifications[index]['read'] = true;
       }
     });
-    if (!HostApiService.useStaticData) {
-      await HostApiService.markHostNotificationRead(id);
-    }
+    HostApiService.markHostNotificationRead(id);
   }
 
-  Future<void> _markAllAsRead() async {
+  void _markAllAsRead() {
     setState(() {
       for (final n in _notifications) {
         n['read'] = true;
       }
     });
-    if (!HostApiService.useStaticData) {
-      await HostApiService.markAllHostNotificationsRead();
-    }
+    HostApiService.markAllHostNotificationsRead();
   }
 
-  void _showNotificationDetails(Map<String, dynamic> item) {
-    final type = (item['type'] ?? 'system').toString();
-    final title = (item['title'] ?? 'Notification').toString();
-    final body = (item['body'] ?? item['message'] ?? '').toString();
-    final time = (item['time'] ?? '').toString();
-    showModalBottomSheet<void>(
+  void _showNotificationDetail(Map<String, dynamic> item) {
+    showDialog<void>(
       context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.white,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      builder: (ctx) => SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  CircleAvatar(
-                    radius: 20,
-                    backgroundColor: const Color(0xFFE8F1FC),
-                    child: Icon(_iconForType(type), size: 20, color: const Color(0xFF1565C0)),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(title, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
-                        if (time.isNotEmpty)
-                          Text(time, style: const TextStyle(fontSize: 12, color: Color(0xFF757585))),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 16),
-              Text(
-                body.isEmpty ? 'No additional details.' : body,
-                style: const TextStyle(fontSize: 14, color: Color(0xFF333344), height: 1.5),
-              ),
-              const SizedBox(height: 20),
-              SizedBox(
-                width: double.infinity,
-                child: ElevatedButton(
-                  onPressed: () => Navigator.pop(ctx),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF5E42C2),
-                    foregroundColor: Colors.white,
-                    padding: const EdgeInsets.symmetric(vertical: 14),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                  ),
-                  child: const Text('Close', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
-                ),
-              ),
-            ],
+      builder: (ctx) => AlertDialog(
+        title: Text(item['title'].toString()),
+        content: Text(item['subtitle'].toString()),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Close'),
           ),
-        ),
+        ],
       ),
     );
   }
@@ -393,7 +337,11 @@ class _HostNotificationsScreenState extends State<HostNotificationsScreen> {
                         return InkWell(
                           onTap: () {
                             _markAsRead(item['id'].toString());
-                            _showNotificationDetails(item);
+                            NotificationRouter.handleHostTap(
+                              context,
+                              item,
+                              () => _showNotificationDetail(item),
+                            );
                           },
                           child: Padding(
                             padding: const EdgeInsets.symmetric(vertical: 16),

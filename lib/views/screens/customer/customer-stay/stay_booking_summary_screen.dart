@@ -8,6 +8,7 @@ import '../../../../models/stay/stay_quote.dart';
 import '../../../../services/customer_stay_service.dart';
 import '../../../widgets/custom_button.dart';
 import '../../../widgets/customer_booking_widgets.dart';
+import '../customer-common/booking_awaiting_approval_screen.dart';
 import 'stay_booking_confirmed_screen.dart';
 import 'stay_host_chat_screen.dart';
 
@@ -121,16 +122,30 @@ class _StayBookingSummaryScreenState extends State<StayBookingSummaryScreen> {
     }
     final result = res.data!;
     final convId = result.conversationId?.trim() ?? '';
-    if (result.isReviewRequest && convId.isNotEmpty) {
+    final bId = result.bookingId ?? result.booking.bookingId;
+    if (result.isReviewRequest) {
       Navigator.pushReplacement(
         context,
         MaterialPageRoute(
-          builder: (_) => StayHostChatScreen(
+          builder: (ctx) => BookingAwaitingApprovalScreen(
+            bookingId: bId,
             conversationId: convId,
-            bookingId: result.bookingId ?? result.booking.bookingId,
-            propertyId: _session.propertyId,
-            propertyTitle: _session.propertyTitle,
-            session: _session,
+            onMessageHost: convId.isNotEmpty
+                ? () {
+                    Navigator.push(
+                      ctx,
+                      MaterialPageRoute(
+                        builder: (_) => StayHostChatScreen(
+                          conversationId: convId,
+                          bookingId: bId,
+                          propertyId: _session.propertyId,
+                          propertyTitle: _session.propertyTitle,
+                          session: _session,
+                        ),
+                      ),
+                    );
+                  }
+                : null,
           ),
         ),
       );

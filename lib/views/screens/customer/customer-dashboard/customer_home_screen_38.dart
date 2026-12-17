@@ -923,19 +923,7 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
                     topLeft: Radius.circular(16),
                     topRight: Radius.circular(16),
                   ),
-                  child: Image.asset(
-                    item.imageAsset,
-                    height: 128,
-                    width: double.infinity,
-                    fit: BoxFit.cover,
-                    errorBuilder: (_, __, ___) => Container(
-                      height: 128,
-                      color: const Color(0xFFF3EDF7),
-                      child: const Center(
-                        child: Icon(Icons.villa_rounded, size: 36, color: AppColors.primary),
-                      ),
-                    ),
-                  ),
+                  child: _buildCardImage(item.imageAsset),
                 ),
                 Positioned(
                   top: 8,
@@ -1148,8 +1136,22 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
                 ClipRRect(
                   borderRadius: BorderRadius.circular(14),
                   child: c.image.startsWith('http')
-                      ? Image.network(c.image, width: 78, height: 78, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const Icon(Icons.location_city, size: 40))
-                      : const Icon(Icons.location_city, size: 40),
+                      ? Image.network(
+                          c.image,
+                          width: 78,
+                          height: 78,
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, __, ___) => _cityPlaceholder(),
+                        )
+                      : c.image.startsWith('assets/')
+                          ? Image.asset(
+                              c.image,
+                              width: 78,
+                              height: 78,
+                              fit: BoxFit.cover,
+                              errorBuilder: (_, __, ___) => _cityPlaceholder(),
+                            )
+                          : _cityPlaceholder(),
                 ),
                 const SizedBox(height: 6),
                 Text(c.city, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
@@ -1211,6 +1213,43 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
       ),
     );
   }
+  Widget _buildCardImage(String src) {
+    Widget placeholder() => Container(
+          height: 128,
+          width: double.infinity,
+          color: const Color(0xFFF3EDF7),
+          child: const Center(
+            child: Icon(Icons.villa_rounded, size: 36, color: AppColors.primary),
+          ),
+        );
+    if (src.startsWith('http://') || src.startsWith('https://')) {
+      return Image.network(
+        src,
+        height: 128,
+        width: double.infinity,
+        fit: BoxFit.cover,
+        errorBuilder: (_, __, ___) => placeholder(),
+      );
+    }
+    if (src.startsWith('assets/')) {
+      return Image.asset(
+        src,
+        height: 128,
+        width: double.infinity,
+        fit: BoxFit.cover,
+        errorBuilder: (_, __, ___) => placeholder(),
+      );
+    }
+    return placeholder();
+  }
+
+  Widget _cityPlaceholder() => Container(
+        width: 78,
+        height: 78,
+        color: const Color(0xFFF3EDF7),
+        child: const Icon(Icons.location_city, size: 36, color: AppColors.primary),
+      );
+
   List<DashboardPropertyData> _mapDashboardCards(List<DashboardCardItem> items) {
     return items
         .map((c) => DashboardPropertyData(

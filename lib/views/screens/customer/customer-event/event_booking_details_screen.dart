@@ -1,18 +1,25 @@
-// Figma: 1:2764 (Event booking details + Message box)
-import 'dart:async';
+// Figma: 1:2764 (Event booking details)
 import 'package:flutter/material.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../models/event_models.dart';
 import '../../../../services/event_api_service.dart';
 import '../../../widgets/custom_button.dart';
+import '../../../widgets/custom_image_placeholder.dart';
 import 'event_booking_summary_screen.dart';
-import 'event_request_change_screen.dart';
+import 'event_host_chat_screen.dart';
 
-/// Screen 6 (Booking Details - Pending Host Approval) & Screen 7 (Message Box).
+/// Booking Details (Screen 6) — displays event summary card,
+/// "Any change requested? Message to Host" (opens Message Box),
+/// and "Confirm Booking" (creates booking if needed -> Booking Summary).
 class EventBookingDetailsScreen extends StatefulWidget {
-  final String bookingId;
+  final String? bookingId;
+  final Map<String, dynamic>? bookingDraft;
 
-  const EventBookingDetailsScreen({super.key, required this.bookingId});
+  const EventBookingDetailsScreen({
+    super.key,
+    this.bookingId,
+    this.bookingDraft,
+  });
 
   @override
   State<EventBookingDetailsScreen> createState() =>
@@ -21,50 +28,33 @@ class EventBookingDetailsScreen extends StatefulWidget {
 
 class _EventBookingDetailsScreenState extends State<EventBookingDetailsScreen> {
   EventBookingDetailsModel? _details;
-  List<EventChatMessage> _messages = [];
-  bool _loading = true;
+  bool _loading = false;
+  bool _confirming = false;
   String? _error;
-  Timer? _pollTimer;
-  final _msgCtrl = TextEditingController();
-  bool _sending = false;
 
   @override
   void initState() {
     super.initState();
-    _loadAll();
-    _pollTimer = Timer.periodic(
-      const Duration(seconds: 8),
-      (_) => _loadAll(silent: true),
-    );
-  }
-
-  @override
-  void dispose() {
-    _pollTimer?.cancel();
-    _msgCtrl.dispose();
-    super.dispose();
-  }
-
-  Future<void> _loadAll({bool silent = false}) async {
-    if (!silent) {
-      setState(() {
-        _loading = true;
-        _error = null;
-      });
+    final id = widget.bookingId?.trim() ?? '';
+    if (id.isNotEmpty) {
+      _loadBooking(id);
     }
+  }
+
+  Future<void> _loadBooking(String id) async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
     try {
-      final results = await Future.wait([
-        EventApiService.getBookingDetails(widget.bookingId),
-        EventApiService.getChatHistory(widget.bookingId),
-      ]);
+      final d = await EventApiService.getBookingDetails(id);
       if (!mounted) return;
       setState(() {
-        _details = results[0] as EventBookingDetailsModel;
-        _messages = results[1] as List<EventChatMessage>;
+        _details = d;
         _loading = false;
       });
     } catch (e) {
-      if (!mounted || silent) return;
+      if (!mounted) return;
       setState(() {
         _error = e.toString().replaceFirst('Exception: ', '');
         _loading = false;
@@ -72,300 +62,408 @@ class _EventBookingDetailsScreenState extends State<EventBookingDetailsScreen> {
     }
   }
 
-  Future<void> _sendMessage() async {
-    final text = _msgCtrl.text.trim();
-    if (text.isEmpty || _sending) return;
-    setState(() => _sending = true);
+  Future<void> _confirmBooking() async {
+    if (_confirming) return;
+    final existingId = widget.bookingId?.trim() ?? '';
+    if (existingId.isNotEmpty) {
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => EventBookingSummaryScreen(bookingId: existingId),
+        ),
+      );
+      return;
+    }
+    final payload = widget.bookingDraft?['payload'];
+    if (payload is! Map<String, dynamic>) return;
+
+    setState(() => _confirming = true);
     try {
-      await EventApiService.sendChatMessage(widget.bookingId, text);
-      _msgCtrl.clear();
-      await _loadAll(silent: true);
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(e.toString().replaceFirst('Exception: ', ''))),
+      final res = await EventApiService.createEventBooking(payload);
+      if (!mounted) return;
+      final bookingId = (res['bookingId'] ?? '').toString().trim();
+      if (bookingId.isEmpty) {
+        throw Exception(
+          res['message']?.toString() ?? 'Invalid booking response from server',
         );
       }
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => EventBookingSummaryScreen(bookingId: bookingId),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(e.toString().replaceFirst('Exception: ', ''))),
+      );
     } finally {
-      if (mounted) setState(() => _sending = false);
+      if (mounted) setState(() => _confirming = false);
     }
   }
 
-  Future<void> _acceptOffer(String? offerMessageId) async {
-    try {
-      final res = await EventApiService.acceptChatOffer(
-        widget.bookingId,
-        offerMessageId: offerMessageId,
-      );
-      if (!mounted) return;
-      if (res['success'] == true) {
-        Navigator.push(
-          context,
-          MaterialPageRoute(
-            builder: (_) =>
-                EventBookingSummaryScreen(bookingId: widget.bookingId),
-          ),
-        );
-      }
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(e.toString().replaceFirst('Exception: ', ''))),
-        );
-      }
-    }
+  void _openMessageHost({
+    required String propertyId,
+    required String propertyTitle,
+    required Map<String, dynamic> initialDetails,
+  }) {
+    final payload = widget.bookingDraft?['payload'] is Map<String, dynamic>
+        ? widget.bookingDraft!['payload'] as Map<String, dynamic>
+        : null;
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => EventHostChatScreen(
+          bookingId: widget.bookingId,
+          propertyId: propertyId,
+          propertyTitle: propertyTitle,
+          initialDetails: initialDetails,
+          bookingPayload: payload,
+        ),
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: Colors.white,
-      appBar: AppBar(
-        backgroundColor: AppColors.primary,
-        foregroundColor: Colors.white,
-        title: Text('Booking #${widget.bookingId}',
-            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.refresh),
-            onPressed: () => _loadAll(),
+    if (_loading) {
+      return const Scaffold(
+        backgroundColor: Colors.white,
+        body: Center(child: CircularProgressIndicator()),
+      );
+    }
+    if (_error != null) {
+      return Scaffold(
+        backgroundColor: Colors.white,
+        appBar: AppBar(
+          leading: IconButton(
+            icon: const Icon(Icons.arrow_back_ios_new_rounded,
+                color: AppColors.textPrimary, size: 20),
+            onPressed: () => Navigator.pop(context),
           ),
-        ],
-      ),
-      body: _loading
-          ? const Center(child: CircularProgressIndicator())
-          : _error != null || _details == null
-              ? Center(
-                  child: Padding(
-                    padding: const EdgeInsets.all(24),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(_error ?? 'Failed to load booking details',
-                            textAlign: TextAlign.center),
-                        const SizedBox(height: 12),
-                        CustomButton(
-                            text: 'Retry', onPressed: () => _loadAll()),
-                      ],
-                    ),
-                  ),
-                )
-              : _buildBody(_details!),
-    );
-  }
-
-  Widget _buildBody(EventBookingDetailsModel d) {
-    return Column(
-      children: [
-        Expanded(
-          child: RefreshIndicator(
-            onRefresh: () => _loadAll(),
-            child: ListView(
-              padding: const EdgeInsets.all(16),
+          title: const Text('Booking Details',
+              style: TextStyle(
+                  fontWeight: FontWeight.bold, color: AppColors.textPrimary)),
+          centerTitle: true,
+          elevation: 0,
+          backgroundColor: Colors.white,
+        ),
+        body: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
               children: [
-                if (d.statusBannerMessage.isNotEmpty)
-                  Container(
-                    padding: const EdgeInsets.all(12),
-                    margin: const EdgeInsets.only(bottom: 14),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFFFF7ED),
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(color: const Color(0xFFFED7AA)),
-                    ),
-                    child: Text(d.statusBannerMessage,
-                        style: const TextStyle(fontSize: 12)),
-                  ),
-                _summaryCard(d),
-                const SizedBox(height: 14),
-                Row(
-                  children: [
-                    Expanded(
-                      child: OutlinedButton(
-                        onPressed: () async {
-                          final changed = await Navigator.push<Map<String, dynamic>>(
-                            context,
-                            MaterialPageRoute(
-                              builder: (_) => EventRequestChangeScreen(
-                                initialTerms: {
-                                  ...d.eventSummary,
-                                  'price': d.amount,
-                                  'taxes': d.taxesAndCharges,
-                                },
-                              ),
-                            ),
-                          );
-                          if (changed != null) _loadAll();
-                        },
-                        child: const Text('Request Change'),
-                      ),
-                    ),
-                    if (d.canAcceptAndPay) ...[
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: CustomButton(
-                          text: 'Accept & Pay',
-                          onPressed: () => Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (_) => EventBookingSummaryScreen(
-                                bookingId: widget.bookingId,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ],
+                Text(_error!, textAlign: TextAlign.center),
+                const SizedBox(height: 12),
+                CustomButton(
+                  text: 'Retry',
+                  onPressed: () => _loadBooking(widget.bookingId!),
                 ),
-                const SizedBox(height: 20),
-                const Text('Message Box (Customer ↔ Host)',
-                    style:
-                        TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
-                const SizedBox(height: 10),
-                if (_messages.isEmpty)
-                  const Text('No messages yet. Say hello to the host!',
-                      style: TextStyle(
-                          fontSize: 12, color: AppColors.textSecondary))
-                else
-                  for (final m in _messages) _chatBubble(m),
               ],
             ),
           ),
         ),
-        Container(
-          padding: EdgeInsets.fromLTRB(
-              12, 8, 12, MediaQuery.of(context).padding.bottom + 8),
-          decoration: const BoxDecoration(
-            color: Colors.white,
-            border: Border(top: BorderSide(color: Color(0xFFEFEDF6))),
+      );
+    }
+
+    final d = _details;
+    final draft = widget.bookingDraft ?? const <String, dynamic>{};
+
+    final propertyId = d != null
+        ? (d.property['propertyId'] ?? '').toString()
+        : (draft['propertyId'] ?? '').toString();
+    final title = d != null
+        ? (d.property['name'] ?? d.property['title'] ?? 'Event Venue').toString()
+        : (draft['propertyName'] ?? 'Event Venue').toString();
+    final location = d != null
+        ? (d.property['city'] ?? d.property['address'] ?? '').toString()
+        : (draft['propertyAddress'] ?? '').toString();
+    final imageUrl = d != null
+        ? (d.property['image'] ?? d.property['coverImage'] ?? '').toString()
+        : (draft['propertyImage'] ?? '').toString();
+    final rating = d != null
+        ? (d.property['rating'] ?? 0).toString()
+        : ((draft['rating'] ?? 0) as num).toStringAsFixed(1);
+    final reviewCount = d != null
+        ? (d.property['reviewCount'] ?? d.property['reviewsCount'] ?? 0).toString()
+        : (draft['reviewCount'] ?? 0).toString();
+
+    final eventType = d != null
+        ? (d.eventSummary['eventType'] ?? '').toString()
+        : (draft['eventType'] ?? '').toString();
+    final date = d != null
+        ? (d.eventSummary['date'] ?? '').toString()
+        : (draft['eventDate'] ?? '').toString();
+    final timeWindow = d != null
+        ? (d.eventSummary['timeWindow'] ?? '').toString()
+        : (draft['timeWindow'] ?? '').toString();
+    final guests = d != null
+        ? (d.eventSummary['guests'] ?? '').toString()
+        : (draft['guests'] ?? '').toString();
+    final hallName = d != null
+        ? (d.eventSummary['hallName'] ?? d.eventSummary['hall'] ?? '').toString()
+        : (draft['hallName'] ?? '').toString();
+
+    final acRooms = (draft['acRoomsCount'] as num?)?.toInt() ?? 0;
+    final deluxeRooms = (draft['deluxeRoomsCount'] as num?)?.toInt() ?? 0;
+    final decoText = draft['decorationIncluded'] == true ? 'Included' : 'Not Included';
+    final djText = draft['djSoundIncluded'] == true ? 'Included' : 'Not Included';
+    final roomsText = (acRooms > 0 || deluxeRooms > 0)
+        ? '$acRooms AC, $deluxeRooms Deluxe Room'
+        : 'None';
+
+    final rent = d != null ? d.amount : ((draft['baseHallRent'] as num?)?.toDouble() ?? 0);
+    final taxes = d != null
+        ? d.taxesAndCharges
+        : ((draft['taxesAndCharges'] as num?)?.toDouble() ?? 0);
+    final amountText = taxes > 0
+        ? 'Amount : ₹${rent.toInt()} + ₹${taxes.toInt()} Taxes & Charges'
+        : 'Amount : ₹${rent.toInt()}';
+
+    final initialDetails = <String, dynamic>{
+      if (eventType.isNotEmpty) 'eventType': eventType,
+      if (date.isNotEmpty) 'date': date,
+      if (timeWindow.isNotEmpty) 'time': timeWindow,
+      if (guests.isNotEmpty) 'guests': guests,
+      if (hallName.isNotEmpty) 'hall': hallName,
+      if (acRooms > 0) 'acRooms': acRooms,
+      if (deluxeRooms > 0) 'deluxeRooms': deluxeRooms,
+      'price': rent,
+      'taxes': taxes,
+    };
+
+    return Scaffold(
+      backgroundColor: Colors.white,
+      appBar: AppBar(
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back_ios_new_rounded,
+              color: AppColors.textPrimary, size: 20),
+          onPressed: () => Navigator.pop(context),
+        ),
+        title: const Text(
+          'Booking Details',
+          style: TextStyle(fontWeight: FontWeight.bold, color: AppColors.textPrimary),
+        ),
+        centerTitle: true,
+        elevation: 0,
+        backgroundColor: Colors.white,
+      ),
+      body: Stack(
+        fit: StackFit.expand,
+        children: [
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            child: IgnorePointer(
+              child: Image.asset(
+                'assets/images/image 31.png',
+                fit: BoxFit.fitWidth,
+                alignment: Alignment.bottomCenter,
+                errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+              ),
+            ),
           ),
-          child: Row(
-            children: [
-              Expanded(
-                child: TextField(
-                  controller: _msgCtrl,
-                  decoration: InputDecoration(
-                    hintText: 'Write a message to host...',
-                    contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 14, vertical: 10),
-                    border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(24)),
+          SingleChildScrollView(
+            child: Column(
+              children: [
+                if (d != null && d.statusBannerMessage.isNotEmpty)
+                  Container(
+                    width: double.infinity,
+                    color: const Color(0xFFF3EDF7),
+                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                    child: Row(
+                      children: [
+                        const Icon(Icons.access_time_rounded,
+                            size: 16, color: AppColors.textSecondary),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            d.statusBannerMessage,
+                            style: const TextStyle(
+                                fontSize: 13, color: AppColors.textPrimary),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    children: [
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.all(16),
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(color: const Color(0xFFEEEEEE)),
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.black.withValues(alpha: 0.04),
+                              blurRadius: 10,
+                              offset: const Offset(0, 4),
+                            ),
+                          ],
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                ClipRRect(
+                                  borderRadius: BorderRadius.circular(10),
+                                  child: imageUrl.isNotEmpty
+                                      ? Image.network(
+                                          imageUrl,
+                                          width: 96,
+                                          height: 76,
+                                          fit: BoxFit.cover,
+                                          errorBuilder: (_, __, ___) =>
+                                              const CustomImagePlaceholder(
+                                                  width: 96, height: 76),
+                                        )
+                                      : const CustomImagePlaceholder(
+                                          width: 96, height: 76),
+                                ),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        location.isNotEmpty
+                                            ? '$title, $location'
+                                            : title,
+                                        style: const TextStyle(
+                                          fontSize: 14,
+                                          fontWeight: FontWeight.w600,
+                                          color: AppColors.textPrimary,
+                                        ),
+                                        maxLines: 2,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                      const SizedBox(height: 6),
+                                      Row(
+                                        children: [
+                                          const Icon(Icons.star_rounded,
+                                              color: Colors.amber, size: 18),
+                                          const SizedBox(width: 4),
+                                          Text(
+                                            '$rating ($reviewCount Reviews)',
+                                            style: const TextStyle(
+                                                fontSize: 12,
+                                                color: AppColors.textSecondary),
+                                          ),
+                                        ],
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 16),
+                            if (eventType.isNotEmpty) _colonRow('Event', eventType),
+                            if (date.isNotEmpty) _colonRow('Date', date),
+                            if (timeWindow.isNotEmpty) _colonRow('Time', timeWindow),
+                            if (guests.isNotEmpty) _colonRow('Guest', '$guests Guests'),
+                            if (hallName.isNotEmpty) _colonRow('Hall Type', hallName),
+                            _colonRow('Decoration', decoText),
+                            _colonRow('DJ / Sounds', djText),
+                            _colonRow('Rooms', roomsText),
+                            const SizedBox(height: 12),
+                            Text(
+                              amountText,
+                              style: const TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600,
+                                color: AppColors.primary,
+                              ),
+                            ),
+                            const SizedBox(height: 16),
+                            InkWell(
+                              onTap: () => _openMessageHost(
+                                propertyId: propertyId,
+                                propertyTitle: title,
+                                initialDetails: initialDetails,
+                              ),
+                              borderRadius: BorderRadius.circular(12),
+                              child: Container(
+                                width: double.infinity,
+                                padding: const EdgeInsets.symmetric(
+                                    vertical: 14, horizontal: 16),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFFF3EDF7),
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                                child: const Wrap(
+                                  alignment: WrapAlignment.center,
+                                  crossAxisAlignment: WrapCrossAlignment.center,
+                                  children: [
+                                    Text(
+                                      'Any change requested ',
+                                      style: TextStyle(
+                                          fontSize: 13, color: AppColors.primary),
+                                    ),
+                                    Text(
+                                      'Message to Host',
+                                      style: TextStyle(
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.bold,
+                                        color: AppColors.primary,
+                                        decoration: TextDecoration.underline,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 20),
+                      CustomButton(
+                        text: _confirming ? 'Confirming...' : 'Confirm Booking',
+                        onPressed: _confirming ? () {} : _confirmBooking,
+                      ),
+                    ],
                   ),
                 ),
-              ),
-              const SizedBox(width: 8),
-              IconButton(
-                onPressed: _sending ? null : _sendMessage,
-                icon: const Icon(Icons.send, color: AppColors.primary),
-              ),
-            ],
+              ],
+            ),
           ),
-        ),
-      ],
-    );
-  }
-
-  Widget _summaryCard(EventBookingDetailsModel d) {
-    final propName = (d.property['name'] ?? 'Event Venue').toString();
-    final eventDate = (d.eventSummary['date'] ?? '').toString();
-    final timeWindow = (d.eventSummary['timeWindow'] ?? '').toString();
-    final guests = d.eventSummary['guests']?.toString() ?? '';
-
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: const Color(0xFFFAFAFC),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFFEFEDF6)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(propName,
-              style:
-                  const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
-          const SizedBox(height: 4),
-          Text('Status: ${d.approvalStatus}',
-              style: const TextStyle(
-                  fontSize: 12,
-                  color: AppColors.primary,
-                  fontWeight: FontWeight.w600)),
-          const SizedBox(height: 6),
-          Text('$eventDate • $timeWindow • $guests guests',
-              style: const TextStyle(
-                  fontSize: 12, color: AppColors.textSecondary)),
-          const Divider(height: 18),
-          Text('Total: ₹${d.amount.toInt()} (50% Advance: ₹${d.advanceAmount.toInt()})',
-              style:
-                  const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
         ],
       ),
     );
   }
 
-  Widget _chatBubble(EventChatMessage m) {
-    final isCustomer = m.sender == 'customer';
-    if (m.messageType == 'proposal_card' && m.proposalData != null) {
-      final p = m.proposalData!;
-      return Container(
-        margin: const EdgeInsets.only(bottom: 10),
-        padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(
-          color: const Color(0xFFF3EFFB),
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: AppColors.primary),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text('Host Offer Card',
-                style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
-                    color: AppColors.primary)),
-            const SizedBox(height: 4),
-            Text('Offered Total: ₹${p['amount'] ?? ''}',
+  Widget _colonRow(String label, String value) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 5),
+      child: Row(
+        children: [
+          SizedBox(
+            width: 96,
+            child: Text(label,
                 style: const TextStyle(
-                    fontSize: 14, fontWeight: FontWeight.w700)),
-            const SizedBox(height: 8),
-            CustomButton(
-              text: 'Accept & Continue',
-              onPressed: () => _acceptOffer(m.messageId),
-            ),
-          ],
-        ),
-      );
-    }
-
-    return Align(
-      alignment: isCustomer ? Alignment.centerRight : Alignment.centerLeft,
-      child: Container(
-        margin: const EdgeInsets.only(bottom: 8),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        decoration: BoxDecoration(
-          color: isCustomer ? AppColors.primary : const Color(0xFFF1F5F9),
-          borderRadius: BorderRadius.circular(12),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              m.text,
-              style: TextStyle(
-                fontSize: 12,
-                color: isCustomer ? Colors.white : AppColors.textPrimary,
+                    fontSize: 13, color: AppColors.textSecondary)),
+          ),
+          const Text(':   ',
+              style: TextStyle(fontSize: 13, color: AppColors.textSecondary)),
+          Expanded(
+            child: Text(
+              value,
+              style: const TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                color: AppColors.textPrimary,
               ),
             ),
-            if (m.formattedTime.isNotEmpty)
-              Text(
-                m.formattedTime,
-                style: TextStyle(
-                  fontSize: 10,
-                  color: isCustomer ? Colors.white70 : AppColors.textSecondary,
-                ),
-              ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }

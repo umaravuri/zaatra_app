@@ -8,6 +8,7 @@ class EventHostChatScreen extends StatelessWidget {
   final String? propertyId;
   final String? propertyTitle;
   final Map<String, dynamic>? initialDetails;
+  final Map<String, dynamic>? bookingPayload;
 
   const EventHostChatScreen({
     super.key,
@@ -16,6 +17,7 @@ class EventHostChatScreen extends StatelessWidget {
     this.propertyId,
     this.propertyTitle,
     this.initialDetails,
+    this.bookingPayload,
   });
 
   @override
@@ -27,6 +29,7 @@ class EventHostChatScreen extends StatelessWidget {
       propertyTitle: propertyTitle,
       moduleType: 'event',
       initialDetails: initialDetails,
+      bookingPayload: bookingPayload,
     );
   }
 }

@@ -1,3 +1,36 @@
+import '../services/api_service.dart';
+
+String _resolveDashboardImage(dynamic raw) {
+  final s = (raw ?? '').toString().trim();
+  if (s.isEmpty) return '';
+  if (s.startsWith('http://') ||
+      s.startsWith('https://') ||
+      s.startsWith('assets/')) {
+    return s;
+  }
+  final base = ApiService.serverBaseUrl.replaceAll(RegExp(r'/+$'), '');
+  final path = s.startsWith('/') ? s : '/$s';
+  return '$base$path';
+}
+
+String _firstResolvedImage(Map<String, dynamic> json) {
+  for (final key in ['image', 'coverImage', 'thumbnail']) {
+    final resolved = _resolveDashboardImage(json[key]);
+    if (resolved.isNotEmpty) return resolved;
+  }
+  for (final listKey in ['images', 'photos']) {
+    final list = json[listKey];
+    if (list is List) {
+      for (final item in list) {
+        final raw = item is Map ? (item['url'] ?? item['path'] ?? item['src']) : item;
+        final resolved = _resolveDashboardImage(raw);
+        if (resolved.isNotEmpty) return resolved;
+      }
+    }
+  }
+  return '';
+}
+
 class DashboardCardItem {
   final String id;
   final String propertyId;
@@ -36,8 +69,7 @@ class DashboardCardItem {
   });
 
   factory DashboardCardItem.fromJson(Map<String, dynamic> json) {
-    final imgs = (json['images'] as List<dynamic>?)?.map((e) => e.toString()).toList() ?? [];
-    final img = (json['image'] ?? (imgs.isNotEmpty ? imgs.first : '')).toString();
+    final img = _firstResolvedImage(json);
     return DashboardCardItem(
       id: (json['id'] ?? json['_id'] ?? json['propertyId'] ?? '').toString(),
       propertyId: (json['propertyId'] ?? json['heritageId'] ?? json['id'] ?? json['_id'] ?? '').toString(),
@@ -70,7 +102,7 @@ class DashboardCityItem {
     return DashboardCityItem(
       city: (json['city'] ?? json['name'] ?? '').toString(),
       state: (json['state'] ?? '').toString(),
-      image: (json['image'] ?? '').toString(),
+      image: _resolveDashboardImage(json['image']),
     );
   }
 }
@@ -101,7 +133,7 @@ class DashboardReviewItem {
       rating: (json['rating'] as num?)?.toDouble() ?? 0.0,
       comment: (json['comment'] ?? '').toString(),
       targetTitle: (json['targetTitle'] ?? '').toString(),
-      targetImage: (json['targetImage'] ?? '').toString(),
+      targetImage: _resolveDashboardImage(json['targetImage']),
       targetLocation: (json['targetLocation'] ?? '').toString(),
     );
   }

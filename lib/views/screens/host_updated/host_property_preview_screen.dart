@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import '../../../core/constants/app_colors.dart';
+import '../../../models/host_property_inventory.dart';
 import '../../../models/host_updated_property_draft_model.dart';
 import '../../../models/stay_models.dart';
+import '../../../services/api_service.dart';
 import '../../../services/host_api_service.dart';
 import '../../../services/host_listing_service.dart';
 import '../../../services/stay_api_service.dart';
@@ -20,6 +22,7 @@ class HostPropertyPreviewScreen extends StatefulWidget {
 
 class _HostPropertyPreviewScreenState extends State<HostPropertyPreviewScreen> {
   PropertyDetailsModel? _details;
+  List<HostUnitSummary> _units = const [];
   bool _isLoading = true;
   bool _isDeleting = false;
   String? _error;
@@ -41,10 +44,15 @@ class _HostPropertyPreviewScreenState extends State<HostPropertyPreviewScreen> {
       _error = null;
     });
     try {
-      final details = await StayApiService.getPropertyDetails(widget.listing.id);
+      final detailsFuture = StayApiService.getPropertyDetails(widget.listing.id);
+      final unitsFuture = HostApiService.getPropertyInventory(widget.listing.id)
+          .then<List<HostUnitSummary>>((inv) => inv.units)
+          .catchError((_) => <HostUnitSummary>[]);
+      final results = await Future.wait<dynamic>([detailsFuture, unitsFuture]);
       if (!mounted) return;
       setState(() {
-        _details = details;
+        _details = results[0] as PropertyDetailsModel;
+        _units = results[1] as List<HostUnitSummary>;
         _isLoading = false;
       });
     } catch (e) {
@@ -253,6 +261,11 @@ class _HostPropertyPreviewScreenState extends State<HostPropertyPreviewScreen> {
                   ),
                 ),
 
+                if (_units.isNotEmpty) ...[
+                  const SizedBox(height: 20),
+                  _buildUnitsSection(),
+                ],
+
                 if (d.about.isNotEmpty) ...[
                   const SizedBox(height: 20),
                   const Text('About Property', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
@@ -304,6 +317,135 @@ class _HostPropertyPreviewScreenState extends State<HostPropertyPreviewScreen> {
           ),
         ],
       ),
+    );
+  }
+
+  String _resolveUnitThumb(HostUnitSummary u) {
+    final thumb = (u.fields['thumbnail'] ?? '').toString().trim();
+    final photos = u.fields['photos'];
+    final firstPhoto = (photos is List && photos.isNotEmpty) ? photos.first.toString().trim() : '';
+    final raw = thumb.isNotEmpty ? thumb : firstPhoto;
+    if (raw.isEmpty) return '';
+    if (raw.startsWith('http://') || raw.startsWith('https://')) return raw;
+    return '${ApiService.serverBaseUrl}${raw.startsWith('/') ? '' : '/'}$raw';
+  }
+
+  Widget _buildUnitsSection() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'Rooms & Units (${_units.length})',
+          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+        ),
+        const SizedBox(height: 10),
+        ..._units.map((u) {
+          final thumbUrl = _resolveUnitThumb(u);
+          final priceText = (u.fields['formattedPrice'] ??
+                  (u.fields['price'] != null ? '₹${u.fields['price']}' : ''))
+              .toString()
+              .trim();
+          final acceptance = (u.fields['bookingAcceptance'] ?? '').toString().trim();
+          final detailLine = u.details.where((item) => item != priceText).join(' · ');
+          return Container(
+            margin: const EdgeInsets.only(bottom: 10),
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: AppColors.border),
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(10),
+                  child: Container(
+                    width: 64,
+                    height: 64,
+                    color: AppColors.primaryBackground,
+                    child: thumbUrl.isNotEmpty
+                        ? Image.network(
+                            thumbUrl,
+                            fit: BoxFit.cover,
+                            errorBuilder: (_, __, ___) => const Icon(
+                              Icons.bed_rounded,
+                              color: AppColors.primary,
+                              size: 28,
+                            ),
+                          )
+                        : const Icon(
+                            Icons.bed_rounded,
+                            color: AppColors.primary,
+                            size: 28,
+                          ),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              u.name,
+                              style: const TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w700,
+                                color: AppColors.textPrimary,
+                              ),
+                            ),
+                          ),
+                          if (priceText.isNotEmpty)
+                            Text(
+                              priceText,
+                              style: const TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w700,
+                                color: AppColors.primary,
+                              ),
+                            ),
+                        ],
+                      ),
+                      if (detailLine.isNotEmpty) ...[
+                        const SizedBox(height: 4),
+                        Text(
+                          detailLine,
+                          style: const TextStyle(
+                            fontSize: 12,
+                            color: AppColors.textSecondary,
+                            height: 1.35,
+                          ),
+                        ),
+                      ],
+                      if (acceptance.isNotEmpty) ...[
+                        const SizedBox(height: 6),
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                          decoration: BoxDecoration(
+                            color: AppColors.primaryBackground,
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                          child: Text(
+                            acceptance == 'review_request' ? 'Review Request' : 'Instant Booking',
+                            style: const TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
+                              color: AppColors.primary,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          );
+        }),
+      ],
     );
   }
 
@@ -368,14 +510,15 @@ class _HostPropertyPreviewScreenState extends State<HostPropertyPreviewScreen> {
                 const SizedBox(width: 10),
                 Expanded(
                   child: FilledButton.icon(
-                    onPressed: () {
+                    onPressed: () async {
                       final draft = _buildDraftFromDetails();
-                      Navigator.push(
+                      await Navigator.push(
                         context,
                         MaterialPageRoute(
                           builder: (_) => HostScreen16UnitType(draft: draft),
                         ),
                       );
+                      _loadDetails();
                     },
                     icon: const Icon(Icons.add_home_work_outlined, size: 18),
                     label: const Text('Add Unit'),

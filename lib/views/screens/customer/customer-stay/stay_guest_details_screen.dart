@@ -2,6 +2,7 @@
 import 'package:flutter/material.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../models/stay/stay_booking_session.dart';
+import '../../../../services/auth_service.dart';
 import '../../../../services/customer_stay_service.dart';
 import '../../../widgets/custom_button.dart';
 import '../../../widgets/customer_booking_widgets.dart';
@@ -56,20 +57,34 @@ class _StayGuestDetailsScreenState extends State<StayGuestDetailsScreen> {
 
   Future<void> _prefill() async {
     final res = await CustomerStayService.getSavedDetails();
-    if (!mounted || !res.ok) return; // not signed in / nothing saved: leave blank
-    final s = res.data!;
+    final phone = await AuthService.getCurrentUserPhone();
+    final name = await AuthService.getUserName(
+      phone: phone.isNotEmpty ? phone : null,
+      defaultFallback: '',
+    );
+    final user = await AuthService.getCurrentUser();
+    if (!mounted) return;
+
     void fill(TextEditingController c, String? v) {
-      if (c.text.isEmpty && v != null) c.text = v;
+      if (c.text.trim().isEmpty && v != null && v.trim().isNotEmpty) {
+        c.text = v.trim();
+      }
     }
 
     setState(() {
-      fill(_first, s.fullName);
-      fill(_last, s.lastName);
-      fill(_email, s.email);
-      fill(_phone, s.phone);
-      fill(_pin, s.pincode);
-      fill(_city, s.city);
-      fill(_country, s.country);
+      if (res.ok && res.data != null) {
+        final s = res.data!;
+        fill(_first, s.fullName);
+        fill(_last, s.lastName);
+        fill(_email, s.email);
+        fill(_phone, s.phone);
+        fill(_pin, s.pincode);
+        fill(_city, s.city);
+        fill(_country, s.country);
+      }
+      fill(_first, name.isNotEmpty ? name : user?['name']?.toString());
+      fill(_phone, phone.isNotEmpty ? phone : user?['phone']?.toString());
+      fill(_email, user?['email']?.toString());
     });
   }
 
