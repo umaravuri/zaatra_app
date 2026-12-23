@@ -9,6 +9,7 @@ import '../../../core/utils/host_validators.dart';
 import '../../../services/auth_service.dart';
 import '../../../services/host_api_service.dart';
 import '../authorization/login_screen_115.dart';
+import 'host_payment_history_screen.dart';
 import 'widgets/host_components.dart';
 import 'widgets/host_form_widgets.dart';
 
@@ -152,6 +153,8 @@ class _HostProfileScreenState extends State<HostProfileScreen> {
       _MenuItem(Icons.home_work_outlined, 'Manage Listings', widget.onManageListings),
       _MenuItem(Icons.account_balance_outlined, 'Finance & Bank Account',
           () => _open(const HostBankAccountsScreen())),
+      _MenuItem(Icons.receipt_long_outlined, 'Payment History',
+          () => _open(const HostPaymentHistoryScreen())),
       _MenuItem(Icons.bar_chart_rounded, 'Reports & analytics',
           () => _comingSoon('Reports & analytics')),
       _MenuItem(Icons.local_offer_outlined, 'Promotions', () => _comingSoon('Promotions')),

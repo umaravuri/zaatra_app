@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../services/driver_service.dart';
 import '../../../services/ride_service.dart';
@@ -27,6 +28,7 @@ class RideMessagesScreen extends StatefulWidget {
   final String? rideId;
   final String contactName;
   final String contactInitials;
+  final String? contactPhone;
   final String dateLabel;
   final int messagesCount;
   final int requestsCount;
@@ -42,6 +44,7 @@ class RideMessagesScreen extends StatefulWidget {
     this.rideId,
     this.contactName = 'Chat',
     this.contactInitials = 'CH',
+    this.contactPhone,
     this.dateLabel = 'Today',
     this.messagesCount = 0,
     this.requestsCount = 0,
@@ -64,15 +67,51 @@ class _RideMessagesScreenState extends State<RideMessagesScreen> {
   bool _isLoadingHistory = false;
 
   late List<RideChatMessage> _messages;
+  String _contactPhone = '';
 
   @override
   void initState() {
     super.initState();
+    _contactPhone = (widget.contactPhone ?? '').trim();
     _messages = widget.initialMessages != null
         ? List<RideChatMessage>.from(widget.initialMessages!)
         : <RideChatMessage>[];
 
     _loadHistory();
+  }
+
+  Future<void> _launchPhoneCall() async {
+    final cleaned = _contactPhone.replaceAll(RegExp(r'[^0-9+]'), '');
+    if (cleaned.isEmpty) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Phone number is not available.')),
+      );
+      return;
+    }
+    try {
+      final ok = await launchUrl(
+        Uri(scheme: 'tel', path: cleaned),
+        mode: LaunchMode.externalApplication,
+      );
+      if (!ok && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Could not open the phone dialer.'),
+            backgroundColor: Colors.redAccent,
+          ),
+        );
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Could not open the phone dialer.'),
+            backgroundColor: Colors.redAccent,
+          ),
+        );
+      }
+    }
   }
 
   Future<void> _loadHistory() async {
@@ -100,8 +139,26 @@ class _RideMessagesScreenState extends State<RideMessagesScreen> {
       }
 
       if (!mounted) return;
-      final rawList = res['messages'] ??
-          (res['conversation'] is Map ? res['conversation']['messages'] : null);
+      final conv = res['conversation'] is Map ? res['conversation'] as Map : null;
+      final driverMap = res['driver'] is Map ? res['driver'] as Map : null;
+      final passengerMap = res['passenger'] is Map ? res['passenger'] as Map : null;
+      final extractedPhone = (widget.isDriver
+              ? (conv?['participantPhone'] ??
+                  passengerMap?['phone'] ??
+                  res['participantPhone'] ??
+                  conv?['passengerPhone'] ??
+                  '')
+              : (conv?['driverPhone'] ??
+                  driverMap?['phone'] ??
+                  res['driverPhone'] ??
+                  ''))
+          .toString()
+          .trim();
+      if (extractedPhone.isNotEmpty) {
+        _contactPhone = extractedPhone;
+      }
+
+      final rawList = res['messages'] ?? conv?['messages'];
 
       if (res['success'] == true && rawList is List) {
         setState(() {
@@ -499,7 +556,7 @@ class _RideMessagesScreenState extends State<RideMessagesScreen> {
           ),
           const SizedBox(width: 8),
           IconButton(
-            onPressed: widget.onCallTap ?? () {},
+            onPressed: widget.onCallTap ?? _launchPhoneCall,
             icon: const Icon(
               Icons.phone_outlined,
               color: Color(0xFF4F1B9D),

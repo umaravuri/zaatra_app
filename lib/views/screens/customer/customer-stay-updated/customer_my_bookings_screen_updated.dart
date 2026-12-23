@@ -2,10 +2,13 @@ import 'package:flutter/material.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../models/customer_booking_model.dart';
 import '../../../../models/ride_booking_model.dart';
+import '../../../../services/api_service.dart';
 import '../../../../services/booking_service.dart';
+import '../customer_collect_advance_screen.dart';
 import '../customer-ride/ride_awaiting_confirmation_screen.dart';
 import '../../shared/ride_messages_screen.dart';
 import '../customer-ride/ride_confirmed_detail_screen_112.dart';
+import '../customer-stay/stay_event_booking_details_screen.dart';
 
 class CustomerMyBookingsScreenUpdated extends StatefulWidget {
   final int initialTabIndex;
@@ -35,6 +38,7 @@ class _CustomerMyBookingsScreenUpdatedState
   final Map<String, bool> _tabLoading = {};
   final Map<String, String?> _tabErrors = {};
   Map<String, int> _tabCounts = {};
+  Map<String, Map<String, dynamic>> _pendingRequestsByBookingId = {};
 
   @override
   void initState() {
@@ -56,10 +60,27 @@ class _CustomerMyBookingsScreenUpdatedState
     });
 
     try {
-      final res = await BookingService.fetchMyBookingsByTab(tab: key);
+      final results = await Future.wait([
+        BookingService.fetchMyBookingsByTab(tab: key),
+        ApiService.get('/bookings/payment-requests/pending')
+            .catchError((_) => const <String, dynamic>{}),
+      ]);
       if (!mounted) return;
+      final res = results[0] as MyBookingsResponse;
+      final pendingRes = results[1] as Map<String, dynamic>;
+      final pendingMap = <String, Map<String, dynamic>>{};
+      if (pendingRes['success'] == true && pendingRes['requests'] is List) {
+        for (final r in pendingRes['requests'] as List) {
+          if (r is Map) {
+            final map = Map<String, dynamic>.from(r);
+            final bId = (map['bookingId'] ?? '').toString();
+            if (bId.isNotEmpty) pendingMap[bId] = map;
+          }
+        }
+      }
       setState(() {
         _tabLoading[key] = false;
+        _pendingRequestsByBookingId = pendingMap;
         if (res.success) {
           _tabBookings[key] = res.bookings;
           if (res.counts.isNotEmpty) {
@@ -411,37 +432,115 @@ class _CustomerMyBookingsScreenUpdatedState
               ],
             ),
           ],
-          if (item.balanceText.isNotEmpty) ...[
-            const SizedBox(height: 10),
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 10),
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: const Color(0xFFE8F8F0),
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: const Color(0xFFC8E6C9)),
-              ),
-              child: Text(
-                item.balanceText,
-                textAlign: TextAlign.center,
-                style: const TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.bold,
-                  color: Color(0xFF2E7D32),
-                ),
-              ),
-            ),
-          ],
+          Builder(builder: (context) {
+            final pendingReq = _pendingRequestsByBookingId[item.bookingId] ??
+                _pendingRequestsByBookingId[item.id] ??
+                (item.rawJson['pendingPaymentRequest'] is Map
+                    ? Map<String, dynamic>.from(
+                        item.rawJson['pendingPaymentRequest'] as Map)
+                    : null);
+            final pendingReqId = (pendingReq?['requestId'] ??
+                    pendingReq?['_id'] ??
+                    pendingReq?['id'] ??
+                    '')
+                .toString();
+            final rawAmt = pendingReq?['amount'];
+            final pendingAmt = (rawAmt is num)
+                ? rawAmt.toDouble()
+                : (double.tryParse('${rawAmt ?? ''}') ?? 0.0);
+
+            if (pendingReqId.isNotEmpty && pendingAmt > 0) {
+              return Column(
+                children: [
+                  const SizedBox(height: 10),
+                  InkWell(
+                    borderRadius: BorderRadius.circular(12),
+                    onTap: () async {
+                      final paid = await Navigator.push<bool>(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => CustomerCollectAdvanceScreen(
+                            bookingId: item.bookingId,
+                            requestId: pendingReqId,
+                            amount: pendingAmt,
+                            propertyName: item.title,
+                          ),
+                        ),
+                      );
+                      if (paid == true && mounted) {
+                        _fetchTab(_selectedTab, force: true);
+                      }
+                    },
+                    child: Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 10),
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFF3EDF7),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: const Color(0xFF5E42C2)),
+                      ),
+                      child: Text(
+                        'Pay Balance Amount : ₹${pendingAmt.round()}',
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.bold,
+                          color: Color(0xFF5E42C2),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              );
+            }
+
+            if (item.balanceText.isNotEmpty) {
+              return Column(
+                children: [
+                  const SizedBox(height: 10),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 10),
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFE8F8F0),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: const Color(0xFFC8E6C9)),
+                    ),
+                    child: Text(
+                      item.balanceText,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.bold,
+                        color: Color(0xFF2E7D32),
+                      ),
+                    ),
+                  ),
+                ],
+              );
+            }
+            return const SizedBox.shrink();
+          }),
           const SizedBox(height: 12),
           SizedBox(
             width: double.infinity,
             height: 48,
             child: ElevatedButton(
-              onPressed: () {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(content: Text('Booking ${item.bookingId} (${item.status})')),
+              onPressed: () async {
+                final changed = await Navigator.push<bool>(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => StayEventBookingDetailsScreen(
+                      bookingId: item.bookingId,
+                      initialBooking: item,
+                    ),
+                  ),
                 );
+                if (changed == true && mounted) {
+                  _fetchTab(_selectedTab, force: true);
+                }
               },
               style: ElevatedButton.styleFrom(
                 backgroundColor: isCancelled ? const Color(0xFF757575) : const Color(0xFF2E7D32),

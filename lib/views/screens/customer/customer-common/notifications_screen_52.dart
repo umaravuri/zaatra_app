@@ -1,8 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/navigation/notification_router.dart';
-import '../../../../services/api_service.dart';
 import '../../../../services/customer_notification_service.dart';
 
 class CustomerNotificationsScreen extends StatefulWidget {
@@ -61,13 +59,9 @@ class _CustomerNotificationsScreenState extends State<CustomerNotificationsScree
   Future<void> _fetchNotifications() async {
     setState(() => _isLoading = true);
     try {
-      final prefs = await SharedPreferences.getInstance();
-      final phone = prefs.getString('currentPhone') ?? '';
-      final userId = prefs.getString('userId') ?? '';
-
       final List<Map<String, dynamic>> liveList = [];
 
-      // 1. Query Dedicated Customer Notifications API
+      // Query Dedicated Customer Notifications API
       try {
         String? filterParam;
         String? tabParam;
@@ -132,66 +126,6 @@ class _CustomerNotificationsScreenState extends State<CustomerNotificationsScree
         }
       } catch (_) {}
 
-      // 2. Query Live Customer Bookings to append dynamic updates
-      try {
-        final bookingsRes = await ApiService.get('/bookings');
-        final rawBookings = bookingsRes['bookings'] ?? bookingsRes['data'];
-        if (rawBookings is List && rawBookings.isNotEmpty) {
-          for (final b in rawBookings) {
-            if (b is Map) {
-              final bPhone = (b['phone'] ?? b['customerPhone'] ?? b['userPhone'] ?? '').toString();
-              final bUser = (b['userId'] ?? b['customerId'] ?? b['user']?['_id'] ?? '').toString();
-              final isMatch = (phone.isNotEmpty && bPhone.contains(phone)) ||
-                  (userId.isNotEmpty && bUser == userId) ||
-                  (phone.isEmpty && userId.isEmpty);
-
-              if (isMatch) {
-                final rawStatus = (b['status'] ?? 'scheduled').toString().toLowerCase();
-                final status = rawStatus == 'denied' || rawStatus == 'declined' || rawStatus == 'rejected'
-                    ? 'denied'
-                    : (rawStatus == 'cancelled' ? 'cancelled' : (rawStatus.contains('confirm') ? 'confirmed' : 'scheduled'));
-                final from = (b['pickupLocation'] ?? b['from'] ?? 'Pickup').toString().split(',').first;
-                final to = (b['destinationLocation'] ?? b['to'] ?? 'Destination').toString().split(',').first;
-                final title = status == 'denied'
-                    ? 'Booking Request Denied'
-                    : (status == 'cancelled' ? 'Booking Cancelled' : 'Ride Scheduled');
-                final subtitle = status == 'denied'
-                    ? 'Driver was unable to accept your ride from $from to $to.'
-                    : (status == 'cancelled'
-                        ? 'Your ride from $from to $to was cancelled.'
-                        : 'Your ride from $from to $to is confirmed.');
-                final bId = (b['bookingId'] ?? b['_id'] ?? b['id'] ?? '').toString();
-
-                // Avoid duplicating if already present
-                if (!liveList.any((item) => item['bookingId'] == bId)) {
-                  liveList.add({
-                    'id': 'booking-$bId',
-                    'notificationId': 'booking-$bId',
-                    'title': title,
-                    'body': subtitle,
-                    'subtitle': subtitle,
-                    'time': b['departureTime']?.toString() ?? 'Recently',
-                    'timeAgo': b['departureTime']?.toString() ?? 'Recently',
-                    'status': status,
-                    'category': 'Ride',
-                    'type': 'booking_status',
-                    'read': true,
-                    'unread': false,
-                    'bookingId': bId,
-                    'redirect': {
-                      'screen': 'TripDetailsScreen',
-                      'route': '/bookings/$bId/pass',
-                      'params': {'bookingId': bId},
-                    },
-                    'raw': b,
-                  });
-                }
-              }
-            }
-          }
-        }
-      } catch (_) {}
-
       if (mounted) {
         setState(() {
           _allNotifications = liveList;
@@ -236,13 +170,23 @@ class _CustomerNotificationsScreenState extends State<CustomerNotificationsScree
       final type = (n['type']?.toString() ?? '').toLowerCase();
       final title = (n['title']?.toString() ?? '').toLowerCase();
       final status = (n['status']?.toString() ?? '').toLowerCase();
+      final metadata = n['metadata'];
+      final kind = (metadata is Map ? (metadata['kind'] ?? '') : '').toString().toLowerCase();
       final isUnread = n['read'] == false || n['unread'] == true;
 
       if (target == 'rides') {
-        return cat.contains('ride') || type.contains('ride') || title.contains('ride');
+        return kind == 'ride' || cat.contains('ride') || type.contains('ride') || title.contains('ride');
       }
       if (target == 'stays') {
-        return cat.contains('stay') || cat.contains('hotel') || type.contains('stay') || title.contains('stay');
+        return kind == 'stay' ||
+            kind == 'event' ||
+            cat.contains('stay') ||
+            cat.contains('hotel') ||
+            cat.contains('event') ||
+            type.contains('stay') ||
+            type.contains('event') ||
+            title.contains('stay') ||
+            title.contains('event');
       }
       if (target == 'confirmed') {
         return status.contains('confirm') || status.contains('scheduled') || title.contains('confirmed') || title.contains('scheduled');
@@ -262,18 +206,51 @@ class _CustomerNotificationsScreenState extends State<CustomerNotificationsScree
     final type = (notif['type']?.toString() ?? '').toLowerCase();
     final title = (notif['title']?.toString() ?? '').toLowerCase();
     final status = (notif['status']?.toString() ?? '').toLowerCase();
+    final metadata = notif['metadata'];
+    final metaType = (metadata is Map ? (metadata['type'] ?? '') : '').toString().toLowerCase();
+    final kind = (metadata is Map ? (metadata['kind'] ?? '') : '').toString().toLowerCase();
+    final hasConversation =
+        metadata is Map && (metadata['conversationId']?.toString().trim().isNotEmpty ?? false);
 
-    if (cat.contains('stay') || cat.contains('hotel') || type.contains('stay') || title.contains('stay') || title.contains('resort')) {
-      return const _NotificationStyleInfo(
-        icon: Icons.hotel_rounded,
-        iconColor: Color(0xFFE65100),
-        bgColor: Color(0xFFFFF3E0),
-      );
-    } else if (type.contains('payout') || type.contains('refund') || type.contains('wallet') || type.contains('pay') || title.contains('refund')) {
+    if (cat == 'payment' ||
+        type.contains('advance') ||
+        metaType.contains('advance') ||
+        type.contains('payout') ||
+        type.contains('refund') ||
+        type.contains('wallet') ||
+        type.contains('pay') ||
+        title.contains('refund')) {
       return const _NotificationStyleInfo(
         icon: Icons.account_balance_wallet_rounded,
         iconColor: Color(0xFF2E7D32),
         bgColor: Color(0xFFE8F5E9),
+      );
+    } else if (cat == 'message' ||
+        type == 'message_received' ||
+        type == 'driver_message' ||
+        hasConversation) {
+      return const _NotificationStyleInfo(
+        icon: Icons.chat_bubble_outline_rounded,
+        iconColor: Color(0xFF5B3AA8),
+        bgColor: Color(0xFFEDE7F6),
+      );
+    } else if (type == 'otp_triggered' || metaType == 'otp_triggered') {
+      return const _NotificationStyleInfo(
+        icon: Icons.password_rounded,
+        iconColor: Color(0xFF5B3AA8),
+        bgColor: Color(0xFFEDE7F6),
+      );
+    } else if (kind == 'event' || cat.contains('event') || type.contains('event') || title.contains('event')) {
+      return const _NotificationStyleInfo(
+        icon: Icons.celebration_rounded,
+        iconColor: Color(0xFFE65100),
+        bgColor: Color(0xFFFFF3E0),
+      );
+    } else if (kind == 'stay' || cat.contains('stay') || cat.contains('hotel') || type.contains('stay') || title.contains('stay') || title.contains('resort')) {
+      return const _NotificationStyleInfo(
+        icon: Icons.hotel_rounded,
+        iconColor: Color(0xFFE65100),
+        bgColor: Color(0xFFFFF3E0),
       );
     } else if (type.contains('rating') || type.contains('star') || type.contains('review')) {
       return const _NotificationStyleInfo(
@@ -287,7 +264,7 @@ class _CustomerNotificationsScreenState extends State<CustomerNotificationsScree
         iconColor: Color(0xFFD32F2F),
         bgColor: Color(0xFFFFEBEE),
       );
-    } else if (cat.contains('ride') || type.contains('ride') || title.contains('ride') || cat.contains('booking')) {
+    } else if (kind == 'ride' || cat.contains('ride') || type.contains('ride') || title.contains('ride') || cat.contains('booking')) {
       return const _NotificationStyleInfo(
         icon: Icons.directions_car_filled_rounded,
         iconColor: Color(0xFF5B3AA8),
@@ -474,6 +451,8 @@ class _CustomerNotificationsScreenState extends State<CustomerNotificationsScree
                 child: DropdownButtonHideUnderline(
                   child: DropdownButton<String>(
                     value: _selectedFilter,
+                    borderRadius: BorderRadius.circular(16),
+                    dropdownColor: Colors.white,
                     icon: const Icon(Icons.keyboard_arrow_down_rounded, color: AppColors.primary, size: 18),
                     style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: AppColors.primary),
                     items: _filters.map((filter) {

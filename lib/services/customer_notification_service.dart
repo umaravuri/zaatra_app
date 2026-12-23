@@ -22,15 +22,18 @@ class CustomerNotificationService {
 
       final queryString = '?${qp.join('&')}';
 
-      // 1. Try dedicated customer route
-      var res = await ApiService.get('/notifications/customer$queryString');
-      if (res['success'] == true && res['notifications'] != null) {
+      // Fetch exclusively from dedicated customer notifications route
+      final res = await ApiService.get('/notifications/customer$queryString');
+      if (res['success'] == true) {
         return res;
       }
-
-      // 2. Fallback to universal notifications route
-      res = await ApiService.get('/notifications$queryString');
-      return res;
+      return {
+        'success': false,
+        'message': res['message'] ?? 'Failed to fetch customer notifications',
+        'notifications': [],
+        'count': 0,
+        'unreadCount': 0,
+      };
     } catch (e) {
       return {
         'success': false,
@@ -45,13 +48,7 @@ class CustomerNotificationService {
   /// Mark all notifications as read (PUT /api/notifications/mark-read)
   static Future<Map<String, dynamic>> markAllAsRead() async {
     try {
-      var res = await ApiService.put('/notifications/mark-read', {});
-      if (res['success'] == true) {
-        return res;
-      }
-      // Fallback if scoped endpoint exists
-      res = await ApiService.put('/notifications/customer/mark-read', {});
-      return res;
+      return await ApiService.put('/notifications/mark-read', {});
     } catch (e) {
       return {
         'success': false,
@@ -60,14 +57,10 @@ class CustomerNotificationService {
     }
   }
 
-  /// Mark a single notification as read
+  /// Mark a single notification as read (canonical: PATCH /api/notifications/:id/read)
   static Future<Map<String, dynamic>> markNotificationAsRead(String notificationId) async {
     try {
-      var res = await ApiService.patch('/notifications/$notificationId/read', {});
-      if (res['success'] == true) return res;
-
-      res = await ApiService.put('/notifications/mark-read', {'id': notificationId});
-      return res;
+      return await ApiService.patch('/notifications/$notificationId/read', {});
     } catch (e) {
       return {
         'success': false,
@@ -76,9 +69,17 @@ class CustomerNotificationService {
     }
   }
 
-  /// Check active unread notification count
+  /// Check active unread notification count (GET /api/notifications/customer/unread-count)
   static Future<int> getUnreadCount() async {
     try {
+      final countRes = await ApiService.get('/notifications/customer/unread-count');
+      if (countRes['success'] == true && countRes['unreadCount'] != null) {
+        final parsed = countRes['unreadCount'] is int
+            ? countRes['unreadCount'] as int
+            : int.tryParse(countRes['unreadCount'].toString());
+        if (parsed != null) return parsed;
+      }
+
       final res = await getCustomerNotifications(filter: 'unread', limit: 1);
       if (res['unreadCount'] is int) {
         return res['unreadCount'] as int;

@@ -15,6 +15,7 @@ class RouteTimelineTile extends StatelessWidget {
   final String station;
   final bool isStart;
   final bool isLast;
+  final int boardingCount;
 
   const RouteTimelineTile({
     super.key,
@@ -22,6 +23,7 @@ class RouteTimelineTile extends StatelessWidget {
     required this.station,
     required this.isStart,
     required this.isLast,
+    this.boardingCount = 0,
   });
 
   @override
@@ -99,17 +101,46 @@ class RouteTimelineTile extends StatelessWidget {
               padding: EdgeInsets.only(bottom: isLast ? 0 : 16),
               child: ConstrainedBox(
                 constraints: const BoxConstraints(minHeight: _slot),
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: Text(
-                    station,
-                    style: const TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.normal,
-                      color: AppColors.textPrimary,
-                      height: 1.25,
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    Expanded(
+                      child: Text(
+                        station,
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.normal,
+                          color: AppColors.textPrimary,
+                          height: 1.25,
+                        ),
+                      ),
                     ),
-                  ),
+                    if (boardingCount > 0) ...[
+                      const SizedBox(width: 8),
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: List.generate(
+                          boardingCount,
+                          (i) => Padding(
+                            padding: EdgeInsets.only(left: i == 0 ? 0 : 3),
+                            child: ClipOval(
+                              child: Image.asset(
+                                'assets/images/user.png',
+                                width: 18,
+                                height: 18,
+                                fit: BoxFit.cover,
+                                errorBuilder: (_, __, ___) => const Icon(
+                                  Icons.person_rounded,
+                                  size: 16,
+                                  color: AppColors.primary,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
                 ),
               ),
             ),

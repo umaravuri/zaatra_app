@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../services/auth_service.dart';
@@ -123,6 +124,16 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     if (name.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Please enter your full name.'), backgroundColor: Colors.red),
+      );
+      return;
+    }
+
+    if (name.length > 15 || !RegExp(r'^[a-zA-Z\s]+$').hasMatch(name)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Name must contain only alphabets (max 15 characters), no numbers or special characters.'),
+          backgroundColor: Colors.red,
+        ),
       );
       return;
     }
@@ -329,6 +340,10 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                     hint: 'Enter full name',
                     controller: _nameController,
                     prefixIcon: Icons.person_outline_rounded,
+                    inputFormatters: [
+                      FilteringTextInputFormatter.allow(RegExp(r'[a-zA-Z\s]')),
+                      LengthLimitingTextInputFormatter(15),
+                    ],
                   ),
 
                   const SizedBox(height: 20),

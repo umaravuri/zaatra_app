@@ -6,6 +6,7 @@ import '../models/stay/saved_guest_details.dart';
 import '../models/stay/stay_availability.dart';
 import '../models/stay/stay_booking_result.dart';
 import '../models/stay/stay_booking_session.dart';
+import '../models/stay/stay_event_booking_details.dart';
 import '../models/stay/stay_filters.dart';
 import '../models/stay/stay_json.dart';
 import '../models/stay/stay_quote.dart';
@@ -156,9 +157,47 @@ class CustomerStayService {
   // STAY NEGOTIATION, REQUEST CHANGE, COUPONS & SUMMARY APIs
   // =========================================================================
 
-  /// Screen 1: `GET /api/bookings/:id/stay-details`
+  /// Screen 1: `GET /api/bookings/:id/stay-details` (pre-booking SLA / negotiation).
   static Future<Map<String, dynamic>> getStayDetails(String bookingId) async {
     return ApiService.get('/bookings/${Uri.encodeComponent(bookingId.trim())}/stay-details');
+  }
+
+  /// Canonical post-booking details for both Stay and Event: `GET /api/bookings/:id/details`.
+  static Future<StayResult<StayEventBookingDetails>> getBookingDetails(
+    String bookingId,
+  ) async {
+    final res = await ApiService.get(
+      '/bookings/${Uri.encodeComponent(bookingId.trim())}/details',
+    );
+    if (res['success'] != true || res['booking'] is! Map) {
+      return StayResult.fail(
+        _msg(res, 'Could not load booking details.'),
+        statusCode: res['statusCode'] as int?,
+      );
+    }
+    return StayResult.ok(
+      StayEventBookingDetails.fromJson(
+        Map<String, dynamic>.from(res['booking'] as Map),
+      ),
+    );
+  }
+
+  /// `GET /api/bookings/:bookingId/cancellation-preview` (Stay, Event & Ride).
+  static Future<Map<String, dynamic>> getCancellationPreview(String bookingId) async {
+    return ApiService.get(
+      '/bookings/${Uri.encodeComponent(bookingId.trim())}/cancellation-preview',
+    );
+  }
+
+  /// `POST /api/bookings/:bookingId/cancel` (Stay, Event & Ride).
+  static Future<Map<String, dynamic>> cancelBooking(
+    String bookingId, {
+    String reason = '',
+  }) async {
+    return ApiService.post(
+      '/bookings/${Uri.encodeComponent(bookingId.trim())}/cancel',
+      {if (reason.trim().isNotEmpty) 'reason': reason.trim()},
+    );
   }
 
   /// Screen 2A: `GET /api/bookings/:id/host-chat`

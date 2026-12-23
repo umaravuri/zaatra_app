@@ -12,6 +12,7 @@ import 'driver_home_dashboard_screen_83.dart';
 import 'driver_my_ride_screen_30.dart';
 import 'driver_ratings_reviews_screen_113.dart';
 import 'driver_ride_start_details_screen_88.dart';
+import 'driver_trip_preparation_screen_37.dart';
 import 'driver_trip_shared_screen_94.dart';
 
 class DriverRideManagementScreen extends StatefulWidget {
@@ -692,7 +693,7 @@ class _DriverRideManagementScreenState extends State<DriverRideManagementScreen>
                     ],
                     Expanded(
                       child: OutlinedButton(
-                        onPressed: () {
+                        onPressed: () async {
                           if (_selectedTabIndex == 2) {
                             Navigator.push(
                               context,
@@ -700,6 +701,28 @@ class _DriverRideManagementScreenState extends State<DriverRideManagementScreen>
                                 builder: (context) => DriverRatingsReviewsScreen(rideId: rideId),
                               ),
                             );
+                            return;
+                          }
+                          if (_selectedTabIndex == 1) {
+                            await Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (context) => DriverTripPreparationScreen(
+                                  rideData: {
+                                    ...ride,
+                                    if (!ride.containsKey('status')) 'status': 'upcoming',
+                                  },
+                                  rideId: rideId,
+                                  origin: from,
+                                  destination: to,
+                                  departureTime: departureTime,
+                                  totalDistance: distanceStr,
+                                ),
+                              ),
+                            );
+                            if (mounted) {
+                              _fetchRides();
+                            }
                             return;
                           }
                           Navigator.push(
@@ -711,7 +734,7 @@ class _DriverRideManagementScreenState extends State<DriverRideManagementScreen>
                                   if (!ride.containsKey('status'))
                                     'status': _selectedTabIndex == 0
                                         ? 'active'
-                                        : (_selectedTabIndex == 1 ? 'upcoming' : (_selectedTabIndex == 2 ? 'completed' : 'cancelled')),
+                                        : (_selectedTabIndex == 2 ? 'completed' : 'cancelled'),
                                 },
                                 rideId: rideId,
                                 origin: from,
@@ -728,7 +751,7 @@ class _DriverRideManagementScreenState extends State<DriverRideManagementScreen>
                           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                         ),
                         child: Text(
-                          startRideButtonText,
+                          _selectedTabIndex == 1 ? 'View' : startRideButtonText,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           textAlign: TextAlign.center,
@@ -738,66 +761,6 @@ class _DriverRideManagementScreenState extends State<DriverRideManagementScreen>
                     ),
                   ],
                 ),
-
-                if (_selectedTabIndex == 1) ...[
-                  const SizedBox(height: 10),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: OutlinedButton.icon(
-                          onPressed: () async {
-                            final res = await Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (context) => DriverEditRideScreen(
-                                  rideData: {
-                                  ...ride,
-                                  if (!ride.containsKey('status'))
-                                    'status': _selectedTabIndex == 0
-                                        ? 'active'
-                                        : (_selectedTabIndex == 1 ? 'upcoming' : (_selectedTabIndex == 2 ? 'completed' : 'cancelled')),
-                                },
-                                  rideId: rideId,
-                                ),
-                              ),
-                            );
-                            if (res != null) {
-                              _fetchRides();
-                            }
-                          },
-                          icon: const Icon(Icons.edit_outlined, size: 16, color: AppColors.primary),
-                          label: const Text(
-                            'Edit Ride',
-                            style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: AppColors.primary),
-                          ),
-                          style: OutlinedButton.styleFrom(
-                            padding: const EdgeInsets.symmetric(vertical: 10),
-                            side: const BorderSide(color: AppColors.primary),
-                            backgroundColor: const Color(0xFFF7F5FE),
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: OutlinedButton.icon(
-                          onPressed: () => _confirmCancelRide(ride),
-                          icon: const Icon(Icons.cancel_outlined, size: 16, color: Colors.red),
-                          label: const Text(
-                            'Cancel Ride',
-                            style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.red),
-                          ),
-                          style: OutlinedButton.styleFrom(
-                            padding: const EdgeInsets.symmetric(vertical: 10),
-                            side: const BorderSide(color: Color(0xFFFFCDD2)),
-                            backgroundColor: const Color(0xFFFFFBFA),
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
               ],
             ),
           ),

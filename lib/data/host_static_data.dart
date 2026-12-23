@@ -934,5 +934,25 @@ class HostStaticData {
     _notificationPrefs.addAll(prefs);
     return {'success': true, 'preferences': Map<String, bool>.from(_notificationPrefs)};
   }
+
+  /// GET /hosts/property-types
+  static Map<String, dynamic> propertyTypes() => {
+        'success': true,
+        'count': 12,
+        'propertyTypes': [
+          {'key': 'hotel', 'name': 'Hotel', 'purpose': 'stay', 'icon': 'hotel', 'iconUrl': '', 'sortOrder': 1, 'isEnabled': true},
+          {'key': 'villa', 'name': 'Villa', 'purpose': 'stay', 'icon': 'villa', 'iconUrl': '', 'sortOrder': 2, 'isEnabled': true},
+          {'key': 'flats', 'name': 'Flats', 'purpose': 'stay', 'icon': 'flats', 'iconUrl': '', 'sortOrder': 3, 'isEnabled': true},
+          {'key': 'room', 'name': 'Room', 'purpose': 'stay', 'icon': 'room', 'iconUrl': '', 'sortOrder': 4, 'isEnabled': true},
+          {'key': 'apartments', 'name': 'Apartments', 'purpose': 'stay', 'icon': 'apartments', 'iconUrl': '', 'sortOrder': 5, 'isEnabled': true},
+          {'key': 'farm_stay', 'name': 'Farm stay', 'purpose': 'stay', 'icon': 'farm_stay', 'iconUrl': '', 'sortOrder': 6, 'isEnabled': true},
+          {'key': 'resort', 'name': 'Resort', 'purpose': 'stay', 'icon': 'resort', 'iconUrl': '', 'sortOrder': 7, 'isEnabled': true},
+          {'key': 'guest_houses', 'name': 'Guest Houses', 'purpose': 'stay', 'icon': 'guest_house', 'iconUrl': '', 'sortOrder': 8, 'isEnabled': true},
+          {'key': 'hall', 'name': 'Hall', 'purpose': 'event', 'icon': 'hall', 'iconUrl': '', 'sortOrder': 9, 'isEnabled': true},
+          {'key': 'convention_hall', 'name': 'Convention Hall', 'purpose': 'event', 'icon': 'convention', 'iconUrl': '', 'sortOrder': 10, 'isEnabled': true},
+          {'key': 'gardens_lawns', 'name': 'Gardens / lawns', 'purpose': 'event', 'icon': 'garden', 'iconUrl': '', 'sortOrder': 11, 'isEnabled': true},
+          {'key': 'function_hall', 'name': 'Function Hall', 'purpose': 'event', 'icon': 'function_hall', 'iconUrl': '', 'sortOrder': 12, 'isEnabled': true},
+        ],
+      };
 }
 

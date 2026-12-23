@@ -120,6 +120,10 @@ class _DriverVehicleInfoScreenState extends State<DriverVehicleInfoScreen> {
       final cleanDigits = phone.toString().replaceAll(RegExp(r'[^0-9]'), '');
       final tenDigits = cleanDigits.length >= 10 ? cleanDigits.substring(cleanDigits.length - 10) : cleanDigits;
 
+      final selectedFuel = (_selectedFuelType != null && _selectedFuelType!.isNotEmpty)
+          ? _selectedFuelType
+          : null;
+
       // 1. Call API 2: POST /api/drivers/vehicle-info (Submit Vehicle Information)
       // Best-effort: registerStep3 below is the authoritative call and is checked.
       try {
@@ -129,6 +133,7 @@ class _DriverVehicleInfoScreenState extends State<DriverVehicleInfoScreen> {
           vehicleModel: vehicleModel,
           vehicleNumberPlate: vehicleNumber,
           vehicleYear: vehicleYear.isNotEmpty ? vehicleYear : null,
+          fuelType: selectedFuel,
         );
       } catch (_) {}
 
@@ -142,6 +147,7 @@ class _DriverVehicleInfoScreenState extends State<DriverVehicleInfoScreen> {
           model: vehicleModel.isNotEmpty ? vehicleModel : null,
           year: vehicleYear.isNotEmpty ? vehicleYear : null,
           vehicleNumberPlate: vehicleNumber.isNotEmpty ? vehicleNumber : null,
+          fuelType: selectedFuel,
         );
       } catch (_) {}
 
@@ -160,6 +166,12 @@ class _DriverVehicleInfoScreenState extends State<DriverVehicleInfoScreen> {
         return;
       }
 
+      // 2. Extract returned auth token and save before legacy updateVehicleInfo sync
+      final token = step3Response['token']?.toString() ?? step3Response['data']?['token']?.toString();
+      if (token != null && token.isNotEmpty) {
+        await prefs.setString('authToken', token);
+      }
+
       // Also sync via legacy updateVehicleInfo as safety net
       try {
         await DriverService.updateVehicleInfo(
@@ -168,14 +180,10 @@ class _DriverVehicleInfoScreenState extends State<DriverVehicleInfoScreen> {
           vehicleModel: vehicleModel.isNotEmpty ? vehicleModel : null,
           vehicleYear: vehicleYear.isNotEmpty ? vehicleYear : null,
           vehicleNumberPlate: vehicleNumber.isNotEmpty ? vehicleNumber : null,
-          fuelType: (_selectedFuelType != null && _selectedFuelType!.isNotEmpty)
-              ? _selectedFuelType
-              : null,
+          fuelType: selectedFuel,
         );
       } catch (_) {}
 
-      // 2. Extract returned auth token and driver profile
-      final token = step3Response['token']?.toString() ?? step3Response['data']?['token']?.toString();
       final rawDriver = step3Response['driver'] is Map ? (step3Response['driver'] as Map<String, dynamic>) : null;
       final userId = rawDriver?['userId']?.toString() ??
           rawDriver?['id']?.toString() ??
@@ -393,8 +401,11 @@ class _DriverVehicleInfoScreenState extends State<DriverVehicleInfoScreen> {
                     label: 'Vehicle Type',
                     hint: 'e.g. Sedan, SUV, Hatchback',
                     controller: _vehicleTypeController,
-                    maxLength: 25,
-                    inputFormatters: [LengthLimitingTextInputFormatter(25)],
+                    maxLength: 15,
+                    inputFormatters: [
+                      FilteringTextInputFormatter.allow(RegExp(r"[a-zA-Z\s]")),
+                      LengthLimitingTextInputFormatter(15),
+                    ],
                   ),
 
                   const SizedBox(height: 18),
@@ -404,8 +415,11 @@ class _DriverVehicleInfoScreenState extends State<DriverVehicleInfoScreen> {
                     label: 'Make',
                     hint: 'e.g. Maruti Suzuki, Hyundai',
                     controller: _makeController,
-                    maxLength: 25,
-                    inputFormatters: [LengthLimitingTextInputFormatter(25)],
+                    maxLength: 15,
+                    inputFormatters: [
+                      FilteringTextInputFormatter.allow(RegExp(r"[a-zA-Z\s]")),
+                      LengthLimitingTextInputFormatter(15),
+                    ],
                   ),
 
                   const SizedBox(height: 18),
@@ -416,7 +430,10 @@ class _DriverVehicleInfoScreenState extends State<DriverVehicleInfoScreen> {
                     hint: 'e.g. Dzire, Swift, Creta',
                     controller: _modelController,
                     maxLength: 25,
-                    inputFormatters: [LengthLimitingTextInputFormatter(25)],
+                    inputFormatters: [
+                      FilteringTextInputFormatter.allow(RegExp(r"[a-zA-Z0-9\s]")),
+                      LengthLimitingTextInputFormatter(25),
+                    ],
                   ),
 
                   const SizedBox(height: 18),

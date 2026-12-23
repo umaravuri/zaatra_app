@@ -67,6 +67,13 @@ class _DriverTripSharedScreenState extends State<DriverTripSharedScreen> {
   String _driverRating = '';
   String _vehicleModel = '';
   String _vehiclePlate = '';
+  bool _isVerified = false;
+  String _rideDistance = '';
+  String _rideDuration = '';
+  String _rideDate = '';
+  String _coveredLength = '';
+  String _liveLocation = '';
+  String _tripNumber = '';
 
   String get _vehicleLine =>
       [_vehicleModel, _vehiclePlate].where((e) => e.trim().isNotEmpty).join(' · ');
@@ -81,6 +88,77 @@ class _DriverTripSharedScreenState extends State<DriverTripSharedScreen> {
     _currentStage = widget.stage ?? _inferStage(widget.tripData);
     _data = widget.tripData ?? {};
     _rideId = (widget.rideId ?? _data?['rideId'] ?? _data?['id'] ?? '').toString();
+    _isVerified = _data?['isVerified'] == true ||
+        _data?['isDriverVerified'] == true ||
+        _data?['driverVerified'] == true ||
+        _data?['isKycVerified'] == true ||
+        (_data?['driver'] is Map &&
+            (_data!['driver']['isVerified'] == true ||
+                _data!['driver']['isKycVerified'] == true));
+    _rideDistance = (_data?['distance'] ??
+            _data?['selectedRoute']?['distanceText'] ??
+            _data?['tripDetails']?['distance'] ??
+            '')
+        .toString()
+        .trim();
+    _rideDuration = (_data?['duration'] ??
+            _data?['selectedRoute']?['durationText'] ??
+            _data?['tripDetails']?['duration'] ??
+            '')
+        .toString()
+        .trim();
+    _coveredLength = (_data?['coveredLength'] ??
+            _data?['distanceCovered'] ??
+            _data?['coveredDistance'] ??
+            _data?['liveTracking']?['distanceCovered'] ??
+            '')
+        .toString()
+        .trim();
+    _liveLocation = (_data?['liveLocation'] ??
+            _data?['currentLocation'] ??
+            _data?['liveTracking']?['currentLocation'] ??
+            _data?['liveTracking']?['locationName'] ??
+            '')
+        .toString()
+        .trim();
+    final rawTripNo = _data?['tripNumber'] ??
+        _data?['tripNo'] ??
+        _data?['driverTrips'] ??
+        _data?['tripDetails']?['tripNumber'] ??
+        _data?['tripDetails']?['tripNo'];
+    if (rawTripNo != null && rawTripNo.toString().trim().isNotEmpty && rawTripNo.toString() != '0') {
+      final t = rawTripNo.toString().trim();
+      _tripNumber = t.startsWith('#') ? t : '#$t';
+    }
+    _rideDate = _formatRideDate(
+      _data?['dateDisplay'] ??
+          _data?['departureDate'] ??
+          _data?['departs'] ??
+          _data?['date'] ??
+          _data?['scheduledDate'],
+    );
+    _vehicleModel = (_data?['vehicle'] ??
+            _data?['vehicleModel'] ??
+            _data?['tripDetails']?['vehicle'] ??
+            '')
+        .toString()
+        .trim();
+    _vehiclePlate = (_data?['vehicleNumberPlate'] ??
+            _data?['vehicleNumber'] ??
+            _data?['numberPlate'] ??
+            _data?['tripDetails']?['vehicleNumberPlate'] ??
+            '')
+        .toString()
+        .trim();
+    final rawRating = _data?['driverRating'] ??
+        _data?['rating'] ??
+        (_data?['driver'] is Map ? _data!['driver']['rating'] : null);
+    if (rawRating != null && rawRating.toString().trim().isNotEmpty) {
+      final parsed = double.tryParse(rawRating.toString());
+      if (parsed != null && parsed > 0) {
+        _driverRating = parsed.toStringAsFixed(1);
+      }
+    }
     _screenTitle = _getStageTitle(_currentStage);
     _badge = widget.statusBadge ?? _data?['statusBadge'] ?? (_currentStage == 'during_ride' ? 'On Trip' : 'Seats Open');
     
@@ -158,8 +236,8 @@ class _DriverTripSharedScreenState extends State<DriverTripSharedScreen> {
           if (savedRating.isNotEmpty) _driverRating = savedRating;
 
           _heroCard ??= {
-            'category': 'Zaatra Go',
-            'categoryTitle': 'Zaatra Go',
+            'category': 'ZAATRA RIDE',
+            'categoryTitle': 'ZAATRA RIDE',
             'vehicleSpecs': _vehicleLine,
             'vehicleModel': _vehicleModel,
             'vehicleNumberPlate': _vehiclePlate,
@@ -387,6 +465,107 @@ class _DriverTripSharedScreenState extends State<DriverTripSharedScreen> {
           }
           if (res['heroCard'] is Map) {
             _heroCard = Map<String, dynamic>.from(res['heroCard']);
+            final h = _heroCard!;
+            final hPlate = (h['vehicleNumberPlate'] ?? h['vehicleNumber'] ?? '').toString().trim();
+            if (hPlate.isNotEmpty) _vehiclePlate = hPlate;
+            final hModel = (h['vehicleModel'] ?? h['vehicle'] ?? '').toString().trim();
+            if (hModel.isNotEmpty) _vehicleModel = hModel;
+            final hRating = h['driverRating'];
+            if (hRating != null) {
+              final p = double.tryParse(hRating.toString());
+              if (p != null && p > 0) _driverRating = p.toStringAsFixed(1);
+            }
+            if (h['isVerified'] == true || h['isDriverVerified'] == true) {
+              _isVerified = true;
+            }
+          }
+          if (res['isVerified'] == true ||
+              res['isDriverVerified'] == true ||
+              res['driverVerified'] == true ||
+              res['isKycVerified'] == true ||
+              (res['driver'] is Map &&
+                  (res['driver']['isVerified'] == true ||
+                      res['driver']['isKycVerified'] == true))) {
+            _isVerified = true;
+          }
+          final resDist = (res['distance'] ??
+                  res['selectedRoute']?['distanceText'] ??
+                  res['tripDetails']?['distance'] ??
+                  '')
+              .toString()
+              .trim();
+          if (resDist.isNotEmpty) _rideDistance = resDist;
+          final resDur = (res['duration'] ??
+                  res['selectedRoute']?['durationText'] ??
+                  res['tripDetails']?['duration'] ??
+                  '')
+              .toString()
+              .trim();
+          if (resDur.isNotEmpty) _rideDuration = resDur;
+          final resCovered = (res['coveredLength'] ??
+                  res['distanceCovered'] ??
+                  res['coveredDistance'] ??
+                  res['liveTracking']?['distanceCovered'] ??
+                  res['pickupProgression']?['coveredLength'] ??
+                  '')
+              .toString()
+              .trim();
+          if (resCovered.isNotEmpty) _coveredLength = resCovered;
+          final resLiveLoc = (res['liveLocation'] ??
+                  res['currentLocation'] ??
+                  res['liveTracking']?['currentLocation'] ??
+                  res['liveTracking']?['locationName'] ??
+                  res['pickupProgression']?['currentLocation'] ??
+                  '')
+              .toString()
+              .trim();
+          if (resLiveLoc.isNotEmpty) _liveLocation = resLiveLoc;
+          final resTripNo = res['tripNumber'] ??
+              res['tripNo'] ??
+              res['driverTrips'] ??
+              res['tripDetails']?['tripNumber'] ??
+              res['tripDetails']?['tripNo'];
+          if (resTripNo != null && resTripNo.toString().trim().isNotEmpty && resTripNo.toString() != '0') {
+            final t = resTripNo.toString().trim();
+            _tripNumber = t.startsWith('#') ? t : '#$t';
+          }
+          final resDate = _formatRideDate(
+            res['dateDisplay'] ??
+                res['tripDetails']?['dateDisplay'] ??
+                res['departureDate'] ??
+                res['tripDetails']?['departureDate'] ??
+                res['departs'] ??
+                res['date'],
+          );
+          if (resDate.isNotEmpty) _rideDate = resDate;
+          final resPlate = (res['vehicleNumberPlate'] ??
+                  res['tripDetails']?['vehicleNumberPlate'] ??
+                  res['vehicleNumber'] ??
+                  '')
+              .toString()
+              .trim();
+          if (resPlate.isNotEmpty) _vehiclePlate = resPlate;
+          final resModel = (res['vehicle'] ??
+                  res['vehicleModel'] ??
+                  res['tripDetails']?['vehicle'] ??
+                  '')
+              .toString()
+              .trim();
+          if (resModel.isNotEmpty) _vehicleModel = resModel;
+          final resFuel = res['tripDetails']?['fuelContributionFormatted'] ??
+              res['fuelContribution'] ??
+              res['fuelSaved'] ??
+              res['price'];
+          if (resFuel != null && resFuel.toString().trim().isNotEmpty && resFuel.toString() != '0') {
+            final s = resFuel.toString().trim();
+            _fuel = s.startsWith('₹') ? s : '₹$s';
+          }
+          final resRating = res['driverRating'] ??
+              res['tripDetails']?['driverRating'] ??
+              (res['driver'] is Map ? res['driver']['rating'] : null);
+          if (resRating != null) {
+            final p = double.tryParse(resRating.toString());
+            if (p != null && p > 0) _driverRating = p.toStringAsFixed(1);
           }
           if (res['statusCard'] is Map) {
             _statusCard = Map<String, dynamic>.from(res['statusCard']);
@@ -553,20 +732,83 @@ class _DriverTripSharedScreenState extends State<DriverTripSharedScreen> {
 
   String _shareUrl() => TripCardShare.urlFor(_rideId);
 
+  String _formatRideDate(dynamic raw) {
+    final s = (raw ?? '').toString().trim();
+    if (s.isEmpty) return '';
+    final parsed = DateTime.tryParse(s);
+    if (parsed != null) {
+      final local = parsed.toLocal();
+      const months = [
+        'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+        'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+      ];
+      return '${local.day.toString().padLeft(2, '0')} ${months[local.month - 1]} ${local.year}';
+    }
+    return s;
+  }
+
+  String get _rideLengthText =>
+      [_rideDistance, _rideDuration].where((e) => e.trim().isNotEmpty).join(' · ');
+
+  String get _fuelSavedFormatted {
+    final digits = _fuel.replaceAll(RegExp(r'[^0-9.]'), '').trim();
+    if (digits.isEmpty) return '';
+    final clean = digits.endsWith('.0') ? digits.substring(0, digits.length - 2) : digits;
+    return 'Rs $clean/-';
+  }
+
+  String get _nextPickupLocationText {
+    final np = _nextPickup ?? _pickupProgression?['nextPickup'];
+    if (np is Map) {
+      final loc = (np['location'] ?? np['name'] ?? '').toString().trim();
+      final eta = (np['eta'] ?? '').toString().trim();
+      if (loc.isNotEmpty) {
+        return eta.isNotEmpty ? '$loc ($eta)' : loc;
+      }
+    }
+    return '';
+  }
+
+  String get _coTravelersCountText {
+    final bookedCount = _seats.where((s) => s['isBooked'] == true).length;
+    final count = _totalPassenger?['count'] ?? bookedCount;
+    return count.toString();
+  }
+
   /// Builds the data for the purple trip card from what this screen already holds.
   /// Anything unknown is left empty so the card omits it.
   TripShareCardData _buildShareCardData() {
     var eta = (_statusCard?['estimateArrival']?['time'] ?? _data?['arrivalTime'] ?? '').toString();
     final status = TripCardShare.statusForStage(_currentStage);
+    final isBeforeRide = _currentStage == 'before_ride';
+    final isDuringRide = _currentStage == 'during_ride';
+    final isCompleted = _currentStage == 'summary';
     return TripCardShare.buildData(
       driverName: _driver,
       vehicleLine: _vehicleLine,
+      vehicleNumber: _vehiclePlate,
       rating: _driverRating,
+      isVerified: _isVerified,
+      rideId: (_rideId ?? '').trim(),
+      rideDate: isCompleted ? '' : _rideDate,
+      rideLength: isBeforeRide ? _rideLengthText : '',
+      coveredLength: isDuringRide ? (_coveredLength.isNotEmpty ? _coveredLength : _rideDistance) : '',
+      liveLocation: isDuringRide ? _liveLocation : '',
+      nextPickupLocation: isDuringRide ? _nextPickupLocationText : '',
+      distanceLabel: isCompleted ? _rideDistance : '',
+      durationLabel: isCompleted ? _rideDuration : '',
+      tripNumber: isCompleted ? _tripNumber : '',
+      coTravelersCount: isCompleted ? _coTravelersCountText : '',
+      fuelContribution: isCompleted ? '' : _fuel,
+      fuelSaved: isCompleted ? _fuelSavedFormatted : '',
       timeline: _timeline,
-      seats: _seats,
-      estimatedArrival: eta,
+      seats: isCompleted ? const [] : _seats,
+      showSeats: !isCompleted,
+      estimatedArrival: isCompleted ? '' : eta,
       statusLabel: status.label,
       statusColor: status.color,
+      sloganPrimary: isBeforeRide ? 'Seats open' : '',
+      sloganSecondary: (isBeforeRide || isDuringRide) ? 'Book a seat on Zaatra' : '',
     );
   }
 
@@ -783,19 +1025,32 @@ class _DriverTripSharedScreenState extends State<DriverTripSharedScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        // Header Pill "Seats Open"
+        // Header Pill "ZAATRA RIDE · Seats Open"
         Container(
           width: double.infinity,
-          padding: const EdgeInsets.symmetric(vertical: 14),
+          padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 14),
           decoration: BoxDecoration(
             color: const Color(0xFFF7F5FE),
             borderRadius: BorderRadius.circular(14),
           ),
-          child: Center(
-            child: Text(
-              _badge,
-              style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: AppColors.textPrimary),
-            ),
+          child: Column(
+            children: [
+              const Text(
+                'ZAATRA RIDE',
+                style: TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: 0.6,
+                  color: AppColors.primary,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                '$_badge · Book a seat on Zaatra',
+                textAlign: TextAlign.center,
+                style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: AppColors.textPrimary),
+              ),
+            ],
           ),
         ),
 
@@ -891,20 +1146,66 @@ class _DriverTripSharedScreenState extends State<DriverTripSharedScreen> {
 
         // Trip info rows: each one only when its value is known
         if (_driverInfoText.isNotEmpty) ...[
-          _buildInfoRow(
-            icon: Icons.person_outline_rounded,
-            iconBg: const Color(0xFFF3EDF7),
-            iconColor: AppColors.primary,
-            text: _driverInfoText,
+          Row(
+            children: [
+              Expanded(
+                child: _buildInfoRow(
+                  icon: Icons.person_outline_rounded,
+                  iconBg: const Color(0xFFF3EDF7),
+                  iconColor: AppColors.primary,
+                  text: _driverInfoText,
+                ),
+              ),
+              if (_isVerified) ...[
+                const SizedBox(width: 6),
+                const Icon(Icons.verified_rounded, color: Color(0xFF16A34A), size: 18),
+              ],
+            ],
           ),
           const SizedBox(height: 16),
         ],
-        if (_scheduleText.isNotEmpty) ...[
+        if (_driverRating.isNotEmpty) ...[
+          _buildInfoRow(
+            icon: Icons.star_rounded,
+            iconBg: const Color(0xFFFFF8E1),
+            iconColor: const Color(0xFFF59E0B),
+            text: 'Rating : $_driverRating',
+          ),
+          const SizedBox(height: 16),
+        ],
+        if ((_rideId ?? '').trim().isNotEmpty) ...[
+          _buildInfoRow(
+            icon: Icons.confirmation_number_outlined,
+            iconBg: const Color(0xFFF3EDF7),
+            iconColor: AppColors.primary,
+            text: 'Ride ID : $_rideId',
+          ),
+          const SizedBox(height: 16),
+        ],
+        if (_rideDate.isNotEmpty || _scheduleText.isNotEmpty) ...[
           _buildInfoRow(
             icon: Icons.access_time_rounded,
             iconBg: const Color(0xFFF3EDF7),
             iconColor: AppColors.primary,
-            text: 'Date & Time : $_scheduleText',
+            text: 'Date of Ride : ${_rideDate.isNotEmpty ? _rideDate : _scheduleText}',
+          ),
+          const SizedBox(height: 16),
+        ],
+        if (_rideLengthText.isNotEmpty) ...[
+          _buildInfoRow(
+            icon: Icons.route_rounded,
+            iconBg: const Color(0xFFF3EDF7),
+            iconColor: AppColors.primary,
+            text: 'Length of Ride : $_rideLengthText',
+          ),
+          const SizedBox(height: 16),
+        ],
+        if (_fuel.isNotEmpty) ...[
+          _buildInfoRow(
+            icon: Icons.local_gas_station_rounded,
+            iconBg: const Color(0xFFF3EDF7),
+            iconColor: AppColors.primary,
+            text: 'Fuel Contribution : $_fuel',
           ),
           const SizedBox(height: 16),
         ],
@@ -913,7 +1214,9 @@ class _DriverTripSharedScreenState extends State<DriverTripSharedScreen> {
             icon: Icons.directions_car_outlined,
             iconBg: const Color(0xFFF3EDF7),
             iconColor: AppColors.primary,
-            text: _vehicleLine,
+            text: _vehiclePlate.isNotEmpty && !_vehicleLine.contains(_vehiclePlate)
+                ? '$_vehicleLine · $_vehiclePlate'
+                : _vehicleLine,
           ),
           const SizedBox(height: 16),
         ],
@@ -1167,13 +1470,100 @@ class _DriverTripSharedScreenState extends State<DriverTripSharedScreen> {
 
         // Trip Info (only when known)
         if (_driverInfoText.isNotEmpty) ...[
+          Row(
+            children: [
+              Expanded(
+                child: _buildInfoRow(
+                  icon: Icons.person_outline_rounded,
+                  iconBg: const Color(0xFFF3EDF7),
+                  iconColor: AppColors.primary,
+                  text: _driverInfoText,
+                ),
+              ),
+              if (_isVerified) ...[
+                const SizedBox(width: 6),
+                const Icon(Icons.verified_rounded, color: Color(0xFF16A34A), size: 18),
+              ],
+            ],
+          ),
+          const SizedBox(height: 14),
+        ],
+        if (_driverRating.isNotEmpty) ...[
           _buildInfoRow(
-            icon: Icons.person_outline_rounded,
+            icon: Icons.star_rounded,
+            iconBg: const Color(0xFFFFF8E1),
+            iconColor: const Color(0xFFF59E0B),
+            text: 'Rating : $_driverRating',
+          ),
+          const SizedBox(height: 14),
+        ],
+        if ((_rideId ?? '').trim().isNotEmpty) ...[
+          _buildInfoRow(
+            icon: Icons.confirmation_number_outlined,
             iconBg: const Color(0xFFF3EDF7),
             iconColor: AppColors.primary,
-            text: _driverInfoText,
+            text: 'Ride ID : $_rideId',
           ),
+          const SizedBox(height: 14),
         ],
+        if (_rideDate.isNotEmpty) ...[
+          _buildInfoRow(
+            icon: Icons.calendar_today_rounded,
+            iconBg: const Color(0xFFF3EDF7),
+            iconColor: AppColors.primary,
+            text: 'Date of Ride : $_rideDate',
+          ),
+          const SizedBox(height: 14),
+        ],
+        if (_coveredLength.isNotEmpty || _rideDistance.isNotEmpty) ...[
+          _buildInfoRow(
+            icon: Icons.route_rounded,
+            iconBg: const Color(0xFFF3EDF7),
+            iconColor: AppColors.primary,
+            text: 'Covered Length : ${_coveredLength.isNotEmpty ? _coveredLength : _rideDistance}',
+          ),
+          const SizedBox(height: 14),
+        ],
+        if (_liveLocation.isNotEmpty) ...[
+          _buildInfoRow(
+            icon: Icons.my_location_rounded,
+            iconBg: const Color(0xFFE8F5E9),
+            iconColor: const Color(0xFF16A34A),
+            text: 'Live Now : $_liveLocation',
+          ),
+          const SizedBox(height: 14),
+        ],
+        if (_fuel.isNotEmpty) ...[
+          _buildInfoRow(
+            icon: Icons.local_gas_station_rounded,
+            iconBg: const Color(0xFFF3EDF7),
+            iconColor: AppColors.primary,
+            text: 'Fuel Contribution : $_fuel',
+          ),
+          const SizedBox(height: 14),
+        ],
+        if (_vehiclePlate.isNotEmpty) ...[
+          _buildInfoRow(
+            icon: Icons.directions_car_outlined,
+            iconBg: const Color(0xFFF3EDF7),
+            iconColor: AppColors.primary,
+            text: 'Vehicle No : $_vehiclePlate',
+          ),
+          const SizedBox(height: 14),
+        ],
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 14),
+          decoration: BoxDecoration(
+            color: const Color(0xFFF3EEFF),
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: const Text(
+            'Book a seat on Zaatra',
+            textAlign: TextAlign.center,
+            style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: AppColors.primary),
+          ),
+        ),
 
         const SizedBox(height: 30),
 
@@ -1210,7 +1600,7 @@ class _DriverTripSharedScreenState extends State<DriverTripSharedScreen> {
   // ==========================================
   Widget _buildSummaryContent({bool isModal = false}) {
     final hero = _heroCard ?? {
-      'category': 'Zaatra Go',
+      'category': 'ZAATRA RIDE',
       'vehicleSpecs': _vehicleLine,
       'driverName': _driver,
       'driverRatingDisplay': _driverRating.isEmpty ? 'Driver' : 'Driver · ★ $_driverRating',
@@ -1276,7 +1666,7 @@ class _DriverTripSharedScreenState extends State<DriverTripSharedScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    hero['category'] ?? 'Zaatra Go',
+                    hero['category'] ?? 'ZAATRA RIDE',
                     style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: AppColors.textPrimary),
                   ),
                   const SizedBox(height: 3),
@@ -1364,43 +1754,98 @@ class _DriverTripSharedScreenState extends State<DriverTripSharedScreen> {
 
         const SizedBox(height: 20),
 
-        // 4. Total Passenger Header & Pill (Matching 96.png)
-        const Text(
-          'Total Passenger',
-          style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: AppColors.textPrimary),
-        ),
-        const SizedBox(height: 8),
+        // 4. Completed Trip Summary Metrics (Co Travellers only — no Seats Available)
         Container(
           width: double.infinity,
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
-            color: const Color(0xFFF3F4F6),
-            borderRadius: BorderRadius.circular(12),
+            color: const Color(0xFFF8F6FD),
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: const Color(0xFFE4DDF4)),
           ),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              if ((_rideId ?? '').trim().isNotEmpty) ...[
+                _buildInfoRow(
+                  icon: Icons.confirmation_number_outlined,
+                  iconBg: const Color(0xFFF3EDF7),
+                  iconColor: AppColors.primary,
+                  text: 'Ride ID : $_rideId',
+                ),
+                const SizedBox(height: 10),
+              ],
+              if (_tripNumber.isNotEmpty) ...[
+                _buildInfoRow(
+                  icon: Icons.tag_rounded,
+                  iconBg: const Color(0xFFF3EDF7),
+                  iconColor: AppColors.primary,
+                  text: 'Trip No : $_tripNumber',
+                ),
+                const SizedBox(height: 10),
+              ],
+              if (_rideDistance.isNotEmpty) ...[
+                _buildInfoRow(
+                  icon: Icons.route_rounded,
+                  iconBg: const Color(0xFFF3EDF7),
+                  iconColor: AppColors.primary,
+                  text: 'Distance : $_rideDistance',
+                ),
+                const SizedBox(height: 10),
+              ],
+              if (_rideDuration.isNotEmpty) ...[
+                _buildInfoRow(
+                  icon: Icons.schedule_rounded,
+                  iconBg: const Color(0xFFF3EDF7),
+                  iconColor: AppColors.primary,
+                  text: 'Time : $_rideDuration',
+                ),
+                const SizedBox(height: 10),
+              ],
+              if (_driverRating.isNotEmpty) ...[
+                _buildInfoRow(
+                  icon: Icons.star_rounded,
+                  iconBg: const Color(0xFFFFF8E1),
+                  iconColor: const Color(0xFFF59E0B),
+                  text: 'Rating : $_driverRating',
+                ),
+                const SizedBox(height: 10),
+              ],
+              if (_fuelSavedFormatted.isNotEmpty) ...[
+                _buildInfoRow(
+                  icon: Icons.local_gas_station_rounded,
+                  iconBg: const Color(0xFFE8F5E9),
+                  iconColor: const Color(0xFF16A34A),
+                  text: 'Fuel saved : $_fuelSavedFormatted',
+                ),
+                const SizedBox(height: 10),
+              ],
               Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Container(
-                    width: 22,
-                    height: 22,
-                    decoration: const BoxDecoration(
-                      color: Color(0xFF2E7D32),
-                      shape: BoxShape.circle,
-                    ),
-                    child: const Icon(Icons.person, color: Colors.white, size: 14),
+                  Row(
+                    children: [
+                      Container(
+                        width: 24,
+                        height: 24,
+                        decoration: const BoxDecoration(
+                          color: Color(0xFF2E7D32),
+                          shape: BoxShape.circle,
+                        ),
+                        child: const Icon(Icons.person, color: Colors.white, size: 14),
+                      ),
+                      const SizedBox(width: 10),
+                      const Text(
+                        'Co Travellers',
+                        style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: AppColors.textPrimary),
+                      ),
+                    ],
                   ),
-                  const SizedBox(width: 10),
-                  const Text(
-                    'Co-travelers',
-                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: AppColors.textPrimary),
+                  Text(
+                    '$coTravelers',
+                    style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: AppColors.textPrimary),
                   ),
                 ],
-              ),
-              Text(
-                '$coTravelers',
-                style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: AppColors.textPrimary),
               ),
             ],
           ),

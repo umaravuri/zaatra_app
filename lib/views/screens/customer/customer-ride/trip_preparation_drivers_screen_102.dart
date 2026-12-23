@@ -358,16 +358,17 @@ class _TripPreparationDriversScreenState extends State<TripPreparationDriversScr
                               final isDoorToDoor = driver.rideType == 'door_to_door' || driver.isWholeCarOnly;
                               final count = int.tryParse(widget.passengers.replaceAll(RegExp(r'[^0-9]'), '')) ?? 1;
                               final effectiveSeats = isDoorToDoor ? (driver.totalSeats > 0 ? driver.totalSeats : 4) : (count > 0 ? count : 1);
+                              final wholeCarFare = driver.wholeCarPrice > 0
+                                  ? driver.wholeCarPrice
+                                  : (driver.pricePerSeat * effectiveSeats);
                               final seatsFare = isDoorToDoor
-                                  ? (driver.wholeCarPrice > 0 ? driver.wholeCarPrice : driver.pricePerSeat)
+                                  ? wholeCarFare
                                   : (driver.pricePerSeat * effectiveSeats);
 
                               final priceLabel = isDoorToDoor
-                                  ? (driver.wholeCarPrice > 0
-                                      ? 'Cost Per Ride ₹ ${driver.wholeCarPrice.toStringAsFixed(0)}'
-                                      : (driver.pricePerSeat > 0
-                                          ? 'Cost Per Ride ₹ ${driver.pricePerSeat.toStringAsFixed(0)}'
-                                          : 'Cost Per Ride'))
+                                  ? (wholeCarFare > 0
+                                      ? 'Cost Per Ride ₹ ${wholeCarFare.toStringAsFixed(0)}'
+                                      : 'Cost Per Ride')
                                   : 'Cost Per Seat ₹ ${driver.pricePerSeat.toStringAsFixed(0)}';
 
                               RideBookingSession buildSession() {

@@ -4,7 +4,12 @@ import 'package:flutter/material.dart';
 class TripShareStop {
   final String time;
   final String name;
-  const TripShareStop({required this.time, required this.name});
+  final bool isCompleted;
+  const TripShareStop({
+    required this.time,
+    required this.name,
+    this.isCompleted = false,
+  });
 }
 
 /// One seat tile on the shared trip card.
@@ -19,24 +24,58 @@ class TripShareSeat {
 class TripShareCardData {
   final String driverName;
   final String vehicleLine; // e.g. "White Swift Dzire · TS 09 AB 1234"
+  final String vehicleNumber; // e.g. "TS 09 AB 1234"
   final String rating; // e.g. "4.8"
+  final bool isVerified;
+  final String rideId; // e.g. "RD-2076"
+  final String rideDate; // e.g. "24 Dec 2026"
+  final String rideLength; // e.g. "14.3 km · 39 mins"
+  final String coveredLength; // e.g. "8.4 km covered" (during ride)
+  final String liveLocation; // e.g. "Kukatpally" (during ride)
+  final String nextPickupLocation; // e.g. "Ameerpet Metro" (during ride)
+  final String distanceLabel; // e.g. "212KM" (completed)
+  final String durationLabel; // e.g. "4hr01min" (completed)
+  final String tripNumber; // e.g. "#12" (completed)
+  final String coTravelersCount; // e.g. "3" (completed)
+  final String fuelContribution; // e.g. "₹22"
+  final String fuelSaved; // e.g. "Rs 1320/-" (completed)
   final List<TripShareStop> stops;
   final String estimatedArrival;
-  final String statusLabel; // "On The Way", "Completed", ...
+  final String statusLabel; // "Seats Open", "On The Way", "Completed", ...
   final Color statusColor;
   final List<TripShareSeat> seats;
+  final bool showSeats;
   final String sharedAt;
+  final String sloganPrimary; // e.g. "Seats open"
+  final String sloganSecondary; // e.g. "Book a seat on Zaatra"
 
   const TripShareCardData({
     required this.driverName,
     this.vehicleLine = '',
+    this.vehicleNumber = '',
     this.rating = '',
+    this.isVerified = false,
+    this.rideId = '',
+    this.rideDate = '',
+    this.rideLength = '',
+    this.coveredLength = '',
+    this.liveLocation = '',
+    this.nextPickupLocation = '',
+    this.distanceLabel = '',
+    this.durationLabel = '',
+    this.tripNumber = '',
+    this.coTravelersCount = '',
+    this.fuelContribution = '',
+    this.fuelSaved = '',
     this.stops = const [],
     this.estimatedArrival = '',
     required this.statusLabel,
     this.statusColor = const Color(0xFF1B7F2A),
     this.seats = const [],
+    this.showSeats = true,
     this.sharedAt = '',
+    this.sloganPrimary = '',
+    this.sloganSecondary = '',
   });
 }
 
@@ -192,9 +231,40 @@ class TripShareCard extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Text(
-                'Zaatra Go',
-                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.white),
+              Row(
+                children: [
+                  const Flexible(
+                    child: Text(
+                      'ZAATRA RIDE',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 17,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 0.6,
+                        color: Colors.white,
+                      ),
+                    ),
+                  ),
+                  if (data.rideId.isNotEmpty) ...[
+                    const SizedBox(width: 6),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: 0.2),
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: Text(
+                        data.rideId,
+                        style: const TextStyle(
+                          fontSize: 9.5,
+                          fontWeight: FontWeight.bold,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
               ),
               if (data.vehicleLine.isNotEmpty) ...[
                 const SizedBox(height: 3),
@@ -202,34 +272,61 @@ class TripShareCard extends StatelessWidget {
                   data.vehicleLine,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 10, color: Colors.white.withValues(alpha: 0.85)),
+                  style: TextStyle(fontSize: 10.5, color: Colors.white.withValues(alpha: 0.9)),
                 ),
               ],
               if (data.driverName.isNotEmpty) ...[
                 const SizedBox(height: 3),
-                RichText(
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  text: TextSpan(
-                    style: const TextStyle(fontSize: 12, color: Colors.white, decoration: TextDecoration.none),
-                    children: [
-                      const TextSpan(text: 'Driver : '),
-                      TextSpan(text: data.driverName, style: const TextStyle(fontWeight: FontWeight.bold)),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Flexible(
+                      child: RichText(
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        text: TextSpan(
+                          style: const TextStyle(fontSize: 12, color: Colors.white, decoration: TextDecoration.none),
+                          children: [
+                            const TextSpan(text: 'Driver : '),
+                            TextSpan(text: data.driverName, style: const TextStyle(fontWeight: FontWeight.bold)),
+                          ],
+                        ),
+                      ),
+                    ),
+                    if (data.isVerified) ...[
+                      const SizedBox(width: 4),
+                      const Icon(Icons.verified_rounded, color: Color(0xFF4ADE80), size: 14),
                     ],
-                  ),
+                  ],
                 ),
               ],
-              if (data.rating.isNotEmpty) ...[
+              if (data.rating.isNotEmpty || data.vehicleNumber.isNotEmpty) ...[
                 const SizedBox(height: 3),
                 Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const Icon(Icons.star_rounded, color: Color(0xFFFFC107), size: 15),
-                    const SizedBox(width: 3),
-                    Text(
-                      data.rating,
-                      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.white),
-                    ),
+                    if (data.rating.isNotEmpty) ...[
+                      const Icon(Icons.star_rounded, color: Color(0xFFFFC107), size: 14),
+                      const SizedBox(width: 2),
+                      Text(
+                        data.rating,
+                        style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold, color: Colors.white),
+                      ),
+                    ],
+                    if (data.rating.isNotEmpty && data.vehicleNumber.isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 6),
+                        child: Text('·', style: TextStyle(color: Colors.white.withValues(alpha: 0.7), fontWeight: FontWeight.bold)),
+                      ),
+                    if (data.vehicleNumber.isNotEmpty)
+                      Flexible(
+                        child: Text(
+                          data.vehicleNumber,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: Colors.white),
+                        ),
+                      ),
                   ],
                 ),
               ],
@@ -297,7 +394,7 @@ class TripShareCard extends StatelessWidget {
                   left: 0,
                   right: 0,
                   height: slot,
-                  child: Center(child: _marker(isLast: isLast)),
+                  child: Center(child: _marker(isLast: isLast, isCompleted: stop.isCompleted)),
                 ),
               ],
             ),
@@ -330,7 +427,15 @@ class TripShareCard extends StatelessWidget {
     );
   }
 
-  Widget _marker({required bool isLast}) {
+  Widget _marker({required bool isLast, bool isCompleted = false}) {
+    if (isCompleted) {
+      return Container(
+        width: 20,
+        height: 20,
+        decoration: const BoxDecoration(color: Color(0xFF22C55E), shape: BoxShape.circle),
+        child: const Icon(Icons.check_rounded, color: Colors.white, size: 13),
+      );
+    }
     if (isLast) {
       return Container(
         width: 20,
@@ -421,7 +526,61 @@ class TripShareCard extends StatelessWidget {
               ],
             ),
           ),
-          if (data.seats.isNotEmpty) ...[
+          if (data.rideDate.isNotEmpty ||
+              data.rideLength.isNotEmpty ||
+              data.coveredLength.isNotEmpty ||
+              data.liveLocation.isNotEmpty ||
+              data.nextPickupLocation.isNotEmpty ||
+              data.distanceLabel.isNotEmpty ||
+              data.durationLabel.isNotEmpty ||
+              data.tripNumber.isNotEmpty ||
+              data.coTravelersCount.isNotEmpty ||
+              data.fuelContribution.isNotEmpty ||
+              data.fuelSaved.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              decoration: BoxDecoration(
+                color: const Color(0xFFF8F6FD),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: _edge),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  for (final row in <({IconData icon, String label, String value})>[
+                    if (data.rideDate.isNotEmpty)
+                      (icon: Icons.calendar_today_rounded, label: 'Date of Ride', value: data.rideDate),
+                    if (data.tripNumber.isNotEmpty)
+                      (icon: Icons.tag_rounded, label: 'Trip No', value: data.tripNumber),
+                    if (data.distanceLabel.isNotEmpty)
+                      (icon: Icons.route_rounded, label: 'Distance', value: data.distanceLabel),
+                    if (data.durationLabel.isNotEmpty)
+                      (icon: Icons.schedule_rounded, label: 'Time', value: data.durationLabel),
+                    if (data.coveredLength.isNotEmpty)
+                      (icon: Icons.route_rounded, label: 'Covered Length', value: data.coveredLength),
+                    if (data.coveredLength.isEmpty && data.distanceLabel.isEmpty && data.rideLength.isNotEmpty)
+                      (icon: Icons.route_rounded, label: 'Length of Ride', value: data.rideLength),
+                    if (data.liveLocation.isNotEmpty)
+                      (icon: Icons.my_location_rounded, label: 'Live Now', value: data.liveLocation),
+                    if (data.nextPickupLocation.isNotEmpty)
+                      (icon: Icons.location_on_rounded, label: 'Next Pickup', value: data.nextPickupLocation),
+                    if (data.coTravelersCount.isNotEmpty)
+                      (icon: Icons.people_rounded, label: 'Co Travellers', value: data.coTravelersCount),
+                    if (data.fuelSaved.isNotEmpty)
+                      (icon: Icons.local_gas_station_rounded, label: 'Fuel saved', value: data.fuelSaved),
+                    if (data.fuelSaved.isEmpty && data.fuelContribution.isNotEmpty)
+                      (icon: Icons.local_gas_station_rounded, label: 'Fuel Contribution', value: data.fuelContribution),
+                  ].asMap().entries) ...[
+                    if (row.key > 0) const SizedBox(height: 6),
+                    _metaRow(row.value.icon, row.value.label, row.value.value),
+                  ],
+                ],
+              ),
+            ),
+          ],
+          if (data.showSeats && data.seats.isNotEmpty) ...[
             const SizedBox(height: 16),
             const Text('Seats Available', style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: _ink)),
             const SizedBox(height: 12),
@@ -446,8 +605,69 @@ class TripShareCard extends StatelessWidget {
               ),
             ),
           ],
+          if (data.sloganPrimary.isNotEmpty || data.sloganSecondary.isNotEmpty) ...[
+            const SizedBox(height: 14),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              decoration: BoxDecoration(
+                color: _lavender,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: const Color(0xFFD9CFFA)),
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (data.sloganPrimary.isNotEmpty)
+                    Text(
+                      data.sloganPrimary,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.bold,
+                        color: _purpleTop,
+                      ),
+                    ),
+                  if (data.sloganSecondary.isNotEmpty) ...[
+                    if (data.sloganPrimary.isNotEmpty) const SizedBox(height: 2),
+                    Text(
+                      data.sloganSecondary,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w600,
+                        color: _ink,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ],
         ],
       ),
+    );
+  }
+
+  Widget _metaRow(IconData icon, String label, String value) {
+    return Row(
+      children: [
+        Icon(icon, size: 14, color: _purpleTop),
+        const SizedBox(width: 8),
+        Text(
+          '$label: ',
+          style: const TextStyle(fontSize: 11, color: _muted, fontWeight: FontWeight.w500),
+        ),
+        Expanded(
+          child: Text(
+            value,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            textAlign: TextAlign.right,
+            style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold, color: _ink),
+          ),
+        ),
+      ],
     );
   }
 

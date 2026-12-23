@@ -15,6 +15,7 @@ class DriverRoutePreviewScreen extends StatefulWidget {
   final RouteResult? route;
   final String? date;
   final DateTime? selectedDateTime;
+  final List<DateTime>? selectedDates;
   final String? time;
   final String? seats;
   final String? fare;
@@ -36,6 +37,7 @@ class DriverRoutePreviewScreen extends StatefulWidget {
     this.route,
     this.date,
     this.selectedDateTime,
+    this.selectedDates,
     this.time,
     this.seats,
     this.fare,
@@ -233,8 +235,19 @@ class _DriverRoutePreviewScreenState extends State<DriverRoutePreviewScreen> {
     final displayDistance = _routeResult?.distanceText ?? '--';
     final displayDuration = _routeResult?.durationText ?? '--';
 
+    final apiDates = (widget.selectedDates != null && widget.selectedDates!.isNotEmpty)
+        ? widget.selectedDates!
+            .map((d) => '${d.day.toString().padLeft(2, '0')}-${d.month.toString().padLeft(2, '0')}-${d.year}')
+            .toList()
+        : (widget.selectedDateTime != null
+            ? <String>[
+                '${widget.selectedDateTime!.day.toString().padLeft(2, '0')}-${widget.selectedDateTime!.month.toString().padLeft(2, '0')}-${widget.selectedDateTime!.year}'
+              ]
+            : <String>[]);
+
     final ridePayload = <String, dynamic>{
       if (widget.draftId != null && widget.draftId!.isNotEmpty) 'draftId': widget.draftId,
+      if (apiDates.isNotEmpty) 'dates': apiDates,
       'from': _pickup.formattedAddress.isNotEmpty ? _pickup.formattedAddress : _pickup.name,
       'pickupLocation': _pickup.name,
       'pickupPincode': '',

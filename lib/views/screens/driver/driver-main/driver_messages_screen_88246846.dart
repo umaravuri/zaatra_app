@@ -109,6 +109,7 @@ class _DriverMessagesScreen88246846State extends State<DriverMessagesScreen88246
           conversationId: convId,
           contactName: name,
           contactInitials: initials,
+          contactPhone: (thread['participantPhone'] ?? thread['phone'] ?? '').toString(),
           messagesCount: _messages.length,
           requestsCount: _requests.length,
           isDriver: true,

@@ -562,10 +562,12 @@ class _DriverCustomerPreferencesScreenState extends State<DriverCustomerPreferen
       final Map<String, dynamic> response;
 
       if (resolvedDraftId != null && resolvedDraftId.isNotEmpty) {
+        final rawDates = widget.rideDetails?['dates'];
         final draftPublishPayload = <String, dynamic>{
           if (driverId.isNotEmpty) 'driverId': driverId,
           'driverName': driverName,
           if (phone.isNotEmpty) 'driverPhone': phone,
+          if (rawDates is List && rawDates.isNotEmpty) 'dates': rawDates,
           'bookingMode': _isInstantBooking ? 'instant_booking' : 'review_request',
           'rideType': _isDoorToDoor ? 'door_to_door' : 'shared_ride',
           'acceptDoorToDoor': _isDoorToDoor,
@@ -602,28 +604,22 @@ class _DriverCustomerPreferencesScreenState extends State<DriverCustomerPreferen
                 ? (response['data']['rideId'] ?? response['data']['id'] ?? response['data']['_id'])
                 : null);
 
+        final rideIdsToSync = <String>{};
+        if (response['rides'] is List) {
+          for (final r in response['rides'] as List) {
+            if (r is Map) {
+              final rid = (r['rideId'] ?? r['id'] ?? r['_id'] ?? '').toString().trim();
+              if (rid.isNotEmpty) rideIdsToSync.add(rid);
+            }
+          }
+        }
         if (createdRideId != null && createdRideId.toString().isNotEmpty) {
-          final rideIdStr = createdRideId.toString();
+          rideIdsToSync.add(createdRideId.toString());
+        }
 
-          // Sync preferences via Endpoint 2: PUT /api/rides/:rideId/preferences
-          RideService.saveRidePreferences(
-            rideId: rideIdStr,
-            preferences: {
-              'bookingMode': _isInstantBooking ? 'instant_booking' : 'review_request',
-              'rideType': _isDoorToDoor ? 'door_to_door' : 'shared_ride',
-              'acceptDoorToDoor': _isDoorToDoor,
-              'wholeCarPrice': wholeCarPrice,
-              'smoking': smokingAllowed ? 'allowed' : 'not_allowed',
-              'ac': ac,
-              'usbCharging': usbCharging,
-              'wifi': wifi,
-              'saveForFutureRide': _saveForFuture,
-              'driverPreferences': ridePayload['driverPreferences'],
-              'customerPreferences': ridePayload['customerPreferences'],
-              'rideFeatures': ridePayload['rideFeatures'],
-            },
-          );
-
+        for (final rideIdStr in rideIdsToSync) {
+          // Standard preferences are persisted on every ride during publish;
+          // only dispatch custom preference/feature items if the driver added any.
           // Dispatch Custom Features (API 3)
           for (final f in customFeatureItems) {
             RideService.addCustomPreference(
@@ -660,11 +656,22 @@ class _DriverCustomerPreferencesScreenState extends State<DriverCustomerPreferen
           }
         }
 
+        final publishedCount = (response['count'] is num)
+            ? (response['count'] as num).toInt()
+            : (response['rides'] is List && (response['rides'] as List).isNotEmpty
+                ? (response['rides'] as List).length
+                : (widget.rideDetails?['dates'] is List && (widget.rideDetails!['dates'] as List).isNotEmpty
+                    ? (widget.rideDetails!['dates'] as List).length
+                    : 1));
+        final successText = publishedCount > 1
+            ? '$publishedCount rides published successfully! 🎉'
+            : 'Ride Published Successfully! 🎉';
+
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Ride Published Successfully! 🎉'),
+          SnackBar(
+            content: Text(successText),
             backgroundColor: AppColors.success,
-            duration: Duration(seconds: 2),
+            duration: const Duration(seconds: 2),
           ),
         );
         Navigator.pushAndRemoveUntil(
@@ -728,9 +735,36 @@ class _DriverCustomerPreferencesScreenState extends State<DriverCustomerPreferen
           }
         }
 
+        final errCode = (response['code'] ?? response['error'] ?? '').toString();
+        if (errCode == 'DRAFT_ALREADY_PUBLISHED' || errCode == 'DRAFT_PUBLISH_IN_PROGRESS') {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                response['message']?.toString() ?? 'This ride is already being published.',
+              ),
+              backgroundColor: AppColors.primary,
+              duration: const Duration(seconds: 2),
+            ),
+          );
+          Navigator.pushAndRemoveUntil(
+            context,
+            MaterialPageRoute(builder: (context) => const DriverRideManagementScreen(initialTabIndex: 1)),
+            (route) => route.isFirst,
+          );
+          return;
+        }
+
+        final invalidDates = response['invalidDates'] is List
+            ? (response['invalidDates'] as List).map((e) => e.toString()).where((e) => e.isNotEmpty).toList()
+            : <String>[];
+        final baseErr = response['message']?.toString() ?? 'Failed to publish ride. Please try again.';
+        final fullErr = invalidDates.isNotEmpty && !baseErr.contains(invalidDates.first)
+            ? '$baseErr (${invalidDates.join(', ')})'
+            : baseErr;
+
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(response['message']?.toString() ?? 'Failed to publish ride. Please try again.'),
+            content: Text(fullErr),
             backgroundColor: Colors.red.shade700,
             duration: const Duration(seconds: 4),
           ),

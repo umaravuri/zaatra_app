@@ -124,6 +124,7 @@ class _CustomerMessagesScreenState extends State<CustomerMessagesScreen> {
           conversationId: thread['id']?.toString(),
           contactName: name,
           contactInitials: initials,
+          contactPhone: (thread['driverPhone'] ?? thread['phone'] ?? '').toString(),
           messagesCount: _all.length,
           requestsCount: _requests.length,
           initialMessages: initialMessages,

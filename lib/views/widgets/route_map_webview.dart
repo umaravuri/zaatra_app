@@ -766,9 +766,12 @@ class _RouteMapWebViewState extends State<RouteMapWebView> {
                           children: [
                             Icon(Icons.near_me_rounded, size: 14, color: AppColors.primary),
                             SizedBox(width: 6),
-                            Text(
-                              'Tap map to open Google Maps navigation',
-                              style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: AppColors.primary),
+                            Flexible(
+                              child: Text(
+                                'Tap map to open Google Maps navigation',
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: AppColors.primary),
+                              ),
                             ),
                           ],
                         ),

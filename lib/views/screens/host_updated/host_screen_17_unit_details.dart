@@ -114,6 +114,7 @@ class _HostScreen17UnitDetailsState extends State<HostScreen17UnitDetails> {
   late TextEditingController _safetySecurityController;
   final TextEditingController _cancellationPolicyController = TextEditingController();
   final TextEditingController _childRatesController = TextEditingController();
+  final TextEditingController _couponController = TextEditingController();
   final TextEditingController _singleBedCtrl = TextEditingController(text: '0');
   final TextEditingController _doubleBedCtrl = TextEditingController(text: '0');
   final TextEditingController _largeBedCtrl = TextEditingController(text: '0');
@@ -151,6 +152,7 @@ class _HostScreen17UnitDetailsState extends State<HostScreen17UnitDetails> {
     _safetySecurityController.dispose();
     _cancellationPolicyController.dispose();
     _childRatesController.dispose();
+    _couponController.dispose();
     _singleBedCtrl.dispose();
     _doubleBedCtrl.dispose();
     _largeBedCtrl.dispose();
@@ -165,31 +167,117 @@ class _HostScreen17UnitDetailsState extends State<HostScreen17UnitDetails> {
   int get _maxGuests => _singleBeds + 2 * (_doubleBeds + _largeBeds + _extraLargeBeds);
   int _quoteGeneration = 0;
   String _coupon = '';
+  String? _couponError;
+  bool _applyingCoupon = false;
   Timer? _debounce;
   (double, int, String)? _requested;
   Map<String, dynamic>? _quote;
   bool _quoteFailed = false;
 
-  void _updateQuote() {
+  void _updateQuote({bool immediate = false}) {
     final inputs = (_basePrice, _maxGuests, _coupon);
     if (_requested == inputs) return;
     final generation = ++_quoteGeneration;
     _requested = inputs;
     _debounce?.cancel();
-    _quote = null;
+    if (inputs.$3.isEmpty) {
+      _quote = null;
+    }
     _quoteFailed = false;
     if (!_basePrice.isFinite || _basePrice <= 0 || _maxGuests <= 0) return;
-    _debounce = Timer(const Duration(milliseconds: 350), () async {
+
+    Future<void> run() async {
       try {
         final result = await widget.loadQuote({
-          'basePrice': inputs.$1, 'currency': 'INR',
-          'couponCode': inputs.$3, 'maxGuests': inputs.$2,
+          if (_draft.propertyId.isNotEmpty) 'propertyId': _draft.propertyId,
+          if (_draft.propertyType.isNotEmpty) 'propertyType': _draft.propertyType,
+          'basePrice': inputs.$1,
+          'currency': 'INR',
+          'couponCode': inputs.$3,
+          'maxGuests': inputs.$2,
         });
-        if (mounted && generation == _quoteGeneration) setState(() => _quote = result);
-      } catch (_) {
-        if (mounted && generation == _quoteGeneration) setState(() => _quoteFailed = true);
+        if (!mounted || generation != _quoteGeneration) return;
+        setState(() {
+          _quote = result;
+          _applyingCoupon = false;
+          if (inputs.$3.isNotEmpty && result['couponApplied'] == true) {
+            _couponError = null;
+          }
+        });
+      } catch (e) {
+        if (!mounted || generation != _quoteGeneration) return;
+        final msg = e is StateError
+            ? e.message
+            : e.toString().replaceFirst('Exception: ', '');
+        if (inputs.$3.isNotEmpty) {
+          // Coupon failed (404/422): show message and keep default commission quote active.
+          setState(() {
+            _coupon = '';
+            _couponError = msg;
+            _applyingCoupon = false;
+            _requested = (inputs.$1, inputs.$2, '');
+          });
+          try {
+            final fallback = await widget.loadQuote({
+              if (_draft.propertyId.isNotEmpty) 'propertyId': _draft.propertyId,
+              if (_draft.propertyType.isNotEmpty) 'propertyType': _draft.propertyType,
+              'basePrice': inputs.$1,
+              'currency': 'INR',
+              'couponCode': '',
+              'maxGuests': inputs.$2,
+            });
+            if (mounted && generation == _quoteGeneration) {
+              setState(() => _quote = fallback);
+            }
+          } catch (_) {
+            if (mounted && generation == _quoteGeneration) {
+              setState(() => _quoteFailed = true);
+            }
+          }
+        } else {
+          setState(() {
+            _applyingCoupon = false;
+            _quoteFailed = true;
+          });
+        }
       }
+    }
+
+    if (immediate) {
+      run();
+    } else {
+      _debounce = Timer(const Duration(milliseconds: 350), run);
+    }
+  }
+
+  void _applyCoupon() {
+    final code = _couponController.text.trim();
+    if (code.isEmpty) {
+      _clearCoupon();
+      return;
+    }
+    if (!_basePrice.isFinite || _basePrice <= 0 || _maxGuests <= 0) {
+      setState(() => _couponError = 'Enter a valid price and bed count first.');
+      return;
+    }
+    setState(() {
+      _coupon = code;
+      _couponError = null;
+      _applyingCoupon = true;
+      _requested = null;
     });
+    _updateQuote(immediate: true);
+  }
+
+  void _clearCoupon() {
+    _couponController.clear();
+    setState(() {
+      _coupon = '';
+      _couponError = null;
+      _applyingCoupon = false;
+      _requested = null;
+    });
+    _updateQuote(immediate: true);
   }
 
   bool _savingStep = false;
@@ -246,7 +334,9 @@ class _HostScreen17UnitDetailsState extends State<HostScreen17UnitDetails> {
       'pricing': {
         'basePrice': _basePrice,
         'currency': 'INR',
-        'couponCode': _coupon,
+        'couponCode': _quote?['couponApplied'] == true
+            ? (_quote?['couponCode']?.toString() ?? '')
+            : '',
         if (_occupancyRateControllers.isNotEmpty)
           'customOccupancyRates': [
             for (final e in _occupancyRateControllers.entries)
@@ -708,10 +798,54 @@ class _HostScreen17UnitDetailsState extends State<HostScreen17UnitDetails> {
                     const SizedBox(height: 6),
                     Text('including taxes, commission and charges', style: TextStyle(fontSize: 12, color: const Color(0xFF757585))),
                     const SizedBox(height: 12),
-                    TextField(decoration: const InputDecoration(labelText: 'Coupon code (optional)'),
-                      onChanged: (value) => setState(() => _coupon = value.trim())),
-                    if (_quote != null)
-                      Text('Zaatra commission: ${_quote!['commissionPercent']}%'),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            controller: _couponController,
+                            decoration: InputDecoration(
+                              labelText: 'Apply Admin Coupon Code (optional)',
+                              suffixIcon: (_coupon.isNotEmpty || _couponController.text.isNotEmpty)
+                                  ? IconButton(
+                                      icon: const Icon(Icons.close, size: 18),
+                                      onPressed: _clearCoupon,
+                                    )
+                                  : null,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        SizedBox(
+                          height: 48,
+                          child: OutlinedButton(
+                            onPressed: _applyingCoupon ? null : _applyCoupon,
+                            child: Text(_applyingCoupon ? '...' : 'Apply'),
+                          ),
+                        ),
+                      ],
+                    ),
+                    if (_couponError != null) ...[
+                      const SizedBox(height: 6),
+                      Text(
+                        _couponError!,
+                        style: const TextStyle(fontSize: 12, color: Colors.redAccent),
+                      ),
+                    ],
+                    if (_quote != null) ...[
+                      const SizedBox(height: 8),
+                      Text(
+                        'Zaatra commission: ${_quote!['commissionPercent']}%',
+                        style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                      ),
+                      if (_quote!['couponApplied'] == true) ...[
+                        const SizedBox(height: 4),
+                        Text(
+                          'Coupon "${_quote!['couponCode']}" applied'
+                          '${_quote!['defaultCommissionPercent'] != null ? ' (reduced from ${_quote!['defaultCommissionPercent']}% to ${_quote!['commissionPercent']}%)' : ''}',
+                          style: const TextStyle(fontSize: 12, color: Color(0xFF2E7D32)),
+                        ),
+                      ],
+                    ],
                     if (_quoteFailed)
                       TextButton(onPressed: () => setState(() => _requested = null), child: const Text('Retry pricing')),
                     if (_basePrice > 0 && _maxGuests > 0 && _quote == null && !_quoteFailed)

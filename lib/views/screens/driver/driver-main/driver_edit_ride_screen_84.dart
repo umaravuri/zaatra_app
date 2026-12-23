@@ -7,8 +7,10 @@ import '../../../../models/place_location_model.dart';
 import '../../../../services/google_maps_service.dart';
 import '../../../../services/driver_service.dart';
 import '../../../../services/ride_service.dart';
+import '../../../widgets/adding_pickup_overlay.dart';
 import '../../../widgets/driver_cancel_ride_dialog.dart';
 import '../../../widgets/location_autocomplete_picker_modal.dart';
+import '../../../widgets/multi_date_picker_dialog.dart';
 import '../../../widgets/route_map_webview.dart';
 
 class DriverEditRideScreen extends StatefulWidget {
@@ -86,6 +88,7 @@ class _DriverEditRideScreenState extends State<DriverEditRideScreen> {
   ];
 
   late DateTime _departureDate;
+  List<DateTime> _selectedDates = [];
   late TimeOfDay _departureTime;
 
   // Departure as loaded from the ride, so save only rejects a past time the
@@ -146,10 +149,26 @@ class _DriverEditRideScreenState extends State<DriverEditRideScreen> {
           final timeVal = (p['time'] ?? p['calculatedTime'] ?? '').toString();
           final pinVal = (p['pincode'] ?? '').toString();
           if (loc.isNotEmpty) {
+            final stopLat = p['lat'] is num
+                ? (p['lat'] as num).toDouble()
+                : double.tryParse(p['lat']?.toString() ?? '');
+            final stopLng = p['lng'] is num
+                ? (p['lng'] as num).toDouble()
+                : double.tryParse(p['lng']?.toString() ?? '');
+            final LocationPoint? stopLoc = (stopLat != null && stopLng != null && stopLat != 0.0 && stopLng != 0.0)
+                ? LocationPoint(
+                    name: (p['name'] ?? loc).toString(),
+                    formattedAddress: (p['address'] ?? loc).toString(),
+                    latitude: stopLat,
+                    longitude: stopLng,
+                    placeId: p['placeId']?.toString(),
+                  )
+                : null;
             _stopCards.add(_EditStopCard(
               pickupId: p['pickupId']?.toString(),
               location: loc,
               price: priceVal,
+              resolvedLocation: stopLoc,
               time: timeVal,
               pincode: pinVal,
             ));
@@ -166,10 +185,12 @@ class _DriverEditRideScreenState extends State<DriverEditRideScreen> {
       return 0.0;
     }
 
-    final double pickupLat = parseCoordinate(ride['pickupLat'], ride['pickupLatitude'], ride['originLat']);
-    final double pickupLng = parseCoordinate(ride['pickupLng'], ride['pickupLongitude'], ride['originLng']);
-    final double destLat = parseCoordinate(ride['destLat'], ride['destinationLat'], ride['destinationLatitude']);
-    final double destLng = parseCoordinate(ride['destLng'], ride['destinationLng'], ride['destinationLongitude']);
+    final pickupCoords = ride['pickupCoordinates'] is Map ? ride['pickupCoordinates'] as Map : null;
+    final destCoords = ride['destinationCoordinates'] is Map ? ride['destinationCoordinates'] as Map : null;
+    final double pickupLat = parseCoordinate(pickupCoords?['lat'], ride['pickupLat'], ride['pickupLatitude'] ?? ride['originLat']);
+    final double pickupLng = parseCoordinate(pickupCoords?['lng'], ride['pickupLng'], ride['pickupLongitude'] ?? ride['originLng']);
+    final double destLat = parseCoordinate(destCoords?['lat'], ride['destLat'], ride['destinationLat'] ?? ride['destinationLatitude']);
+    final double destLng = parseCoordinate(destCoords?['lng'], ride['destLng'], ride['destinationLng'] ?? ride['destinationLongitude']);
 
     _pickupLocation = LocationPoint(
       name: from,
@@ -224,6 +245,9 @@ class _DriverEditRideScreenState extends State<DriverEditRideScreen> {
 
     // Parse Departure Date
     _departureDate = _parseRideDateTime(ride) ?? DateTime.now().add(const Duration(days: 1));
+    _selectedDates = [
+      DateTime(_departureDate.year, _departureDate.month, _departureDate.day),
+    ];
 
     // Parse Departure Time
     _departureTime = _parseRideTimeOfDay(ride['departureTime']?.toString() ?? '09:00 AM');
@@ -556,13 +580,19 @@ class _DriverEditRideScreenState extends State<DriverEditRideScreen> {
       );
       if (picked == null || !mounted) return;
 
-      final res = await RideService.addRidePickupPoint(
-        rideId: rideId,
-        location: picked.formattedAddress.isNotEmpty ? picked.formattedAddress : picked.name,
-        placeId: picked.placeId,
-        lat: picked.latitude != 0.0 ? picked.latitude : null,
-        lng: picked.longitude != 0.0 ? picked.longitude : null,
-      );
+      AddingPickupOverlay.show(context, message: 'Adding pickup point...');
+      Map<String, dynamic> res = {'success': false};
+      try {
+        res = await RideService.addRidePickupPoint(
+          rideId: rideId,
+          location: picked.formattedAddress.isNotEmpty ? picked.formattedAddress : picked.name,
+          placeId: picked.placeId,
+          lat: picked.latitude != 0.0 ? picked.latitude : null,
+          lng: picked.longitude != 0.0 ? picked.longitude : null,
+        );
+      } finally {
+        if (mounted) AddingPickupOverlay.hide(context);
+      }
       if (!mounted) return;
       if (res['success'] == true && res['intermediatePickups'] is List) {
         setState(() {
@@ -924,43 +954,33 @@ class _DriverEditRideScreenState extends State<DriverEditRideScreen> {
     }
   }
 
+  String _formatApiDate(DateTime d) =>
+      '${d.day.toString().padLeft(2, '0')}-${d.month.toString().padLeft(2, '0')}-${d.year}';
+
   Future<void> _selectDepartureDate() async {
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
-    final maxDate = today.add(const Duration(days: 30));
+    final maxDate = today.add(const Duration(days: 29));
 
-    DateTime initial = _departureDate;
-    if (initial.isBefore(today)) {
-      initial = today;
-    } else if (initial.isAfter(maxDate)) {
-      initial = maxDate;
-    }
+    final initialDates = _selectedDates.isNotEmpty
+        ? _selectedDates
+        : <DateTime>[
+            DateTime(_departureDate.year, _departureDate.month, _departureDate.day),
+          ];
 
-    final picked = await showDatePicker(
-      context: context,
-      initialDate: initial,
+    final picked = await MultiDatePickerDialog.show(
+      context,
+      initialDates: initialDates,
       firstDate: today,
       lastDate: maxDate,
-      builder: (context, child) {
-        return Theme(
-          data: Theme.of(context).copyWith(
-            colorScheme: const ColorScheme.light(
-              primary: AppColors.primary,
-              onPrimary: Colors.white,
-              onSurface: AppColors.textPrimary,
-            ),
-          ),
-          child: MediaQuery(
-            data: MediaQuery.of(context).copyWith(alwaysUse24HourFormat: false),
-            child: child!,
-          ),
-        );
-      },
+      maxDates: 30,
     );
 
-    if (picked != null && mounted) {
+    if (picked != null && picked.isNotEmpty && mounted) {
+      final sorted = List<DateTime>.from(picked)..sort((a, b) => a.compareTo(b));
       setState(() {
-        _departureDate = picked;
+        _selectedDates = sorted;
+        _departureDate = sorted.first;
       });
 
       // Switching to today with a time that has already passed: move the time
@@ -979,9 +999,11 @@ class _DriverEditRideScreenState extends State<DriverEditRideScreen> {
 
   bool _isDepartureDateToday() {
     final now = DateTime.now();
-    return _departureDate.year == now.year &&
-        _departureDate.month == now.month &&
-        _departureDate.day == now.day;
+    final dates = _selectedDates.isNotEmpty
+        ? _selectedDates
+        : <DateTime>[_departureDate];
+    return dates.any((d) =>
+        d.year == now.year && d.month == now.month && d.day == now.day);
   }
 
   /// True when the departure date is today and [t] is earlier than the current
@@ -1103,8 +1125,12 @@ class _DriverEditRideScreenState extends State<DriverEditRideScreen> {
 
     final effectiveRideId = widget.rideId ?? widget.rideData?['rideId'] ?? widget.rideData?['id'] ?? '';
     final departureTimeFormatted = _formatTimeOfDay(_departureTime);
+    final departsIsoUtc = chosenDeparture.toUtc().toIso8601String();
     final departureDateIso = _departureDate.toIso8601String();
     final dateDisplayFormatted = _formatDateDisplay(_departureDate);
+    final smokingValue = _smokingAllowed ? 'allowed' : 'not_allowed';
+    final rideTypeValue = _doorstepPickupDrop ? 'door_to_door' : 'shared_ride';
+    final bookingModeValue = _autoApproval ? 'instant_booking' : 'review_request';
 
     final activeCandidate = (_routeResult != null &&
             _routeResult!.candidateRoutes.isNotEmpty &&
@@ -1119,13 +1145,28 @@ class _DriverEditRideScreenState extends State<DriverEditRideScreen> {
 
     final dynamicIntermediatePickups = _stopCards
         .where((c) => c.locationCtrl.text.trim().isNotEmpty)
-        .map((c) => {
-              'location': c.locationCtrl.text.trim(),
-              'price': int.tryParse(c.priceCtrl.text.trim()) ?? 0,
-              'pincode': c.pincode,
-              'landmark': '',
-              'time': c.time,
-            })
+        .map((c) {
+          final stop = <String, dynamic>{
+            'location': c.locationCtrl.text.trim(),
+            'price': int.tryParse(c.priceCtrl.text.trim()) ?? 0,
+            'pincode': c.pincode,
+            'landmark': '',
+            'time': c.time,
+          };
+          if (c.pickupId != null && c.pickupId!.isNotEmpty) {
+            stop['pickupId'] = c.pickupId;
+          }
+          if (c.resolvedLocation != null &&
+              c.resolvedLocation!.latitude != 0.0 &&
+              c.resolvedLocation!.longitude != 0.0) {
+            stop['lat'] = c.resolvedLocation!.latitude;
+            stop['lng'] = c.resolvedLocation!.longitude;
+            if (c.resolvedLocation!.placeId != null && c.resolvedLocation!.placeId!.isNotEmpty) {
+              stop['placeId'] = c.resolvedLocation!.placeId;
+            }
+          }
+          return stop;
+        })
         .toList();
 
     final List<Map<String, dynamic>> routePlan = [];
@@ -1183,42 +1224,63 @@ class _DriverEditRideScreenState extends State<DriverEditRideScreen> {
       'pricePerSeat': _price,
       'from': _pickupController.text.trim(),
       'pickupLocation': _pickupController.text.trim(),
-      'pickupLat': _pickupLocation.latitude,
-      'pickupLng': _pickupLocation.longitude,
+      if (_pickupLocation.latitude != 0.0 && _pickupLocation.longitude != 0.0) ...{
+        'pickupLat': _pickupLocation.latitude,
+        'pickupLng': _pickupLocation.longitude,
+        'pickupCoordinates': {
+          'lat': _pickupLocation.latitude,
+          'lng': _pickupLocation.longitude,
+        },
+      },
       'to': _destinationController.text.trim(),
       'destinationLocation': _destinationController.text.trim(),
-      'destLat': _destinationLocation.latitude,
-      'destLng': _destinationLocation.longitude,
+      if (_destinationLocation.latitude != 0.0 && _destinationLocation.longitude != 0.0) ...{
+        'destLat': _destinationLocation.latitude,
+        'destLng': _destinationLocation.longitude,
+        'destinationCoordinates': {
+          'lat': _destinationLocation.latitude,
+          'lng': _destinationLocation.longitude,
+        },
+      },
       'duration': activeDuration,
       'distance': activeDistance,
       'polyline': activePolyline,
       'overviewPolyline': activePolyline,
       'routeName': activeRouteName,
       'selectedRouteIndex': _selectedRouteIndex,
+      'departs': departsIsoUtc,
       'departureTime': departureTimeFormatted,
       'departureDate': departureDateIso,
       'date': dateDisplayFormatted,
       'dateDisplay': dateDisplayFormatted,
       'scheduledDate': departureDateIso,
+      'dates': (_selectedDates.isNotEmpty
+              ? _selectedDates
+              : <DateTime>[_departureDate])
+          .map(_formatApiDate)
+          .toList(),
       'seats': _seats,
       'luggagePolicy': _luggagePolicy,
       'maxLuggagePerPassenger': _luggage,
       'autoApproval': _autoApproval,
       'autoApprovalOfPassenger': _autoApproval,
+      'bookingMode': bookingModeValue,
+      'rideType': rideTypeValue,
+      'acceptDoorToDoor': _doorstepPickupDrop,
       'smokingAllowed': _smokingAllowed,
-      'smoking': _smokingAllowed,
+      'smoking': smokingValue,
       'ac': _ac,
       'airConditioning': _ac,
       'usbCharging': _usb,
       'driverPreferences': {
         'autoApproval': _autoApproval,
-        'bookingMode': _autoApproval ? 'instant_booking' : 'review_request',
-        'rideType': _doorstepPickupDrop ? 'door_to_door' : 'shared',
+        'bookingMode': bookingModeValue,
+        'rideType': rideTypeValue,
         'acceptDoorToDoor': _doorstepPickupDrop,
       },
       'customerPreferences': {
         'smokingAllowed': _smokingAllowed,
-        'smoking': _smokingAllowed,
+        'smoking': smokingValue,
         'customPreferences': customCust,
       },
       'rideFeatures': {
@@ -1233,7 +1295,7 @@ class _DriverEditRideScreenState extends State<DriverEditRideScreen> {
         'ac': _ac,
         'airConditioning': _ac,
         'smokingAllowed': _smokingAllowed,
-        'smoking': _smokingAllowed,
+        'smoking': smokingValue,
         'usbCharging': _usb,
         'luggageCount': _luggage,
         'customPreferences': combinedCustom,
@@ -1244,14 +1306,31 @@ class _DriverEditRideScreenState extends State<DriverEditRideScreen> {
       'routePlan': routePlan,
     };
 
+    Map<String, dynamic>? updateResult;
     try {
       if (effectiveRideId.isNotEmpty) {
-        await RideService.updateRide(
+        updateResult = await RideService.updateRide(
           rideId: effectiveRideId.toString(),
           updateData: updatePayload,
         );
       }
-    } catch (_) {}
+    } catch (e) {
+      updateResult = {'success': false, 'message': 'Failed to update ride: $e'};
+    }
+
+    if (effectiveRideId.isNotEmpty && updateResult?['success'] != true) {
+      if (!mounted) return;
+      setState(() => _isSaving = false);
+      final errMsg = (updateResult?['message'] ?? 'Failed to update ride details.').toString();
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(errMsg),
+          backgroundColor: AppColors.error,
+          duration: const Duration(seconds: 3),
+        ),
+      );
+      return;
+    }
 
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -1545,7 +1624,9 @@ class _DriverEditRideScreenState extends State<DriverEditRideScreen> {
                                             const Text('Date', style: TextStyle(fontSize: 11, color: AppColors.textSecondary)),
                                             const SizedBox(height: 2),
                                             Text(
-                                              '${_departureDate.day} ${_getMonthAbbr(_departureDate.month)}, ${_departureDate.year}',
+                                              _selectedDates.length > 1
+                                                  ? '${_selectedDates.first.day} ${_getMonthAbbr(_selectedDates.first.month)} (+${_selectedDates.length - 1} more)'
+                                                  : '${_departureDate.day} ${_getMonthAbbr(_departureDate.month)}, ${_departureDate.year}',
                                               style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: AppColors.textPrimary),
                                               overflow: TextOverflow.ellipsis,
                                             ),

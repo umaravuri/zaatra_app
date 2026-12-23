@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/foundation.dart';
 import '../data/host_static_data.dart';
+import '../models/host_booking_model.dart';
 import '../models/host_property_inventory.dart';
 import 'api_service.dart';
 import 'auth_service.dart';
@@ -106,6 +107,27 @@ class HostApiService {
     }
   }
 
+  /// GET /api/hosts/property-types
+  static Future<Map<String, dynamic>> getPropertyTypes() async {
+    if (useStaticData) {
+      await _staticDelay();
+      return HostStaticData.propertyTypes();
+    }
+    try {
+      final res = await ApiService.get('/hosts/property-types', omitAuth: true)
+          .timeout(const Duration(seconds: 20));
+      if (res['success'] == true && res['propertyTypes'] is List) {
+        return res;
+      }
+      return _failure(
+        'getPropertyTypes',
+        res['message'] ?? 'Could not load property types.',
+      );
+    } catch (e) {
+      return _failure('getPropertyTypes', e);
+    }
+  }
+
   static Future<HostReferenceMetadata> getReferenceMetadata({bool forceRefresh = false}) async {
     final response = await getPropertiesMetadata(forceRefresh: forceRefresh);
     if (response['success'] != true) throw StateError('Could not load listing choices.');
@@ -143,7 +165,8 @@ class HostApiService {
         quote['commissionPercent'] is! num || quote['netEarnings'] is! num ||
         quote['nonRefundablePrice'] is! num || quote['ratePlanByOccupancy'] is! List ||
         !(quote['ratePlanByOccupancy'] as List).every((row) => row is Json && row['guests'] is num && row['price'] is num)) {
-      throw StateError('Could not calculate stay pricing.');
+      final msg = result['message']?.toString().trim();
+      throw StateError(msg != null && msg.isNotEmpty ? msg : 'Could not calculate stay pricing.');
     }
     return quote;
   }
@@ -166,7 +189,8 @@ class HostApiService {
         quote['standardRatePlans'] is! List ||
         !(quote['standardRatePlans'] as List).every((row) =>
             row is Json && row['eventCombo'] is String && row['guestPay'] is num)) {
-      throw StateError('Could not calculate event pricing.');
+      final msg = response['message']?.toString().trim();
+      throw StateError(msg != null && msg.isNotEmpty ? msg : 'Could not calculate event pricing.');
     }
     return quote;
   }
@@ -655,6 +679,61 @@ class HostApiService {
       return _failure('collectPayment', res['message']);
     } catch (e) {
       return _failure('collectPayment', e);
+    }
+  }
+
+  /// GET /api/hosts/payments/history?status=&bookingId=
+  static Future<Map<String, dynamic>> getPaymentHistory({
+    String? status,
+    String? bookingId,
+  }) async {
+    if (useStaticData) {
+      await _staticDelay();
+      return {'success': true, 'payments': const <Map<String, dynamic>>[]};
+    }
+    try {
+      final params = <String, String>{};
+      if (status != null && status.isNotEmpty && status != 'all') {
+        params['status'] = status;
+      }
+      if (bookingId != null && bookingId.isNotEmpty) {
+        params['bookingId'] = bookingId;
+      }
+      final q = params.isEmpty ? '' : '?${Uri(queryParameters: params).query}';
+      final res = await ApiService.get('/hosts/payments/history$q');
+      if (res['success'] == true &&
+          (res['payments'] is List || res['paymentHistory'] is List)) {
+        final raw = (res['payments'] ?? res['paymentHistory']) as List;
+        return {
+          ...res,
+          'payments': raw
+              .whereType<Map>()
+              .map((e) => HostPaymentRecord.fromMap(Map<String, dynamic>.from(e)))
+              .toList(),
+        };
+      }
+      return _failure('getPaymentHistory', res['message']);
+    } catch (e) {
+      return _failure('getPaymentHistory', e);
+    }
+  }
+
+  /// POST /api/hosts/bookings/:id/trigger-otp   otpNumber: 1 or 2
+  /// Triggers OTP 1 or OTP 2 so the customer receives the 4-digit code via
+  /// Socket.IO (`booking:otp_triggered`) and push (`OTP_TRIGGERED`).
+  /// Never returns the OTP code to the host.
+  static Future<Map<String, dynamic>> triggerBookingOtp({
+    required String bookingId,
+    required int otpNumber,
+  }) async {
+    try {
+      final res = await ApiService.post('/hosts/bookings/$bookingId/trigger-otp', {
+        'otpNumber': otpNumber,
+      });
+      if (res['success'] == true) return res;
+      return _failure('triggerBookingOtp', res['message']);
+    } catch (e) {
+      return _failure('triggerBookingOtp', e);
     }
   }
 

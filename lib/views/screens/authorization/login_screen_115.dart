@@ -355,42 +355,9 @@ class _LoginScreenState extends State<LoginScreen> {
                           ),
                         ),
 
-                        const SizedBox(height: 28),
+                        const SizedBox(height: 20),
 
-                        // Primary "Login" CTA Button matching Screen 115
-                        CustomButton(
-                          text: 'Login',
-                          isLoading: _isLoading,
-                          onPressed: _handleLogin,
-                        ),
-
-                        const Spacer(),
-
-                        // "Sign Up Later?" Text Button matching Screen 115
-                        Center(
-                          child: GestureDetector(
-                            onTap: () {
-                              Navigator.pushAndRemoveUntil(
-                                context,
-                                MaterialPageRoute(builder: (context) => const CustomerHomeScreen(userName: '')),
-                                (route) => false,
-                              );
-                            },
-                            child: const Text(
-                              'Sign Up Later?',
-                              style: TextStyle(
-                                fontSize: 14,
-                                fontWeight: FontWeight.bold,
-                                color: AppColors.primary,
-                                decoration: TextDecoration.underline,
-                              ),
-                            ),
-                          ),
-                        ),
-
-                        const SizedBox(height: 18),
-
-                        // "I Agree to Terms & Conditions & Privacy Policy" Checkbox matching Screen 115
+                        // "I Agree to Terms & Conditions & Privacy Policy" Checkbox
                         Row(
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
@@ -411,10 +378,10 @@ class _LoginScreenState extends State<LoginScreen> {
                             const SizedBox(width: 8),
                             Flexible(
                               child: RichText(
-                                text: TextSpan(
+                                text: const TextSpan(
                                   text: 'I Agree to ',
-                                  style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
-                                  children: const [
+                                  style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                                  children: [
                                     TextSpan(
                                       text: 'Terms & Conditions',
                                       style: TextStyle(
@@ -439,7 +406,40 @@ class _LoginScreenState extends State<LoginScreen> {
                           ],
                         ),
 
-                        const SizedBox(height: 20),
+                        const SizedBox(height: 16),
+
+                        // Primary "Login" CTA Button matching Screen 115
+                        CustomButton(
+                          text: 'Login',
+                          isLoading: _isLoading,
+                          onPressed: _handleLogin,
+                        ),
+
+                        const SizedBox(height: 24),
+
+                        // "Sign Up Later?" Text Button
+                        Center(
+                          child: GestureDetector(
+                            onTap: () {
+                              Navigator.pushAndRemoveUntil(
+                                context,
+                                MaterialPageRoute(builder: (context) => const CustomerHomeScreen(userName: '')),
+                                (route) => false,
+                              );
+                            },
+                            child: const Text(
+                              'Sign Up Later?',
+                              style: TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.bold,
+                                color: Colors.black,
+                                decoration: TextDecoration.underline,
+                              ),
+                            ),
+                          ),
+                        ),
+
+                        const Spacer(),
                       ],
                     ),
                   ),

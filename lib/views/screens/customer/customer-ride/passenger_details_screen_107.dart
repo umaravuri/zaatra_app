@@ -248,7 +248,10 @@ class _PassengerDetailsScreenState extends State<PassengerDetailsScreen> {
           emailID: email,
           numberOfSeats: bookingSeats,
           boardingPoint: session.boardingPoint.isNotEmpty ? session.boardingPoint : session.pickup,
-          destination: session.destination,
+          boardingPointId: session.boardingPointId.isNotEmpty ? session.boardingPointId : null,
+          droppingPoint: session.droppingPoint.isNotEmpty ? session.droppingPoint : null,
+          droppingPointId: session.droppingPointId.isNotEmpty ? session.droppingPointId : null,
+          destination: session.droppingPoint.isNotEmpty ? session.droppingPoint : session.destination,
           pickup: session.pickup.isNotEmpty ? session.pickup : session.boardingPoint,
           customerPickupAddress: session.customerPickupAddress.isNotEmpty ? session.customerPickupAddress : session.boardingPoint,
           customerDropAddress: session.customerDropAddress.isNotEmpty ? session.customerDropAddress : session.destination,
@@ -269,11 +272,6 @@ class _PassengerDetailsScreenState extends State<PassengerDetailsScreen> {
     Map<String, dynamic> res;
     try {
       res = await submitBooking(session.quoteId.isNotEmpty ? session.quoteId : null);
-
-      // If the first attempt failed with a quote error, retry once without the stale quote id.
-      if (res['success'] != true && (res['message']?.toString().toLowerCase().contains('quote') ?? false)) {
-        res = await submitBooking(null);
-      }
     } catch (_) {
       // Network/timeouts must never leave the button spinning.
       res = {
@@ -367,16 +365,37 @@ class _PassengerDetailsScreenState extends State<PassengerDetailsScreen> {
         session.driver.isWholeCarOnly;
     final totalVehicleSeats = session.driver.totalSeats > 0 ? session.driver.totalSeats : 4;
     final chargedSeats = isDoorToDoor ? totalVehicleSeats : _seatsCount;
-    final double effectiveUnitPrice = session.totalAmount > 0
-        ? (session.totalAmount / (session.seatsCount > 0 ? session.seatsCount : 1))
-        : session.driver.pricePerSeat;
-    final carPrice = session.totalAmount > 0
-        ? (effectiveUnitPrice * totalVehicleSeats)
-        : ((session.driver.wholeCarPrice > (session.driver.pricePerSeat * 1.5))
+    final quote = session.fareQuote;
+    final hasServerQuote = quote != null && quote.totalPayableAmount > 0;
+    final double effectiveUnitPrice = hasServerQuote
+        ? (quote.baseFarePerSeat > 0
+            ? quote.baseFarePerSeat
+            : ((quote.seatFareSubtotal > 0 ? quote.seatFareSubtotal : quote.totalPayableAmount) /
+                (chargedSeats > 0 ? chargedSeats : 1)))
+        : (session.totalAmount > 0
+            ? (session.totalAmount / (session.seatsCount > 0 ? session.seatsCount : 1))
+            : session.driver.pricePerSeat);
+    final double carPrice = hasServerQuote
+        ? (quote.seatFareSubtotal > 0
+            ? quote.seatFareSubtotal
+            : (quote.wholeCarPrice > 0 ? quote.wholeCarPrice : quote.totalPayableAmount))
+        : (session.driver.wholeCarPrice > 0
             ? session.driver.wholeCarPrice
             : (session.driver.pricePerSeat * totalVehicleSeats));
-    final seatFare = isDoorToDoor ? carPrice : (effectiveUnitPrice * _seatsCount);
-    final totalFare = seatFare + session.detourCharge;
+    final double seatFare = hasServerQuote
+        ? (quote.seatFareSubtotal > 0 ? quote.seatFareSubtotal : quote.totalPayableAmount)
+        : (isDoorToDoor ? carPrice : (effectiveUnitPrice * _seatsCount));
+    final double detourSurcharge =
+        hasServerQuote ? quote.detourSurcharge : session.detourCharge;
+    final double platformFee = hasServerQuote ? quote.platformFee : 0.0;
+    final double gstAmount = hasServerQuote ? quote.gstAmount : 0.0;
+    final double promoDiscount = hasServerQuote ? quote.promoDiscount : 0.0;
+    final double totalFare =
+        hasServerQuote ? quote.totalPayableAmount : (seatFare + detourSurcharge);
+    final boardingLabel =
+        session.boardingPoint.isNotEmpty ? session.boardingPoint : session.pickup;
+    final droppingLabel =
+        session.droppingPoint.isNotEmpty ? session.droppingPoint : session.destination;
 
     return Scaffold(
       backgroundColor: Colors.white,
@@ -425,6 +444,10 @@ class _PassengerDetailsScreenState extends State<PassengerDetailsScreen> {
                           controller: _firstNameController,
                           hintText: 'Enter full name',
                           prefixIcon: const Icon(Icons.person_outline_rounded, color: AppColors.textSecondary),
+                          inputFormatters: [
+                            FilteringTextInputFormatter.allow(RegExp(r'[a-zA-Z ]')),
+                            LengthLimitingTextInputFormatter(20),
+                          ],
                         ),
 
                         const SizedBox(height: 16),
@@ -435,6 +458,10 @@ class _PassengerDetailsScreenState extends State<PassengerDetailsScreen> {
                           controller: _lastNameController,
                           hintText: 'Enter last name (optional)',
                           prefixIcon: const Icon(Icons.person_outline_rounded, color: AppColors.textSecondary),
+                          inputFormatters: [
+                            FilteringTextInputFormatter.allow(RegExp(r'[a-zA-Z ]')),
+                            LengthLimitingTextInputFormatter(20),
+                          ],
                         ),
 
                         const SizedBox(height: 16),
@@ -470,6 +497,56 @@ class _PassengerDetailsScreenState extends State<PassengerDetailsScreen> {
                         ),
 
                         const SizedBox(height: 20),
+
+                        if (boardingLabel.isNotEmpty || droppingLabel.isNotEmpty) ...[
+                          Container(
+                            width: double.infinity,
+                            padding: const EdgeInsets.all(14),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFF9F9FB),
+                              borderRadius: BorderRadius.circular(16),
+                              border: Border.all(color: AppColors.border),
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                if (boardingLabel.isNotEmpty)
+                                  Row(
+                                    children: [
+                                      const Icon(Icons.trip_origin_rounded, size: 16, color: AppColors.primary),
+                                      const SizedBox(width: 8),
+                                      Expanded(
+                                        child: Text(
+                                          'Boarding: $boardingLabel',
+                                          style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.textPrimary),
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                if (boardingLabel.isNotEmpty && droppingLabel.isNotEmpty)
+                                  const SizedBox(height: 8),
+                                if (droppingLabel.isNotEmpty)
+                                  Row(
+                                    children: [
+                                      const Icon(Icons.location_on_outlined, size: 16, color: Color(0xFFEF4444)),
+                                      const SizedBox(width: 8),
+                                      Expanded(
+                                        child: Text(
+                                          'Dropping: $droppingLabel',
+                                          style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.textPrimary),
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(height: 16),
+                        ],
 
                         const Text('Number Of Seats', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: AppColors.textPrimary)),
                         const SizedBox(height: 8),
@@ -612,6 +689,22 @@ class _PassengerDetailsScreenState extends State<PassengerDetailsScreen> {
                               if (isDoorToDoor) ...[
                                 const SizedBox(height: 8),
                                 _buildFareRow('Booking Mode', 'Private / Door-to-Door Vehicle'),
+                              ],
+                              if (detourSurcharge > 0) ...[
+                                const SizedBox(height: 8),
+                                _buildFareRow('Doorstep Detour', '₹${detourSurcharge.toStringAsFixed(0)}'),
+                              ],
+                              if (platformFee > 0) ...[
+                                const SizedBox(height: 8),
+                                _buildFareRow('Platform Fee', '₹${platformFee.toStringAsFixed(0)}'),
+                              ],
+                              if (gstAmount > 0) ...[
+                                const SizedBox(height: 8),
+                                _buildFareRow('GST', '₹${gstAmount.toStringAsFixed(0)}'),
+                              ],
+                              if (promoDiscount > 0) ...[
+                                const SizedBox(height: 8),
+                                _buildFareRow('Promo Discount', '-₹${promoDiscount.toStringAsFixed(0)}'),
                               ],
                               const SizedBox(height: 10),
                               const Divider(color: AppColors.border),

@@ -127,6 +127,24 @@ class _HostOtpConfirmScreenState extends State<HostOtpConfirmScreen> {
     }
   }
 
+  Future<void> _resendOtp() async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    final res = await HostApiService.triggerBookingOtp(
+      bookingId: widget.bookingId,
+      otpNumber: widget.otpNumber,
+    );
+    if (!mounted) return;
+    setState(() => _busy = false);
+    if (res['success'] == true) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('OTP ${widget.otpNumber} sent to guest')),
+      );
+    } else {
+      showHostError(context, '${res['message'] ?? 'Could not resend OTP'}');
+    }
+  }
+
   Future<void> _callCustomer() async {
     final mobile = _booking?.mobile ?? '';
     if (mobile.isEmpty) {
@@ -283,7 +301,15 @@ class _HostOtpConfirmScreenState extends State<HostOtpConfirmScreen> {
             ),
           ),
         ),
-        const SizedBox(height: 20),
+        const SizedBox(height: 16),
+        Center(
+          child: TextButton.icon(
+            onPressed: _busy ? null : _resendOtp,
+            icon: const Icon(Icons.refresh_rounded, size: 18, color: _kPurple),
+            label: Text('Resend OTP to guest', style: TextStyle(color: _kPurple)),
+          ),
+        ),
+        const SizedBox(height: 8),
         SizedBox(
           width: double.infinity,
           child: OutlinedButton.icon(

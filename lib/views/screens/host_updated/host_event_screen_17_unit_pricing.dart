@@ -73,8 +73,21 @@ class _HostEventScreen17UnitPricingState extends State<HostEventScreen17UnitPric
   final Set<String> _unitFacilities = {};
   String _cuisine = '';
   bool _twentyFourHours = false;
-  String? get _appliedCoupon => (_quote?['couponDiscount'] is num && _quote!['couponDiscount'] > 0) ? _quote!['couponCode'] as String? : null;
-  List<TextEditingController> get _inputs => [_priceController,_vegPlateController,_nonVegPlateController,_vegCount,_nonVegCount,_couponController];
+  String _coupon = '';
+  String? _couponError;
+  bool _applyingCoupon = false;
+
+  String? get _appliedCoupon {
+    if (_quote == null) return null;
+    final applied = _quote!['couponApplied'] == true ||
+        (_quote!['couponDiscount'] is num && _quote!['couponDiscount'] > 0);
+    if (!applied) return null;
+    final code = _quote!['couponCode']?.toString().trim() ?? '';
+    return code.isNotEmpty ? code : (_coupon.isNotEmpty ? _coupon : null);
+  }
+
+  List<TextEditingController> get _inputs =>
+      [_priceController, _vegPlateController, _nonVegPlateController, _vegCount, _nonVegCount];
 
   @override
   void initState() {
@@ -101,10 +114,13 @@ class _HostEventScreen17UnitPricingState extends State<HostEventScreen17UnitPric
     super.dispose();
   }
 
-  void _requestQuote() {
+  void _requestQuote({bool immediate = false}) {
     final generation = ++_generation;
     _timer?.cancel();
-    setState(() { _quote = null; _quoteFailed = false; });
+    setState(() {
+      if (_coupon.isEmpty) _quote = null;
+      _quoteFailed = false;
+    });
     num? price(TextEditingController c) => c.text.trim().isEmpty ? 0 : num.tryParse(c.text.trim().replaceAll(',', ''));
     final rent = price(_priceController);
     final veg = price(_vegPlateController);
@@ -113,18 +129,95 @@ class _HostEventScreen17UnitPricingState extends State<HostEventScreen17UnitPric
     final nonVegCount = int.tryParse(_nonVegCount.text);
     if (rent == null || !rent.isFinite || rent <= 0 || veg == null || !veg.isFinite || veg < 0 ||
         nonVeg == null || !nonVeg.isFinite || nonVeg < 0 || vegCount == null || vegCount < 0 || nonVegCount == null || nonVegCount < 0) {
+      setState(() => _applyingCoupon = false);
       return;
     }
-    final inputs = {'eventHallRent':rent,'perPlateVeg':veg,'perPlateNonVeg':nonVeg,
-      'vegPlates':vegCount,'nonVegPlates':nonVegCount,'currency':'INR','couponCode':_couponController.text.trim()};
-    _timer = Timer(const Duration(milliseconds:350), () async {
+    final activeCoupon = _coupon;
+    final inputs = {
+      if (widget.draft.propertyId.isNotEmpty) 'propertyId': widget.draft.propertyId,
+      if (widget.draft.propertyType.isNotEmpty) 'propertyType': widget.draft.propertyType,
+      'eventHallRent': rent,
+      'perPlateVeg': veg,
+      'perPlateNonVeg': nonVeg,
+      'vegPlates': vegCount,
+      'nonVegPlates': nonVegCount,
+      'currency': 'INR',
+      'couponCode': activeCoupon,
+    };
+
+    Future<void> run() async {
       try {
         final quote = await HostApiService.calculateEventPricing(inputs);
-        if (mounted && generation == _generation) setState(() => _quote = quote);
-      } catch (_) {
-        if (mounted && generation == _generation) setState(() => _quoteFailed = true);
+        if (!mounted || generation != _generation) return;
+        setState(() {
+          _quote = quote;
+          _applyingCoupon = false;
+          if (activeCoupon.isNotEmpty && quote['couponApplied'] == true) {
+            _couponError = null;
+          }
+        });
+      } catch (e) {
+        if (!mounted || generation != _generation) return;
+        final msg = e is StateError
+            ? e.message
+            : e.toString().replaceFirst('Exception: ', '');
+        if (activeCoupon.isNotEmpty) {
+          setState(() {
+            _coupon = '';
+            _couponError = msg;
+            _applyingCoupon = false;
+          });
+          try {
+            final fallback = await HostApiService.calculateEventPricing({
+              ...inputs,
+              'couponCode': '',
+            });
+            if (mounted && generation == _generation) {
+              setState(() => _quote = fallback);
+            }
+          } catch (_) {
+            if (mounted && generation == _generation) {
+              setState(() => _quoteFailed = true);
+            }
+          }
+        } else {
+          setState(() {
+            _applyingCoupon = false;
+            _quoteFailed = true;
+          });
+        }
       }
+    }
+
+    if (immediate) {
+      run();
+    } else {
+      _timer = Timer(const Duration(milliseconds: 350), run);
+    }
+  }
+
+  void _applyCoupon() {
+    final code = _couponController.text.trim();
+    if (code.isEmpty) {
+      _clearCoupon();
+      return;
+    }
+    setState(() {
+      _coupon = code;
+      _couponError = null;
+      _applyingCoupon = true;
     });
+    _requestQuote(immediate: true);
+  }
+
+  void _clearCoupon() {
+    _couponController.clear();
+    setState(() {
+      _coupon = '';
+      _couponError = null;
+      _applyingCoupon = false;
+    });
+    _requestQuote(immediate: true);
   }
 
   void _onContinue() async {
@@ -383,23 +476,48 @@ class _HostEventScreen17UnitPricingState extends State<HostEventScreen17UnitPric
           ),
         ),
 
-        const HostQuestion('Apply Coupon'),
+        const HostQuestion('Apply Admin Coupon Code'),
         Row(
           children: [
-            Expanded(child: HostTextField(controller: _couponController, hint: 'Enter Coupon Code')),
-            const SizedBox(width: 10),
+            Expanded(
+              child: HostTextField(
+                controller: _couponController,
+                hint: 'Enter Coupon Code (optional)',
+              ),
+            ),
+            const SizedBox(width: 8),
             SizedBox(
               height: 48,
-              child: OutlinedButton(onPressed: _requestQuote, child: const Text('Apply')),
+              child: OutlinedButton(
+                onPressed: _applyingCoupon ? null : _applyCoupon,
+                child: Text(_applyingCoupon ? '...' : 'Apply'),
+              ),
             ),
+            if (_coupon.isNotEmpty || _appliedCoupon != null) ...[
+              const SizedBox(width: 6),
+              IconButton(
+                tooltip: 'Clear coupon',
+                icon: const Icon(Icons.close, size: 20),
+                onPressed: _clearCoupon,
+              ),
+            ],
           ],
         ),
+        if (_couponError != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text(
+              _couponError!,
+              style: const TextStyle(fontSize: 12.5, color: Colors.redAccent),
+            ),
+          ),
         if (_appliedCoupon != null)
           Padding(
             padding: const EdgeInsets.only(top: 8),
             child: Text(
-              'Coupon "$_appliedCoupon" applied',
-              style: TextStyle(fontSize: 12.5, color: const Color(0xFF2E7D32)),
+              'Coupon "$_appliedCoupon" applied'
+              '${_quote?['defaultCommissionPercent'] != null ? ' (reduced from ${_quote!['defaultCommissionPercent']}% to ${_quote!['commissionPercent']}%)' : ''}',
+              style: const TextStyle(fontSize: 12.5, color: Color(0xFF2E7D32)),
             ),
           ),
       ],

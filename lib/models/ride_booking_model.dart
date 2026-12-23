@@ -1132,6 +1132,9 @@ class RideBookingSession {
   final String pickup;
   final String destination;
   final String boardingPoint;
+  final String boardingPointId;
+  final String droppingPoint;
+  final String droppingPointId;
   final String customerPickupAddress;
   final String customerDropAddress;
   final String customerPickupPincode;
@@ -1164,6 +1167,9 @@ class RideBookingSession {
     this.pickup = '',
     this.destination = '',
     this.boardingPoint = '',
+    this.boardingPointId = '',
+    this.droppingPoint = '',
+    this.droppingPointId = '',
     this.customerPickupAddress = '',
     this.customerDropAddress = '',
     this.customerPickupPincode = '',
@@ -1197,6 +1203,9 @@ class RideBookingSession {
     String? pickup,
     String? destination,
     String? boardingPoint,
+    String? boardingPointId,
+    String? droppingPoint,
+    String? droppingPointId,
     String? customerPickupAddress,
     String? customerDropAddress,
     String? customerPickupPincode,
@@ -1229,6 +1238,9 @@ class RideBookingSession {
       pickup: pickup ?? this.pickup,
       destination: destination ?? this.destination,
       boardingPoint: boardingPoint ?? this.boardingPoint,
+      boardingPointId: boardingPointId ?? this.boardingPointId,
+      droppingPoint: droppingPoint ?? this.droppingPoint,
+      droppingPointId: droppingPointId ?? this.droppingPointId,
       customerPickupAddress: customerPickupAddress ?? this.customerPickupAddress,
       customerDropAddress: customerDropAddress ?? this.customerDropAddress,
       customerPickupPincode: customerPickupPincode ?? this.customerPickupPincode,
@@ -1268,6 +1280,9 @@ class RideBookingSession {
       'emailID': passengerEmail,
       'numberOfSeats': seatsCount,
       'boardingPoint': boardingPoint.isNotEmpty ? boardingPoint : pickup,
+      if (boardingPointId.isNotEmpty) 'boardingPointId': boardingPointId,
+      if (droppingPoint.isNotEmpty) 'droppingPoint': droppingPoint,
+      if (droppingPointId.isNotEmpty) 'droppingPointId': droppingPointId,
       'destination': destination,
     };
   }
@@ -2318,6 +2333,8 @@ class FareQuoteResult {
   final double totalPayableAmount;
   final double driverEarnings;
   final String currency;
+  final bool isWholeCar;
+  final double wholeCarPrice;
 
   const FareQuoteResult({
     this.quoteId = '',
@@ -2333,6 +2350,8 @@ class FareQuoteResult {
     this.totalPayableAmount = 0.0,
     this.driverEarnings = 0.0,
     this.currency = 'INR',
+    this.isWholeCar = false,
+    this.wholeCarPrice = 0.0,
   });
 
   factory FareQuoteResult.fromJson(Map<String, dynamic> json) {
@@ -2359,6 +2378,111 @@ class FareQuoteResult {
       totalPayableAmount: getNum(data['totalPayableAmount'])?.toDouble() ?? 0.0,
       driverEarnings: getNum(data['driverEarnings'])?.toDouble() ?? 0.0,
       currency: data['currency']?.toString() ?? 'INR',
+      isWholeCar: data['isWholeCar'] == true,
+      wholeCarPrice: getNum(data['wholeCarPrice'])?.toDouble() ?? 0.0,
+    );
+  }
+}
+
+/// Option returned in droppingPoints[] from POST /api/rides/:id/dropping-points
+class DroppingPointOption {
+  final String id;
+  final String name;
+  final int stopNumber;
+  final String time;
+  final double lat;
+  final double lng;
+  final int availableSeatsForSegment;
+  final bool isAvailableForWholeCar;
+  final double pricePerSeat;
+  final double wholeCarPrice;
+  final double totalFare;
+  final String costLabel;
+  final String overviewPolyline;
+  final double distanceKm;
+  final String distanceText;
+  final String durationText;
+
+  const DroppingPointOption({
+    this.id = '',
+    this.name = '',
+    this.stopNumber = 0,
+    this.time = '',
+    this.lat = 0.0,
+    this.lng = 0.0,
+    this.availableSeatsForSegment = 0,
+    this.isAvailableForWholeCar = true,
+    this.pricePerSeat = 0.0,
+    this.wholeCarPrice = 0.0,
+    this.totalFare = 0.0,
+    this.costLabel = '',
+    this.overviewPolyline = '',
+    this.distanceKm = 0.0,
+    this.distanceText = '',
+    this.durationText = '',
+  });
+
+  factory DroppingPointOption.fromJson(Map<String, dynamic> json) {
+    return DroppingPointOption(
+      id: json['id']?.toString() ?? '',
+      name: json['name']?.toString() ?? '',
+      stopNumber: getNum(json['stopNumber'])?.toInt() ?? 0,
+      time: json['time']?.toString() ?? '',
+      lat: getNum(json['lat'])?.toDouble() ?? 0.0,
+      lng: getNum(json['lng'])?.toDouble() ?? 0.0,
+      availableSeatsForSegment: getNum(json['availableSeatsForSegment'])?.toInt() ?? 0,
+      isAvailableForWholeCar: json['isAvailableForWholeCar'] != false,
+      pricePerSeat: getNum(json['pricePerSeat'])?.toDouble() ?? 0.0,
+      wholeCarPrice: getNum(json['wholeCarPrice'])?.toDouble() ?? 0.0,
+      totalFare: getNum(json['totalFare'])?.toDouble() ?? 0.0,
+      costLabel: json['costLabel']?.toString() ?? '',
+      overviewPolyline: json['overviewPolyline']?.toString() ?? '',
+      distanceKm: getNum(json['distanceKm'])?.toDouble() ?? 0.0,
+      distanceText: json['distanceText']?.toString() ?? '',
+      durationText: json['durationText']?.toString() ?? '',
+    );
+  }
+}
+
+/// Response from POST /api/rides/:id/dropping-points
+class DroppingPointsResponse {
+  final bool success;
+  final String rideId;
+  final String rideType;
+  final bool hasMultipleDrops;
+  final Map<String, dynamic> selectedBoardingPoint;
+  final List<DroppingPointOption> droppingPoints;
+  final Map<String, dynamic> map;
+
+  const DroppingPointsResponse({
+    this.success = false,
+    this.rideId = '',
+    this.rideType = 'shared_ride',
+    this.hasMultipleDrops = false,
+    this.selectedBoardingPoint = const {},
+    this.droppingPoints = const [],
+    this.map = const {},
+  });
+
+  factory DroppingPointsResponse.fromJson(Map<String, dynamic> json) {
+    final rawList = json['droppingPoints'] is List
+        ? json['droppingPoints'] as List
+        : const [];
+    return DroppingPointsResponse(
+      success: json['success'] == true,
+      rideId: json['rideId']?.toString() ?? '',
+      rideType: json['rideType']?.toString() ?? 'shared_ride',
+      hasMultipleDrops: json['hasMultipleDrops'] == true,
+      selectedBoardingPoint: json['selectedBoardingPoint'] is Map
+          ? Map<String, dynamic>.from(json['selectedBoardingPoint'] as Map)
+          : const {},
+      droppingPoints: rawList
+          .whereType<Map>()
+          .map((e) => DroppingPointOption.fromJson(Map<String, dynamic>.from(e)))
+          .toList(),
+      map: json['map'] is Map
+          ? Map<String, dynamic>.from(json['map'] as Map)
+          : const {},
     );
   }
 }

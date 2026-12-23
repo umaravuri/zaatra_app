@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/navigation/notification_router.dart';
 import '../../../../services/driver_service.dart';
-import '../../../widgets/driver_detour_decision_dialog.dart';
 
 class DriverNotificationsScreen extends StatefulWidget {
   const DriverNotificationsScreen({super.key});
@@ -75,21 +74,41 @@ class _DriverNotificationsScreenState extends State<DriverNotificationsScreen> {
     List<Map<String, dynamic>> loadedNotifications = rawList.map((item) {
       if (item is Map) {
         final m = Map<String, dynamic>.from(item);
+        final metadata = m['metadata'] is Map
+            ? Map<String, dynamic>.from(m['metadata'] as Map)
+            : null;
+        final redirect = m['redirect'] is Map
+            ? Map<String, dynamic>.from(m['redirect'] as Map)
+            : null;
         final title = m['title'] ?? m['subject'] ?? 'Notification';
+        final body = m['body'] ?? m['subtitle'] ?? m['message'] ?? m['description'] ?? '';
         final subtitle = m['subtitle'] ?? m['message'] ?? m['body'] ?? m['description'] ?? '';
-        final time = m['time'] ?? m['timeAgo'] ?? m['createdAt'] ?? 'Just now';
+        final time = m['timeAgo'] ?? m['time'] ?? m['createdAt'] ?? 'Just now';
         final type = (m['type'] ?? m['category'] ?? 'system').toString();
-        final id = (m['id'] ?? m['_id'] ?? m['bookingId'] ?? 'notif_${m.hashCode}').toString();
+        final id = (m['notificationId'] ?? m['id'] ?? m['_id'] ?? m['bookingId'] ?? 'notif_${m.hashCode}').toString();
+        final bookingId = (m['bookingId'] ?? metadata?['bookingId'] ?? '').toString();
+        final rideId = (m['rideId'] ?? metadata?['rideId'] ?? '').toString();
         final isRead = m['read'] == true;
         return <String, dynamic>{
           'id': id,
+          'notificationId': (m['notificationId'] ?? id).toString(),
           'title': title,
+          'body': body,
           'subtitle': subtitle,
           'time': time,
+          'timeAgo': time,
           'type': type,
           'category': m['category'] ?? 'General Update',
           'read': isRead,
           'unread': m['unread'] == true || !isRead,
+          'bookingId': bookingId,
+          'rideId': rideId,
+          'passengerName': (m['passengerName'] ?? metadata?['passengerName'] ?? metadata?['customerName'] ?? '').toString(),
+          'seats': m['seats'] ?? metadata?['seats'],
+          'amount': m['amount'] ?? metadata?['amount'],
+          'metadata': metadata,
+          'redirect': redirect,
+          'raw': m,
         };
       }
       return <String, dynamic>{
@@ -142,34 +161,20 @@ class _DriverNotificationsScreenState extends State<DriverNotificationsScreen> {
     }
   }
 
+  void _handleNotificationTap(Map<String, dynamic> notif) {
+    _markItemAsRead(notif);
+    NotificationRouter.handleDriverTap(
+      context,
+      notif,
+      () => _showNotificationDetail(notif),
+    );
+  }
+
   void _showNotificationDetail(Map<String, dynamic> notif) {
     _markItemAsRead(notif);
 
-    // If this notification is a detour / doorstep request, open the detour decision dialog!
-    final type = (notif['type']?.toString() ?? notif['category']?.toString() ?? '').toLowerCase();
-    if (type.contains('detour') || type.contains('doorstep')) {
-      final reqId = notif['requestId'] ?? notif['bookingId'] ?? notif['id'] ?? '';
-      final rId = notif['rideId'] ?? '';
-      final pName = notif['passengerName'] ?? notif['customerName'] ?? 'Passenger';
-      final from = notif['from'] ?? notif['pickup'] ?? 'Scheduled Route';
-      final to = notif['to'] ?? notif['destination'] ?? 'Doorstep Location';
-      final detourKm = (notif['detourKm'] ?? notif['detourDistance'] as num?)?.toDouble() ?? 12.0;
-
-      DriverDetourDecisionDialog.show(
-        context,
-        requestId: reqId.toString(),
-        rideId: rId.toString(),
-        passengerName: pName.toString(),
-        pickupLocation: from.toString(),
-        dropLocation: to.toString(),
-        detourDistanceKm: detourKm,
-        onDecisionSubmitted: _fetchNotifications,
-      );
-      return;
-    }
-
     final title = notif['title']?.toString() ?? 'Notification';
-    final subtitle = notif['subtitle']?.toString() ?? notif['body']?.toString() ?? notif['message']?.toString() ?? '';
+    final subtitle = notif['body']?.toString() ?? notif['subtitle']?.toString() ?? notif['message']?.toString() ?? '';
     final time = notif['time']?.toString() ?? notif['timeAgo']?.toString() ?? 'Recently';
     final category = notif['category']?.toString() ?? 'General Update';
     final styleInfo = _getIconAndColor(notif);
@@ -269,30 +274,51 @@ class _DriverNotificationsScreenState extends State<DriverNotificationsScreen> {
 
   _NotificationStyleInfo _getIconAndColor(Map<String, dynamic> notif) {
     final type = (notif['type']?.toString() ?? notif['iconType']?.toString() ?? '').toLowerCase();
+    final category = (notif['category']?.toString() ?? '').toLowerCase();
+    final metadata = notif['metadata'];
+    final hasConversation = metadata is Map && (metadata['conversationId']?.toString().trim().isNotEmpty ?? false);
 
-    if (type.contains('payout') || type.contains('earn') || type.contains('fuel')) {
+    if (category == 'message' || type == 'message_received' || hasConversation) {
+      return const _NotificationStyleInfo(
+        icon: Icons.chat_bubble_outline_rounded,
+        iconColor: Color(0xFF5B3AA8),
+        bgColor: Color(0xFFEDE7F6),
+      );
+    } else if (category == 'payment' || type.contains('payout') || type.contains('earn') || type.contains('fuel')) {
       return const _NotificationStyleInfo(
         icon: Icons.account_balance_wallet_rounded,
         iconColor: Color(0xFF2E7D32),
         bgColor: Color(0xFFE8F5E9),
       );
-    } else if (type.contains('rating') || type.contains('star') || type.contains('review')) {
+    } else if (category == 'rating' || type.contains('rating') || type.contains('star') || type.contains('review')) {
       return const _NotificationStyleInfo(
         icon: Icons.star_rounded,
         iconColor: Color(0xFFFFA000),
         bgColor: Color(0xFFFFF8E1),
       );
-    } else if (type.contains('safety') || type.contains('policy') || type.contains('license') || type.contains('insurance')) {
+    } else if (type.contains('cancel') || type.contains('deni') || type.contains('declin')) {
       return const _NotificationStyleInfo(
-        icon: Icons.verified_user_rounded,
-        iconColor: Color(0xFF673AB7),
-        bgColor: Color(0xFFF3E5F5),
+        icon: Icons.cancel_outlined,
+        iconColor: Color(0xFFD32F2F),
+        bgColor: Color(0xFFFFEBEE),
       );
     } else if (type.contains('confirm') || type.contains('accept')) {
       return const _NotificationStyleInfo(
         icon: Icons.check_circle_outline_rounded,
         iconColor: Color(0xFF4CAF50),
         bgColor: Color(0xFFE8F5E9),
+      );
+    } else if (category == 'ride' || category == 'booking' || type.contains('pre_trip') || type.contains('booking')) {
+      return const _NotificationStyleInfo(
+        icon: Icons.directions_car_filled_rounded,
+        iconColor: Color(0xFF5B3AA8),
+        bgColor: Color(0xFFEDE7F6),
+      );
+    } else if (type.contains('safety') || type.contains('policy') || type.contains('license') || type.contains('insurance')) {
+      return const _NotificationStyleInfo(
+        icon: Icons.verified_user_rounded,
+        iconColor: Color(0xFF673AB7),
+        bgColor: Color(0xFFF3E5F5),
       );
     } else {
       return const _NotificationStyleInfo(
@@ -342,6 +368,8 @@ class _DriverNotificationsScreenState extends State<DriverNotificationsScreen> {
                 child: DropdownButtonHideUnderline(
                   child: DropdownButton<String>(
                     value: _selectedFilter,
+                    borderRadius: BorderRadius.circular(12),
+                    dropdownColor: Colors.white,
                     icon: const Icon(Icons.keyboard_arrow_down_rounded, color: AppColors.primary, size: 15),
                     style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: AppColors.primary),
                     items: _filters.map((filter) {
@@ -451,7 +479,7 @@ class _DriverNotificationsScreenState extends State<DriverNotificationsScreen> {
                             final styleInfo = _getIconAndColor(notif);
 
                             return InkWell(
-                              onTap: () => NotificationRouter.handleDriverTap(context, notif, () => _showNotificationDetail(notif)),
+                              onTap: () => _handleNotificationTap(notif),
                               borderRadius: BorderRadius.circular(12),
                               child: AnimatedContainer(
                                 duration: const Duration(milliseconds: 200),

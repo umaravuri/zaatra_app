@@ -7,6 +7,7 @@ import '../../../../core/constants/app_colors.dart';
 import '../../../../core/navigation/app_navigator.dart';
 import '../../../../models/customer_dashboard_models.dart';
 import '../../../../models/hotel_model.dart';
+import '../../../../models/stay/stay_filters.dart';
 import '../../../../models/stay/stay_search_query.dart';
 import '../../../../models/heritage_place_model.dart';
 import '../../../../services/auth_service.dart';
@@ -29,6 +30,7 @@ import '../customer-common/notifications_screen_52.dart';
 import '../customer-stay/heritage_places_screen.dart';
 import '../customer-stay/heritage_detail_screen.dart';
 import '../customer-stay/city_detail_screen.dart';
+import '../customer-event/event_search_results_screen.dart';
 import '../customer-event/event_search_screen.dart';
 import '../../../widgets/customer_location_sharing_banner.dart';
 import '../../../widgets/customer_name_popup.dart';
@@ -50,7 +52,7 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
   int _currentNavIndex = 0;
   final Set<String> _favoriteIds = {};
   late String _displayName;
-  String _currentLocation = 'Madhapur , road no 2 Hyderabad';
+  String _currentLocation = '';
   HeritagePlace? _featuredHeritagePlace;
   List<HeritagePlace> _famousHeritagePlaces = [];
   bool _hasUnreadNotifications = true;
@@ -473,11 +475,47 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
   }
 
   void _navigateToStayResults(String category) {
+    final normalized = category.trim().toLowerCase();
+    if (normalized == 'banquet halls') {
+      Navigator.push(
+        context,
+        MaterialPageRoute(builder: (context) => const EventSearchResultsScreen()),
+      );
+      return;
+    }
+
+    final StaySearchQuery query;
+    final StayFilters filters;
+    switch (normalized) {
+      case 'hotels':
+        query = const StaySearchQuery();
+        filters = const StayFilters(propertyType: 'Hotel');
+        break;
+      case 'resorts':
+        query = const StaySearchQuery();
+        filters = const StayFilters(propertyType: 'Resort');
+        break;
+      case 'farms stays':
+      case 'farm stays':
+        query = const StaySearchQuery();
+        filters = const StayFilters(propertyType: 'Farm');
+        break;
+      case 'recent search':
+        query = const StaySearchQuery();
+        filters = const StayFilters();
+        break;
+      default:
+        query = StaySearchQuery(destination: category);
+        filters = const StayFilters();
+        break;
+    }
+
     Navigator.push(
       context,
       MaterialPageRoute(
         builder: (context) => StaySearchResultsScreen(
-          query: StaySearchQuery(destination: category),
+          query: query,
+          initialFilters: filters,
         ),
       ),
     );
@@ -566,17 +604,19 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
                             ),
                           ],
                         ),
-                        const SizedBox(height: 2),
-                        Text(
-                          _currentLocation,
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: Colors.white.withValues(alpha: 0.92),
-                            fontWeight: FontWeight.w400,
+                        if (_currentLocation.trim().isNotEmpty) ...[
+                          const SizedBox(height: 2),
+                          Text(
+                            _currentLocation,
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: Colors.white.withValues(alpha: 0.92),
+                              fontWeight: FontWeight.w400,
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                           ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
+                        ],
                       ],
                     ),
                   ),

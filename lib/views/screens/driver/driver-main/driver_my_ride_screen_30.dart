@@ -9,6 +9,7 @@ import '../../../../services/auth_service.dart';
 import '../../../../services/ride_service.dart';
 import '../../../widgets/custom_button.dart';
 import '../../../widgets/location_autocomplete_picker_modal.dart';
+import '../../../widgets/multi_date_picker_dialog.dart';
 import '../../../widgets/route_map_webview.dart';
 import 'driver_intermediate_pickups_screen.dart';
 
@@ -39,6 +40,7 @@ class _DriverMyRideScreenState extends State<DriverMyRideScreen> {
 
   final GlobalKey _dateFieldKey = GlobalKey();
   DateTime? _selectedDateTime;
+  List<DateTime> _selectedDates = [];
   String? _date;
   String? _time;
   String? _seats;
@@ -300,49 +302,42 @@ class _DriverMyRideScreenState extends State<DriverMyRideScreen> {
     }
   }
 
+  String _formatApiDate(DateTime d) =>
+      '${d.day.toString().padLeft(2, '0')}-${d.month.toString().padLeft(2, '0')}-${d.year}';
+
   Future<void> _selectDate(BuildContext context) async {
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
-    final maxDate = today.add(const Duration(days: 30));
+    final maxDate = today.add(const Duration(days: 29));
 
-    DateTime initial = _selectedDateTime ?? today;
-    if (initial.isBefore(today)) {
-      initial = today;
-    } else if (initial.isAfter(maxDate)) {
-      initial = maxDate;
-    }
+    final initialList = _selectedDates.isNotEmpty
+        ? _selectedDates
+        : (_selectedDateTime != null ? <DateTime>[_selectedDateTime!] : <DateTime>[]);
 
-    final picked = await showDatePicker(
-      context: context,
-      initialDate: initial,
+    final picked = await MultiDatePickerDialog.show(
+      context,
+      initialDates: initialList,
       firstDate: today,
       lastDate: maxDate,
-      builder: (context, child) {
-        return Theme(
-          data: Theme.of(context).copyWith(
-            colorScheme: const ColorScheme.light(
-              primary: AppColors.primary,
-              onPrimary: Colors.white,
-              onSurface: AppColors.textPrimary,
-            ),
-          ),
-          child: MediaQuery(
-            data: MediaQuery.of(context).copyWith(alwaysUse24HourFormat: false),
-            child: child!,
-          ),
-        );
-      },
+      maxDates: 30,
     );
 
-    if (picked != null) {
-      final months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    if (picked != null && picked.isNotEmpty) {
+      const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+      final sorted = List<DateTime>.from(picked)..sort((a, b) => a.compareTo(b));
+      final first = sorted.first;
       setState(() {
-        _selectedDateTime = picked;
-        _date = '${picked.day} ${months[picked.month - 1]} ${picked.year}';
+        _selectedDates = sorted;
+        _selectedDateTime = first;
+        if (sorted.length == 1) {
+          _date = '${first.day} ${months[first.month - 1]} ${first.year}';
+        } else {
+          _date = '${first.day} ${months[first.month - 1]} (+${sorted.length - 1} more)';
+        }
       });
 
-      // A time chosen earlier (e.g. 9 AM for tomorrow) must not survive a
-      // switch to today if it is already in the past.
+      // A time chosen earlier (e.g. 9 AM for tomorrow) must not survive if
+      // today is among the selected dates and that time is already past.
       final existing = _parseTimeString(_time);
       if (existing != null && _isPastTimeToday(existing)) {
         setState(() => _time = null);
@@ -365,10 +360,12 @@ class _DriverMyRideScreenState extends State<DriverMyRideScreen> {
   }
 
   bool _isSelectedDateToday() {
-    final d = _selectedDateTime;
-    if (d == null) return false;
     final now = DateTime.now();
-    return d.year == now.year && d.month == now.month && d.day == now.day;
+    final dates = _selectedDates.isNotEmpty
+        ? _selectedDates
+        : (_selectedDateTime != null ? <DateTime>[_selectedDateTime!] : <DateTime>[]);
+    return dates.any((d) =>
+        d.year == now.year && d.month == now.month && d.day == now.day);
   }
 
   /// True when the selected date is today and [t] is earlier than the current
@@ -966,9 +963,15 @@ class _DriverMyRideScreenState extends State<DriverMyRideScreen> {
 
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
-    final maxAllowedDate = today.add(const Duration(days: 30));
-    final selectedDateOnly = DateTime(_selectedDateTime!.year, _selectedDateTime!.month, _selectedDateTime!.day);
-    if (selectedDateOnly.isBefore(today) || selectedDateOnly.isAfter(maxAllowedDate)) {
+    final maxAllowedDate = today.add(const Duration(days: 29));
+    final datesToValidate = _selectedDates.isNotEmpty
+        ? _selectedDates
+        : <DateTime>[_selectedDateTime!];
+    final hasOutOfRange = datesToValidate.any((d) {
+      final only = DateTime(d.year, d.month, d.day);
+      return only.isBefore(today) || only.isAfter(maxAllowedDate);
+    });
+    if (hasOutOfRange) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('Rides can only be scheduled within the next 30 days.'),
@@ -1021,47 +1024,57 @@ class _DriverMyRideScreenState extends State<DriverMyRideScreen> {
 
 
     // Check duplicate ride date
-    Map<String, dynamic>? duplicateRide;
-    for (final ride in _existingDriverRides) {
-      final status = (ride['status']?.toString().toLowerCase()) ?? '';
-      if (status == 'cancelled' || status == 'completed' || status == 'finished' || status == 'rejected') {
-        continue;
-      }
+    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    final targetDates = _selectedDates.isNotEmpty
+        ? _selectedDates
+        : (_selectedDateTime != null ? <DateTime>[_selectedDateTime!] : <DateTime>[]);
+    final conflictingDates = <String>[];
+    Map<String, dynamic>? firstDuplicateRide;
 
-      DateTime? rideDate;
-      if (ride['departs'] != null) {
-        rideDate = DateTime.tryParse(ride['departs'].toString());
-      }
-      if (rideDate == null && ride['departureDate'] != null) {
-        final parts = ride['departureDate'].toString().split(RegExp(r'[\s\-/]+'));
-        if (parts.length >= 3) {
-          final d = int.tryParse(parts[0]);
-          final m = int.tryParse(parts[1]);
-          final y = int.tryParse(parts[2]);
-          if (d != null && m != null && y != null) {
-            rideDate = DateTime(y, m, d);
+    for (final selectedDate in targetDates) {
+      for (final ride in _existingDriverRides) {
+        final status = (ride['status']?.toString().toLowerCase()) ?? '';
+        if (status == 'cancelled' || status == 'completed' || status == 'finished' || status == 'rejected') {
+          continue;
+        }
+
+        DateTime? rideDate;
+        if (ride['departs'] != null) {
+          rideDate = DateTime.tryParse(ride['departs'].toString())?.toLocal();
+        }
+        if (rideDate == null && ride['departureDate'] != null) {
+          final parts = ride['departureDate'].toString().split(RegExp(r'[\s\-/]+'));
+          if (parts.length >= 3) {
+            final d = int.tryParse(parts[0]);
+            final m = int.tryParse(parts[1]);
+            final y = int.tryParse(parts[2]);
+            if (d != null && m != null && y != null) {
+              rideDate = DateTime(y, m, d);
+            }
           }
         }
-      }
 
-      if (rideDate != null && _selectedDateTime != null) {
-        if (rideDate.year == _selectedDateTime!.year &&
-            rideDate.month == _selectedDateTime!.month &&
-            rideDate.day == _selectedDateTime!.day) {
-          duplicateRide = ride;
+        if (rideDate != null &&
+            rideDate.year == selectedDate.year &&
+            rideDate.month == selectedDate.month &&
+            rideDate.day == selectedDate.day) {
+          firstDuplicateRide ??= ride;
+          final label = '${selectedDate.day} ${months[selectedDate.month - 1]} ${selectedDate.year}';
+          if (!conflictingDates.contains(label)) {
+            conflictingDates.add(label);
+          }
           break;
         }
       }
     }
 
-    if (duplicateRide != null) {
-      final pickup = (duplicateRide['pickupLocation'] ?? duplicateRide['from'] ?? 'Origin').toString().split(',').first;
-      final destination = (duplicateRide['destinationLocation'] ?? duplicateRide['to'] ?? 'Destination').toString().split(',').first;
-      final time = duplicateRide['departureTime'] ?? '';
+    if (conflictingDates.isNotEmpty && firstDuplicateRide != null) {
+      final pickup = (firstDuplicateRide['pickupLocation'] ?? firstDuplicateRide['from'] ?? 'Origin').toString().split(',').first;
+      final time = firstDuplicateRide['departureTime'] ?? '';
 
       _showDuplicateRideDialog(
-        dateStr: _date ?? '',
-        routeSummary: '$pickup ➔ ${time.isNotEmpty ? " ($time)" : ""}',
+        dateStr: conflictingDates.join(', '),
+        routeSummary: '$pickup${time.toString().isNotEmpty ? " ($time)" : ""}',
       );
     } else {
       _navigateToIntermediatePickups();
@@ -1220,6 +1233,10 @@ class _DriverMyRideScreenState extends State<DriverMyRideScreen> {
         ? _destLocation!.formattedAddress
         : _destLocation!.name;
 
+    final apiDates = _selectedDates.isNotEmpty
+        ? _selectedDates.map(_formatApiDate).toList()
+        : (_selectedDateTime != null ? <String>[_formatApiDate(_selectedDateTime!)] : <String>[]);
+
     final draftRes = await RideService.saveRouteDraft(
       draftId: _draftId ?? '',
       pickupLocation: pickupAddr,
@@ -1227,6 +1244,7 @@ class _DriverMyRideScreenState extends State<DriverMyRideScreen> {
       selectedRouteIndex: _selectedRouteIndex,
       selectedRouteId: selectedRouteId,
       departs: _formatDepartsDate(),
+      dates: apiDates,
       departureTime: _time ?? '06:00 PM',
       seats: _parseSeatsCount(),
       pricePerSeat: finalPricePerSeat,
@@ -1264,6 +1282,9 @@ class _DriverMyRideScreenState extends State<DriverMyRideScreen> {
           route: _routeResult,
           date: _date,
           selectedDateTime: _selectedDateTime,
+          selectedDates: _selectedDates.isNotEmpty
+              ? List<DateTime>.from(_selectedDates)
+              : (_selectedDateTime != null ? <DateTime>[_selectedDateTime!] : null),
           time: _time,
           seats: _seats,
           fare: '₹ ${finalPricePerSeat.toStringAsFixed(0)}',

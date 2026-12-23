@@ -4,6 +4,7 @@ import '../../../../core/constants/app_colors.dart';
 import '../../../../models/intermediate_pickup_model.dart';
 import '../../../../models/place_location_model.dart';
 import '../../../../services/ride_service.dart';
+import '../../../widgets/adding_pickup_overlay.dart';
 import '../../../widgets/custom_button.dart';
 import '../../../widgets/location_autocomplete_picker_modal.dart';
 import '../../../widgets/route_map_webview.dart';
@@ -28,6 +29,7 @@ class DriverIntermediatePickupsScreen extends StatefulWidget {
   final RouteResult? route;
   final String? date;
   final DateTime? selectedDateTime;
+  final List<DateTime>? selectedDates;
   final String? time;
   final String? seats;
   final String? fare;
@@ -48,6 +50,7 @@ class DriverIntermediatePickupsScreen extends StatefulWidget {
     this.route,
     this.date,
     this.selectedDateTime,
+    this.selectedDates,
     this.time,
     this.seats,
     this.fare,
@@ -72,6 +75,8 @@ class _SelectablePickupPoint {
   LocationPoint? locationPoint;
   bool isSelected;
   double? price;
+  double? minPrice;
+  double? maxPrice;
   double? priceFromOrigin;
   double? priceToDestination;
   double? distanceFromOriginKm;
@@ -89,6 +94,8 @@ class _SelectablePickupPoint {
     this.locationPoint,
     this.isSelected = true,
     this.price,
+    this.minPrice,
+    this.maxPrice,
     this.priceFromOrigin,
     this.priceToDestination,
     this.distanceFromOriginKm,
@@ -177,6 +184,8 @@ class _DriverIntermediatePickupsScreenState
           ),
           isSelected: true,
           price: finalPrice,
+          minPrice: (m['minPrice'] as num?)?.toDouble(),
+          maxPrice: (m['maxPrice'] as num?)?.toDouble(),
           priceToDestination: finalPrice,
           distanceFromOriginKm: (m['distanceFromOriginKm'] as num?)?.toDouble(),
           distanceToDestinationKm: (m['distanceToDestinationKm'] as num?)?.toDouble(),
@@ -210,15 +219,23 @@ class _DriverIntermediatePickupsScreenState
     if (draftId == null || draftId.isEmpty) return;
 
     setState(() => _isUpdatingPickup = true);
-    final res = await RideService.addRouteDraftPickupPoints(
-      draftId: draftId,
-      location: picked.formattedAddress.isNotEmpty ? picked.formattedAddress : picked.name,
-      placeId: picked.placeId ?? '',
-      lat: picked.latitude != 0.0 ? picked.latitude : null,
-      lng: picked.longitude != 0.0 ? picked.longitude : null,
-    );
+    AddingPickupOverlay.show(context, message: 'Adding pickup point...');
+    Map<String, dynamic> res = {'success': false};
+    try {
+      res = await RideService.addRouteDraftPickupPoints(
+        draftId: draftId,
+        location: picked.formattedAddress.isNotEmpty ? picked.formattedAddress : picked.name,
+        placeId: picked.placeId ?? '',
+        lat: picked.latitude != 0.0 ? picked.latitude : null,
+        lng: picked.longitude != 0.0 ? picked.longitude : null,
+      );
+    } finally {
+      if (mounted) {
+        AddingPickupOverlay.hide(context);
+        setState(() => _isUpdatingPickup = false);
+      }
+    }
     if (!mounted) return;
-    setState(() => _isUpdatingPickup = false);
 
     if (res['success'] == true && res['data'] is Map) {
       setState(() {
@@ -286,6 +303,58 @@ class _DriverIntermediatePickupsScreenState
     }
     if (picked != null && mounted) {
       await _submitDraftPickupPoint(picked);
+    }
+  }
+
+  Future<void> _stepStopPrice(_SelectablePickupPoint point, int delta) async {
+    if (_isUpdatingPickup) return;
+    final current = point.price ?? 0;
+    final minBound = point.minPrice ?? 10;
+    double next = current + delta;
+    if (next < minBound) next = minBound;
+    if (point.maxPrice != null && next > point.maxPrice!) next = point.maxPrice!;
+    if (next == current) return;
+
+    final previousPrice = point.price;
+    final previousAmountText = point.amountText;
+    setState(() {
+      point.price = next;
+      point.priceToDestination = next;
+      point.amountText = '₹ ${next.toStringAsFixed(0)}';
+    });
+
+    if (widget.draftId != null &&
+        widget.draftId!.isNotEmpty &&
+        point.pickupId != null &&
+        point.pickupId!.isNotEmpty) {
+      setState(() => _isUpdatingPickup = true);
+      try {
+        final res = await RideService.updateRouteDraftPickupPrice(
+          draftId: widget.draftId!,
+          pickupId: point.pickupId!,
+          finalPrice: next,
+        );
+        if (!mounted) return;
+        if (res['success'] == true && res['data'] is Map) {
+          setState(() {
+            _syncPickupsFromDraftData(Map<String, dynamic>.from(res['data'] as Map));
+          });
+        } else {
+          setState(() {
+            point.price = previousPrice;
+            point.priceToDestination = previousPrice;
+            point.amountText = previousAmountText;
+          });
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(res['message']?.toString() ?? 'Failed to update stop price.'),
+              backgroundColor: Colors.redAccent,
+            ),
+          );
+        }
+      } finally {
+        if (mounted) setState(() => _isUpdatingPickup = false);
+      }
     }
   }
 
@@ -541,6 +610,7 @@ class _DriverIntermediatePickupsScreenState
           route: widget.route,
           date: widget.date,
           selectedDateTime: widget.selectedDateTime,
+          selectedDates: widget.selectedDates,
           time: widget.time,
           seats: widget.seats,
           fare: widget.fare,
@@ -984,35 +1054,71 @@ class _DriverIntermediatePickupsScreenState
           ),
           const SizedBox(width: 10),
 
-          // ── Price Badge & Edit Action ─────────────────────────────────────
-          InkWell(
-            onTap: () => _editStopPrice(point),
-            borderRadius: BorderRadius.circular(8),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-              decoration: BoxDecoration(
-                color: const Color(0xFFF0EDFC),
-                borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: AppColors.primary.withValues(alpha: 0.2)),
-              ),
-              child: Column(
+          // ── Price Stepper (₹10 step) & Edit Action ────────────────────────
+          Builder(
+            builder: (_) {
+              final currentPrice = point.price ?? 0;
+              final minBound = point.minPrice ?? 10;
+              final canDec = !_isUpdatingPickup && currentPrice > minBound;
+              final canInc = !_isUpdatingPickup &&
+                  (point.maxPrice == null || currentPrice < point.maxPrice!);
+              return Column(
                 crossAxisAlignment: CrossAxisAlignment.end,
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        fareDisplay,
-                        style: const TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.bold,
-                          color: AppColors.primary,
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 3),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF0EDFC),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: AppColors.primary.withValues(alpha: 0.2)),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        InkWell(
+                          onTap: canDec ? () => _stepStopPrice(point, -10) : null,
+                          borderRadius: BorderRadius.circular(6),
+                          child: Padding(
+                            padding: const EdgeInsets.all(4),
+                            child: Icon(
+                              Icons.remove_rounded,
+                              size: 16,
+                              color: canDec ? AppColors.primary : Colors.grey.shade400,
+                            ),
+                          ),
                         ),
-                      ),
-                      const SizedBox(width: 2),
-                      const Icon(Icons.edit_outlined, size: 12, color: AppColors.primary),
-                    ],
+                        InkWell(
+                          onTap: () => _editStopPrice(point),
+                          borderRadius: BorderRadius.circular(6),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                            child: Text(
+                              fareDisplay,
+                              style: const TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.bold,
+                                color: AppColors.primary,
+                              ),
+                            ),
+                          ),
+                        ),
+                        InkWell(
+                          onTap: canInc ? () => _stepStopPrice(point, 10) : null,
+                          borderRadius: BorderRadius.circular(6),
+                          child: Padding(
+                            padding: const EdgeInsets.all(4),
+                            child: Icon(
+                              Icons.add_rounded,
+                              size: 16,
+                              color: canInc ? AppColors.primary : Colors.grey.shade400,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
+                  const SizedBox(height: 2),
                   const Text(
                     'per seat',
                     style: TextStyle(
@@ -1022,8 +1128,8 @@ class _DriverIntermediatePickupsScreenState
                     ),
                   ),
                 ],
-              ),
-            ),
+              );
+            },
           ),
 
           const SizedBox(width: 4),

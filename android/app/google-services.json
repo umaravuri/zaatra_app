@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "1083869758486",
+    "project_id": "zaatra",
+    "storage_bucket": "zaatra.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1083869758486:android:7e1b08a1d17a4b50da2137",
+        "android_client_info": {
+          "package_name": "com.zaatra.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAgBs-5_XTeN2JMI6Yzyb5JwWcB3WdDzsY"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

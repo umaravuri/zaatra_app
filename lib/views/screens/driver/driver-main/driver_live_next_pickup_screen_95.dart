@@ -222,12 +222,15 @@ class _DriverLiveNextPickupScreenState extends State<DriverLiveNextPickupScreen>
     final data = TripCardShare.buildData(
       driverName: _driver,
       vehicleLine: vehicleLine,
+      vehicleNumber: _vehiclePlate,
+      rideId: (widget.rideId ?? '').trim(),
       rating: _driverRating,
       timeline: _timeline,
       seats: _seats,
       estimatedArrival: (_data?['arrivalTime'] ?? '').toString(),
       statusLabel: status.label,
       statusColor: status.color,
+      sloganSecondary: 'Book a seat on Zaatra',
     );
     final url = TripCardShare.urlFor(widget.rideId);
     final messenger = ScaffoldMessenger.of(context);

@@ -440,6 +440,61 @@ class MyBookingCardItem {
     final idStr = (json['id'] ?? json['bookingId'] ?? '').toString();
     final bookingIdStr = (json['bookingId'] ?? json['id'] ?? '').toString();
 
+    double? numVal(dynamic v) {
+      if (v is num) return v.toDouble();
+      if (v == null) return null;
+      return double.tryParse(v.toString());
+    }
+
+    String rawPaidText = (json['paidText'] ?? '').toString().trim();
+    final totalAmt = numVal(json['totalAmount'] ?? json['grandTotal'] ?? json['amount']);
+    final paidAmt = numVal(
+      json['paidAmount'] ??
+          json['advancePaid'] ??
+          json['paidAdvanceAmount'] ??
+          json['advanceAmount'] ??
+          json['payNowAmount'],
+    );
+    if (rawPaidText.isEmpty && (paidAmt != null || totalAmt != null)) {
+      rawPaidText = '₹ ${(paidAmt ?? 0).round()} Paid';
+    }
+
+    String rawBalanceText = (json['balanceText'] ?? '').toString().trim();
+    final balAmt = numVal(
+          json['balanceAmount'] ??
+              json['remainingAmount'] ??
+              json['balanceDue'] ??
+              json['payAtVenueAmount'],
+        ) ??
+        (totalAmt != null && paidAmt != null ? (totalAmt - paidAmt).clamp(0, totalAmt) : null);
+    if (rawBalanceText.isEmpty && balAmt != null && balAmt > 0) {
+      rawBalanceText = 'Balance Amount Pay At venue: ₹${balAmt.round()}';
+    }
+
+    String rawDatesText = (json['stayDatesText'] ?? '').toString().trim();
+    if (rawDatesText.isEmpty) {
+      final checkIn = (json['checkIn'] ?? json['eventDate'] ?? json['date'] ?? '').toString().split('T').first;
+      final checkOut = (json['checkOut'] ?? '').toString().split('T').first;
+      if (checkIn.isNotEmpty && checkOut.isNotEmpty && checkOut != checkIn) {
+        rawDatesText = '$checkIn - $checkOut';
+      } else if (checkIn.isNotEmpty) {
+        rawDatesText = checkIn;
+      }
+    }
+
+    String rawSpecsText = (json['roomsSpecsText'] ?? '').toString().trim();
+    if (rawSpecsText.isEmpty) {
+      final rooms = json['rooms'];
+      final adults = json['adults'];
+      final children = json['children'];
+      final guests = json['guests'] ?? json['guestCount'];
+      if (rooms != null || adults != null) {
+        rawSpecsText = '${rooms ?? 1} rooms, ${adults ?? 1} adults, ${children ?? 0} children.';
+      } else if (guests != null) {
+        rawSpecsText = '$guests Guests';
+      }
+    }
+
     return MyBookingCardItem(
       id: idStr,
       bookingId: bookingIdStr,
@@ -448,12 +503,12 @@ class MyBookingCardItem {
       status: (json['status'] ?? '').toString().toLowerCase(),
       rawJson: json,
       location: (json['location'] ?? '').toString(),
-      stayDatesText: (json['stayDatesText'] ?? '').toString(),
-      roomsSpecsText: (json['roomsSpecsText'] ?? '').toString(),
+      stayDatesText: rawDatesText,
+      roomsSpecsText: rawSpecsText,
       conformedResortText: (json['conformedResortText'] ?? '').toString(),
-      paidText: (json['paidText'] ?? '').toString(),
+      paidText: rawPaidText,
       bookingIdText: (json['bookingIdText'] ?? (bookingIdStr.isNotEmpty ? 'Booking ID : $bookingIdStr' : '')).toString(),
-      balanceText: (json['balanceText'] ?? '').toString(),
+      balanceText: rawBalanceText,
       driverName: (driverMap['name'] ?? '').toString(),
       driverAvatar: (driverMap['avatar'] ?? '').toString(),
       driverRating: parsedRating,

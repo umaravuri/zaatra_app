@@ -136,7 +136,7 @@ class _DriverPublishRideCalendarScreenState extends State<DriverPublishRideCalen
   void _handleNext() {
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
-    final maxDate = today.add(const Duration(days: 30));
+    final maxDate = today.add(const Duration(days: 29));
 
     if (_startDate.isBefore(today)) {
       ScaffoldMessenger.of(context).showSnackBar(

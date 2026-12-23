@@ -146,6 +146,33 @@ class RideSocketService {
     });
   }
 
+  static const List<String> bookingEventNames = [
+    'booking:otp_triggered',
+    'booking:otp_verified',
+    'booking:payment_requested',
+    'booking:payment_updated',
+    'booking:status_updated',
+  ];
+
+  /// Registers a listener for Stay/Event booking real-time events delivered to
+  /// `user:<customerId>` (joined automatically by [ensureConnected]).
+  static Future<void> listenBookingEvent(
+    String eventName,
+    void Function(dynamic data) handler,
+  ) async {
+    await ensureConnected();
+    _socket?.off(eventName, handler);
+    _socket?.on(eventName, handler);
+  }
+
+  /// Removes a previously registered booking event listener.
+  static void offBookingEvent(
+    String eventName,
+    void Function(dynamic data) handler,
+  ) {
+    _socket?.off(eventName, handler);
+  }
+
   static void disconnect() {
     _socket?.disconnect();
     _socket?.dispose();

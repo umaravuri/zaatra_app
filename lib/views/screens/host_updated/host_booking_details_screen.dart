@@ -1,6 +1,6 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:google_fonts/google_fonts.dart';
 
 import '../../../models/host_booking_model.dart';
 import '../../../services/host_api_service.dart';
@@ -9,6 +9,8 @@ import 'host_bookings_list_screen.dart' show formatInr;
 import 'host_cancel_booking_screen.dart';
 import 'host_collect_payment_screen.dart';
 import 'host_otp_confirm_screen.dart';
+import 'host_payment_history_screen.dart';
+import 'host_payment_success_screen.dart';
 import 'widgets/host_components.dart';
 
 const _purple = Color(0xFF5E42C2);
@@ -32,43 +34,112 @@ class _HostBookingDetailsScreenState extends State<HostBookingDetailsScreen> {
   HostBooking? _booking;
   bool _changed = false;
   bool _requestingAdvance = false;
+  bool _triggeringOtp = false;
   final _advanceCtrl = TextEditingController();
+  Timer? _pollTimer;
+  double? _lastKnownPaid;
 
   @override
   void initState() {
     super.initState();
-    _load();
+    _load(initial: true);
+    _initSocket();
+    _pollTimer = Timer.periodic(const Duration(seconds: 8), (_) {
+      if (!mounted) return;
+      final st = _booking?.paymentStatus.toLowerCase();
+      if (RideSocketService.socket?.connected != true &&
+          (st == 'pending' || st == 'cash_selected')) {
+        _load(silent: true);
+      }
+    });
+  }
+
+  Future<void> _initSocket() async {
+    await RideSocketService.ensureConnected();
+    if (!mounted) return;
+    RideSocketService.socket?.off('booking:payment_updated', _onPaymentUpdated);
     RideSocketService.socket?.on('booking:payment_updated', _onPaymentUpdated);
   }
 
   void _onPaymentUpdated(dynamic data) {
     if (!mounted || data is! Map) return;
-    final id = (data['bookingId'] ?? data['id'] ?? '').toString();
-    if (id.isEmpty || id == widget.bookingId || id == _booking?.id) {
-      _load();
-    }
+    final map = Map<String, dynamic>.from(data);
+    final id = (map['bookingId'] ?? map['id'] ?? '').toString().trim();
+    if (id.isNotEmpty && id != widget.bookingId && id != _booking?.id) return;
+    _load(silent: true, socketEvent: map);
   }
 
   @override
   void dispose() {
+    _pollTimer?.cancel();
     RideSocketService.socket?.off('booking:payment_updated', _onPaymentUpdated);
     _advanceCtrl.dispose();
     super.dispose();
   }
 
-  Future<void> _load() async {
-    setState(() {
-      _loading = true;
-      _error = null;
-    });
+  Future<void> _load({
+    bool initial = false,
+    bool silent = false,
+    Map<String, dynamic>? socketEvent,
+  }) async {
+    if (!silent) {
+      setState(() {
+        _loading = true;
+        _error = null;
+      });
+    }
     final res = await HostApiService.getBooking(widget.bookingId);
     if (!mounted) return;
     if (res['success'] == true && res['booking'] is Map) {
-      _booking = HostBooking.fromMap(Map<String, dynamic>.from(res['booking'] as Map));
-    } else {
+      final parsed =
+          HostBooking.fromMap(Map<String, dynamic>.from(res['booking'] as Map));
+      final newPaid = parsed.paid > 0 ? parsed.paid : parsed.advance;
+      final prevPaid = _lastKnownPaid;
+      _lastKnownPaid = newPaid;
+      _booking = parsed;
+      _loading = false;
+      setState(() {});
+
+      final pStatus =
+          (socketEvent?['paymentStatus'] ?? '').toString().toLowerCase();
+      final socketPaidAmt = (socketEvent?['paidAmount'] is num)
+          ? (socketEvent!['paidAmount'] as num).toDouble()
+          : (socketEvent?['amount'] is num)
+              ? (socketEvent!['amount'] as num).toDouble()
+              : 0.0;
+      final delta = (!initial && prevPaid != null && newPaid > prevPaid)
+          ? (newPaid - prevPaid)
+          : (pStatus == 'paid' ? socketPaidAmt : 0.0);
+
+      if (!initial && delta > 0) {
+        _changed = true;
+        final lastPaidRecord = parsed.paymentHistory
+            .where((r) => r.isPaid)
+            .cast<HostPaymentRecord?>()
+            .lastWhere((_) => true, orElse: () => null);
+        final txId = (socketEvent?['transactionId'] ??
+                lastPaidRecord?.transactionId ??
+                '')
+            .toString();
+        final kind = (socketEvent?['kind'] ?? lastPaidRecord?.kind ?? 'advance')
+            .toString()
+            .toLowerCase();
+        await Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => HostPaymentSuccessScreen(
+              bookingId: parsed.id.isNotEmpty ? parsed.id : widget.bookingId,
+              amount: delta,
+              transactionId: txId,
+              isAdvance: kind != 'balance',
+            ),
+          ),
+        );
+      }
+    } else if (!silent) {
       _error = '${res['message'] ?? 'Could not load booking'}';
+      setState(() => _loading = false);
     }
-    setState(() => _loading = false);
   }
 
   /// Opens [screen], then reloads; remembers that something may have changed.
@@ -76,6 +147,27 @@ class _HostBookingDetailsScreenState extends State<HostBookingDetailsScreen> {
     await Navigator.push(context, MaterialPageRoute(builder: (_) => screen));
     _changed = true;
     if (mounted) _load();
+  }
+
+  Future<void> _openOtp(HostBooking b, int otpNumber) async {
+    if (_triggeringOtp) return;
+    final alreadyTriggered = otpNumber == 1 ? b.otp1Triggered : b.otp2Triggered;
+    if (!alreadyTriggered) {
+      setState(() => _triggeringOtp = true);
+      final res = await HostApiService.triggerBookingOtp(
+        bookingId: b.id,
+        otpNumber: otpNumber,
+      );
+      if (!mounted) return;
+      setState(() => _triggeringOtp = false);
+      if (res['success'] != true) {
+        _snack('${res['message'] ?? 'Could not trigger OTP $otpNumber'}');
+        return;
+      }
+      _snack('OTP $otpNumber sent to guest');
+    }
+    if (!mounted) return;
+    await _open(HostOtpConfirmScreen(bookingId: b.id, otpNumber: otpNumber));
   }
 
   void _snack(String msg) {
@@ -108,8 +200,8 @@ class _HostBookingDetailsScreenState extends State<HostBookingDetailsScreen> {
     if (res['success'] == true) {
       _changed = true;
       _advanceCtrl.clear();
-      _snack('Advance payment request sent to customer');
-      _load();
+      _snack(res['message']?.toString() ?? 'Advance payment request sent to customer');
+      _load(silent: true);
     } else {
       _snack('${res['message'] ?? 'Could not send payment request'}');
     }
@@ -187,6 +279,8 @@ class _HostBookingDetailsScreenState extends State<HostBookingDetailsScreen> {
         _detailsCard(b),
         const SizedBox(height: 16),
         _paymentCard(b),
+        const SizedBox(height: 16),
+        _paymentHistoryCard(b),
         if (b.status == 'upcoming' || b.status == 'active') ...[
           const SizedBox(height: 14),
           HostBottomButton(
@@ -240,6 +334,7 @@ class _HostBookingDetailsScreenState extends State<HostBookingDetailsScreen> {
       ),
       child: Column(
         children: [
+          _paymentStatusBanner(b),
           _iconRow(Icons.payments_rounded, 'Total Amount', _money(b.total)),
           _iconRow(null, 'Advance', advance),
           if (canPay) ...[
@@ -266,8 +361,8 @@ class _HostBookingDetailsScreenState extends State<HostBookingDetailsScreen> {
               Expanded(
                 child: _gridBtn(
                   'Get OTP 1',
-                  (upcoming || active) && !b.otp1Done
-                      ? () => _open(HostOtpConfirmScreen(bookingId: b.id, otpNumber: 1))
+                  (upcoming || active) && !b.otp1Done && !_triggeringOtp
+                      ? () => _openOtp(b, 1)
                       : null,
                 ),
               ),
@@ -275,8 +370,8 @@ class _HostBookingDetailsScreenState extends State<HostBookingDetailsScreen> {
               Expanded(
                 child: _gridBtn(
                   'Get OTP 2',
-                  active && b.otp1Done && !b.otp2Done
-                      ? () => _open(HostOtpConfirmScreen(bookingId: b.id, otpNumber: 2))
+                  active && b.otp1Done && !b.otp2Done && !_triggeringOtp
+                      ? () => _openOtp(b, 2)
                       : null,
                 ),
               ),
@@ -300,6 +395,127 @@ class _HostBookingDetailsScreenState extends State<HostBookingDetailsScreen> {
               ),
             ],
           ),
+        ],
+      ),
+    );
+  }
+
+  Widget _paymentStatusBanner(HostBooking b) {
+    final (label, bg, fg) = paymentStatusStyle(b.paymentStatus);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          const Text(
+            'Payment Status',
+            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: _ink),
+          ),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+            decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(12)),
+            child: Text(
+              label,
+              style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: fg),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _paymentHistoryCard(HostBooking b) {
+    final list = b.paymentHistory;
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: _border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              const Text(
+                'Payment History',
+                style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: _ink),
+              ),
+              TextButton(
+                onPressed: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => HostPaymentHistoryScreen(bookingId: b.id),
+                  ),
+                ),
+                style: TextButton.styleFrom(
+                  padding: EdgeInsets.zero,
+                  minimumSize: const Size(0, 28),
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+                child: const Text(
+                  'View All',
+                  style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: _purple),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          if (list.isEmpty)
+            const Text(
+              'No payment requests or transactions recorded yet.',
+              style: TextStyle(fontSize: 12.5, color: _grey),
+            )
+          else
+            for (final item in list) _paymentHistoryRow(item),
+        ],
+      ),
+    );
+  }
+
+  Widget _paymentHistoryRow(HostPaymentRecord r) {
+    final (label, bg, fg) = paymentStatusStyle(r.status);
+    final kindLabel = r.kind.isEmpty
+        ? 'Payment'
+        : '${r.kind[0].toUpperCase()}${r.kind.substring(1)}';
+    final dateText = r.paidAt.isNotEmpty ? r.paidAt : r.requestedAt;
+    return Container(
+      margin: const EdgeInsets.only(top: 8),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: const Color(0xFFFAFAFC),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: _border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                '$kindLabel • ${_money(r.amount)}',
+                style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: _ink),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(10)),
+                child: Text(
+                  label,
+                  style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: fg),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          if (r.method.isNotEmpty)
+            Text('Method: ${r.method}', style: const TextStyle(fontSize: 12, color: _grey)),
+          if (r.transactionId.isNotEmpty)
+            Text('Txn ID: ${r.transactionId}', style: const TextStyle(fontSize: 11.5, color: _purple)),
+          if (dateText.isNotEmpty)
+            Text(dateText, style: const TextStyle(fontSize: 11, color: _grey)),
         ],
       ),
     );

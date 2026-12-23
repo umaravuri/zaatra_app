@@ -147,6 +147,7 @@ class DriverService {
     String? model,
     String? year,
     String? vehicleNumberPlate,
+    String? fuelType,
   }) async {
     final cleanDigits = phone.replaceAll(RegExp(r'[^0-9]'), '');
     final tenDigits = cleanDigits.length >= 10 ? cleanDigits.substring(cleanDigits.length - 10) : cleanDigits;
@@ -170,6 +171,10 @@ class DriverService {
       body['vehicleNumberPlate'] = vehicleNumberPlate;
       body['vehicleNumber'] = vehicleNumberPlate;
       body['numberPlate'] = vehicleNumberPlate;
+    }
+    if (fuelType != null && fuelType.isNotEmpty) {
+      body['fuelType'] = fuelType;
+      body['vehicleFuelType'] = fuelType;
     }
 
     try {
@@ -1009,6 +1014,7 @@ class DriverService {
     required String vehicleModel,
     required String vehicleNumberPlate,
     String? vehicleYear,
+    String? fuelType,
   }) async {
     try {
       final body = {
@@ -1020,6 +1026,10 @@ class DriverService {
         'make': vehicleMake,
         'model': vehicleModel,
         if (vehicleYear != null && vehicleYear.isNotEmpty) 'vehicleYear': vehicleYear,
+        if (fuelType != null && fuelType.isNotEmpty) ...{
+          'fuelType': fuelType,
+          'vehicleFuelType': fuelType,
+        },
       };
 
       var res = await ApiService.post('/drivers/vehicle-info', body);
@@ -1033,6 +1043,7 @@ class DriverService {
           vehicleModel: vehicleModel,
           vehicleNumberPlate: vehicleNumberPlate,
           vehicleYear: vehicleYear,
+          fuelType: fuelType,
         );
       }
 
@@ -1555,7 +1566,7 @@ class DriverService {
   }
 
   /// API 3c: Mark all driver notifications as read on the backend and persist seen state locally
-  /// Endpoint: PUT /drivers/notifications/mark-all-read (fallback PATCH /drivers/notifications/mark-all-read or /read-all)
+  /// Canonical endpoint: PATCH /drivers/notifications/read-all (aliases: PUT/PATCH /drivers/notifications/mark-read)
   static Future<Map<String, dynamic>> markAllNotificationsAsRead({List<String>? notificationIds}) async {
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -1573,13 +1584,11 @@ class DriverService {
         if (phone.isNotEmpty) 'phone': phone,
       };
 
-      var res = await ApiService.put('/drivers/notifications/mark-all-read', body);
+      var res = await ApiService.patch('/drivers/notifications/read-all', body);
       if (res['success'] == true) return res;
-      res = await ApiService.patch('/drivers/notifications/mark-all-read', body);
+      res = await ApiService.put('/drivers/notifications/mark-read', body);
       if (res['success'] == true) return res;
-      res = await ApiService.patch('/drivers/notifications/read-all', body);
-      if (res['success'] == true) return res;
-      res = await ApiService.post('/notifications/read-all', body);
+      res = await ApiService.patch('/drivers/notifications/mark-read', body);
       return res;
     } catch (e) {
       return {'success': false, 'message': '$e'};

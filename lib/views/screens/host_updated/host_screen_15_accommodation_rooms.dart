@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -103,10 +104,17 @@ class _HostScreen15AccommodationRoomsState extends State<HostScreen15Accommodati
 
   // 8. Pricing & Commission
   late TextEditingController _priceController;
+  final TextEditingController _couponController = TextEditingController();
   String _selectedCurrency = 'INR';
   bool _helpInLanguage = true;
   bool _autoConfirmedBooking = true;
   bool _promoteGoogleSocial = true;
+  String _coupon = '';
+  String? _couponError;
+  bool _applyingCoupon = false;
+  Timer? _quoteDebounce;
+  int _quoteGen = 0;
+  Map<String, dynamic>? _quote;
 
   // 9. Standard rate plan
   // 10. Cancellation Policy
@@ -151,18 +159,114 @@ class _HostScreen15AccommodationRoomsState extends State<HostScreen15Accommodati
           ..addAll((p1['food'] as List).map((e) => e.toString()));
       }
     }
+    if (widget.stepPart == 2) {
+      _requestQuote(immediate: true);
+    }
   }
 
   @override
   void dispose() {
+    _quoteDebounce?.cancel();
     _roomsCountController.dispose();
     _priceController.dispose();
+    _couponController.dispose();
     _scrollController.dispose();
     super.dispose();
   }
 
-  double get _enteredPrice => double.tryParse(_priceController.text.trim()) ?? 4500.0;
-  double get _zaatraEarnings => _enteredPrice * 0.73; // ~INR 3,285 on 4,500 after 20% commission + taxes
+  double get _enteredPrice => double.tryParse(_priceController.text.replaceAll(',', '').trim()) ?? 0.0;
+
+  void _requestQuote({bool immediate = false}) {
+    if (widget.stepPart != 2) return;
+    final gen = ++_quoteGen;
+    _quoteDebounce?.cancel();
+    final price = _enteredPrice;
+    if (!price.isFinite || price <= 0) {
+      setState(() {
+        _quote = null;
+        _applyingCoupon = false;
+      });
+      return;
+    }
+    final activeCoupon = _coupon;
+    Future<void> run() async {
+      try {
+        final q = await HostApiService.calculateStayPricing({
+          if (_draft.propertyId.isNotEmpty) 'propertyId': _draft.propertyId,
+          if (_draft.propertyType.isNotEmpty) 'propertyType': _draft.propertyType,
+          'basePrice': price,
+          'currency': _selectedCurrency,
+          'maxGuests': _guestCount > 0 ? _guestCount : 2,
+          'couponCode': activeCoupon,
+        });
+        if (!mounted || gen != _quoteGen) return;
+        setState(() {
+          _quote = q;
+          _applyingCoupon = false;
+          if (activeCoupon.isNotEmpty && q['couponApplied'] == true) {
+            _couponError = null;
+          }
+        });
+      } catch (e) {
+        if (!mounted || gen != _quoteGen) return;
+        final msg = e is StateError
+            ? e.message
+            : e.toString().replaceFirst('Exception: ', '');
+        if (activeCoupon.isNotEmpty) {
+          setState(() {
+            _coupon = '';
+            _couponError = msg;
+            _applyingCoupon = false;
+          });
+          try {
+            final fallback = await HostApiService.calculateStayPricing({
+              if (_draft.propertyId.isNotEmpty) 'propertyId': _draft.propertyId,
+              if (_draft.propertyType.isNotEmpty) 'propertyType': _draft.propertyType,
+              'basePrice': price,
+              'currency': _selectedCurrency,
+              'maxGuests': _guestCount > 0 ? _guestCount : 2,
+              'couponCode': '',
+            });
+            if (mounted && gen == _quoteGen) {
+              setState(() => _quote = fallback);
+            }
+          } catch (_) {}
+        } else {
+          setState(() => _applyingCoupon = false);
+        }
+      }
+    }
+
+    if (immediate) {
+      run();
+    } else {
+      _quoteDebounce = Timer(const Duration(milliseconds: 350), run);
+    }
+  }
+
+  void _applyCoupon() {
+    final code = _couponController.text.trim();
+    if (code.isEmpty) {
+      _clearCoupon();
+      return;
+    }
+    setState(() {
+      _coupon = code;
+      _couponError = null;
+      _applyingCoupon = true;
+    });
+    _requestQuote(immediate: true);
+  }
+
+  void _clearCoupon() {
+    _couponController.clear();
+    setState(() {
+      _coupon = '';
+      _couponError = null;
+      _applyingCoupon = false;
+    });
+    _requestQuote(immediate: true);
+  }
 
   Future<void> _pickImages() async {
     if (_uploadingRooms) return;
@@ -705,7 +809,7 @@ class _HostScreen15AccommodationRoomsState extends State<HostScreen15Accommodati
                                   child: TextField(
                                     controller: _priceController,
                                     keyboardType: TextInputType.number,
-                                    onChanged: (_) => setState(() {}),
+                                    onChanged: (_) => _requestQuote(),
                                     style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: const Color(0xFF1E1E24)),
                                     decoration: const InputDecoration(
                                       border: InputBorder.none,
@@ -727,12 +831,12 @@ class _HostScreen15AccommodationRoomsState extends State<HostScreen15Accommodati
                           ),
                           const SizedBox(height: 16),
 
-                          // Zaatra Commission 20%
+                          // Dynamic Zaatra Commission
                           Row(
                             children: [
-                              Text(
+                              const Text(
                                 'Zaatra Commission',
-                                style: TextStyle(fontSize: 13, color: const Color(0xFF1E1E24)),
+                                style: TextStyle(fontSize: 13, color: Color(0xFF1E1E24)),
                               ),
                               const SizedBox(width: 8),
                               Container(
@@ -741,17 +845,56 @@ class _HostScreen15AccommodationRoomsState extends State<HostScreen15Accommodati
                                   borderRadius: BorderRadius.circular(6),
                                   border: Border.all(color: const Color(0xFFE5E4ED)),
                                 ),
-                                child: Text('20%', style: TextStyle(fontSize: 11, color: const Color(0xFF555566))),
-                              ),
-                              const SizedBox(width: 8),
-                              Expanded(
                                 child: Text(
-                                  '(If any coupon applies then 15%)',
-                                  style: TextStyle(fontSize: 10, color: const Color(0xFF888899)),
+                                  _quote != null ? '${_quote!['commissionPercent']}%' : '...',
+                                  style: const TextStyle(fontSize: 11, color: Color(0xFF555566)),
                                 ),
                               ),
                             ],
                           ),
+                          const SizedBox(height: 12),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: TextField(
+                                  controller: _couponController,
+                                  decoration: InputDecoration(
+                                    labelText: 'Apply Admin Coupon Code (optional)',
+                                    isDense: true,
+                                    suffixIcon: (_coupon.isNotEmpty || _couponController.text.isNotEmpty)
+                                        ? IconButton(
+                                            icon: const Icon(Icons.close, size: 18),
+                                            onPressed: _clearCoupon,
+                                          )
+                                        : null,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              SizedBox(
+                                height: 42,
+                                child: OutlinedButton(
+                                  onPressed: _applyingCoupon ? null : _applyCoupon,
+                                  child: Text(_applyingCoupon ? '...' : 'Apply'),
+                                ),
+                              ),
+                            ],
+                          ),
+                          if (_couponError != null) ...[
+                            const SizedBox(height: 6),
+                            Text(
+                              _couponError!,
+                              style: const TextStyle(fontSize: 11.5, color: Colors.redAccent),
+                            ),
+                          ],
+                          if (_quote?['couponApplied'] == true) ...[
+                            const SizedBox(height: 6),
+                            Text(
+                              'Coupon "${_quote!['couponCode']}" applied'
+                              '${_quote!['defaultCommissionPercent'] != null ? ' (reduced from ${_quote!['defaultCommissionPercent']}% to ${_quote!['commissionPercent']}%)' : ''}',
+                              style: const TextStyle(fontSize: 11.5, color: Color(0xFF2E7D32)),
+                            ),
+                          ],
                           const SizedBox(height: 14),
 
                           // Benefit checkboxes
@@ -763,8 +906,10 @@ class _HostScreen15AccommodationRoomsState extends State<HostScreen15Accommodati
                           const SizedBox(height: 14),
 
                           Text(
-                            'Your earnings INR ${_zaatraEarnings.toStringAsFixed(2)} (including Taxes)',
-                            style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: const Color(0xFF555566)),
+                            _quote != null
+                                ? 'Your earnings ${_quote!['formattedNetEarnings'] ?? 'INR ${_quote!['netEarnings']}'} (including Taxes)'
+                                : 'Enter price to calculate earnings',
+                            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: Color(0xFF555566)),
                           ),
                           const SizedBox(height: 24),
 

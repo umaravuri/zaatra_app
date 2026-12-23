@@ -430,9 +430,10 @@ class _DriverPersonalInfoScreenState extends State<DriverPersonalInfoScreen> {
                     hint: 'Enter your city or area',
                     controller: _locationController,
                     prefixIcon: Icons.location_on_outlined,
-                    maxLength: 25,
+                    maxLength: 15,
                     inputFormatters: [
-                      LengthLimitingTextInputFormatter(25),
+                      FilteringTextInputFormatter.allow(RegExp(r"[a-zA-Z\s]")),
+                      LengthLimitingTextInputFormatter(15),
                     ],
                   ),
 

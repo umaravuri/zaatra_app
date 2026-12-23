@@ -25,10 +25,10 @@ String formatRupees(double value) {
       rest = rest.substring(0, rest.length - 2);
     }
     if (rest.isNotEmpty) chunks.insert(0, rest);
-    grouped = 'last3';
+    grouped = '${chunks.join(',')},$last3';
   }
   final sign = value < 0 ? '-' : '';
-  return 'grouped${parts.length > 1 ? '.${parts[1]}' : ''}';
+  return '$sign$grouped${parts.length > 1 ? '.${parts[1]}' : ''}';
 }
 
 /// Figma: frame 22/2 (node 1:3949, 1:3970)

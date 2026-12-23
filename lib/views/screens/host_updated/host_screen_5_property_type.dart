@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../../models/host_updated_property_draft_model.dart';
+import '../../../services/api_service.dart';
 import '../../../services/host_api_service.dart';
 import 'widgets/host_components.dart';
 import 'host_screen_6_property_count.dart';
@@ -22,53 +23,113 @@ class _HostScreen5PropertyTypeState extends State<HostScreen5PropertyType> {
   late HostUpdatedPropertyDraft _draft;
   String _selectedType = '';
   bool _isSaving = false;
-
-  List<Map<String, dynamic>> _propertyCategories = [
-    {'title': 'Hotel', 'icon': Icons.apartment_rounded},
-    {'title': 'Villa', 'icon': Icons.holiday_village_rounded},
-    {'title': 'Flats', 'icon': Icons.grid_view_rounded},
-    {'title': 'Room', 'icon': Icons.bed_rounded},
-    {'title': 'Apartments', 'icon': Icons.location_city_rounded},
-    {'title': 'Farm stay', 'icon': Icons.cottage_rounded},
-    {'title': 'Resort', 'icon': Icons.beach_access_rounded},
-    {'title': 'Hall', 'icon': Icons.account_balance_rounded},
-    {'title': 'Convention Hall', 'icon': Icons.stadium_rounded},
-    {'title': 'Gardens / lawns', 'icon': Icons.park_rounded},
-    {'title': 'Function Hall', 'icon': Icons.celebration_rounded},
-  ];
+  bool _loading = true;
+  String? _error;
+  List<Map<String, dynamic>> _propertyTypes = [];
 
   @override
   void initState() {
     super.initState();
     _draft = widget.draft ?? const HostUpdatedPropertyDraft();
-    _selectedType = _draft.propertyType.isNotEmpty ? _draft.propertyType : 'Hotel';
-    _loadMetadata();
+    _selectedType = _draft.propertyType;
+    _loadPropertyTypes();
   }
 
-  Future<void> _loadMetadata() async {
-    final meta = await HostApiService.getPropertiesMetadata();
+  Future<void> _loadPropertyTypes() async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    final res = await HostApiService.getPropertyTypes();
     if (!mounted) return;
-    if (meta['success'] == true && meta['metadata'] is Map) {
-      final m = meta['metadata'] as Map<String, dynamic>;
-      if (m['categories'] is List && (m['categories'] as List).isNotEmpty) {
-        final List<Map<String, dynamic>> dynamicCats = [];
-        for (var c in m['categories']) {
-          if (c is Map && c['name'] != null) {
-            final name = c['name'].toString();
-            dynamicCats.add({
-              'title': name,
-              'icon': _getCategoryIcon(name),
-            });
-          }
-        }
-        if (dynamicCats.isNotEmpty) {
-          setState(() => _propertyCategories = dynamicCats);
-        }
+    if (res['success'] == true && res['propertyTypes'] is List) {
+      final list = (res['propertyTypes'] as List)
+          .whereType<Map>()
+          .map((e) => Map<String, dynamic>.from(e))
+          .where((e) => (e['name'] ?? '').toString().trim().isNotEmpty)
+          .toList();
+      if (list.isEmpty) {
+        setState(() {
+          _loading = false;
+          _error = 'No property types available right now.';
+        });
+        return;
       }
+      final names = list.map((e) => e['name'].toString().trim()).toList();
+      final selected = names.contains(_selectedType) ? _selectedType : names.first;
+      setState(() {
+        _propertyTypes = list;
+        _selectedType = selected;
+        _loading = false;
+      });
+    } else {
+      setState(() {
+        _loading = false;
+        _error = res['message']?.toString() ?? 'Could not load property types.';
+      });
     }
   }
 
-  IconData _getCategoryIcon(String name) {
+  String _resolveIconUrl(String raw) {
+    final s = raw.trim();
+    if (s.isEmpty) return '';
+    if (s.startsWith('http://') || s.startsWith('https://')) return s;
+    final base = ApiService.serverBaseUrl.replaceAll(RegExp(r'/+$'), '');
+    final path = s.startsWith('/') ? s : '/$s';
+    return '$base$path';
+  }
+
+  Widget _buildTypeIcon(Map<String, dynamic> item) {
+    final iconUrl = _resolveIconUrl((item['iconUrl'] ?? '').toString());
+    final iconKey = (item['icon'] ?? '').toString();
+    final name = (item['name'] ?? '').toString();
+    final fallback = Icon(
+      _mapIcon(iconKey, name),
+      color: const Color(0xFF5E42C2),
+      size: 24,
+    );
+    if (iconUrl.isNotEmpty && !iconUrl.toLowerCase().endsWith('.svg')) {
+      return Image.network(
+        iconUrl,
+        width: 24,
+        height: 24,
+        fit: BoxFit.contain,
+        errorBuilder: (_, __, ___) => fallback,
+      );
+    }
+    return fallback;
+  }
+
+  IconData _mapIcon(String iconKey, String name) {
+    switch (iconKey.trim().toLowerCase()) {
+      case 'hotel':
+        return Icons.apartment_rounded;
+      case 'villa':
+        return Icons.holiday_village_rounded;
+      case 'flats':
+        return Icons.grid_view_rounded;
+      case 'room':
+        return Icons.bed_rounded;
+      case 'apartments':
+        return Icons.location_city_rounded;
+      case 'farm_stay':
+        return Icons.cottage_rounded;
+      case 'resort':
+        return Icons.beach_access_rounded;
+      case 'guest_house':
+      case 'guest_houses':
+        return Icons.home_work_rounded;
+      case 'hall':
+        return Icons.account_balance_rounded;
+      case 'convention':
+      case 'convention_hall':
+        return Icons.stadium_rounded;
+      case 'garden':
+      case 'gardens_lawns':
+        return Icons.park_rounded;
+      case 'function_hall':
+        return Icons.celebration_rounded;
+    }
     final lower = name.toLowerCase();
     if (lower.contains('hotel')) return Icons.apartment_rounded;
     if (lower.contains('villa')) return Icons.holiday_village_rounded;
@@ -77,14 +138,16 @@ class _HostScreen5PropertyTypeState extends State<HostScreen5PropertyType> {
     if (lower.contains('apartment')) return Icons.location_city_rounded;
     if (lower.contains('farm')) return Icons.cottage_rounded;
     if (lower.contains('resort')) return Icons.beach_access_rounded;
+    if (lower.contains('guest')) return Icons.home_work_rounded;
     if (lower.contains('convention')) return Icons.stadium_rounded;
+    if (lower.contains('function')) return Icons.celebration_rounded;
     if (lower.contains('hall')) return Icons.account_balance_rounded;
     if (lower.contains('garden') || lower.contains('lawn')) return Icons.park_rounded;
-    return Icons.holiday_village_outlined;
+    return Icons.apartment_outlined;
   }
 
   void _onContinue() async {
-    if (_isSaving) return;
+    if (_isSaving || _selectedType.isEmpty) return;
     setState(() => _isSaving = true);
 
     var updated = _draft.copyWith(propertyType: _selectedType);
@@ -94,6 +157,7 @@ class _HostScreen5PropertyTypeState extends State<HostScreen5PropertyType> {
       propertyId: updated.propertyId,
       hostPhone: updated.hostPhone,
       payload: {
+        'type': _selectedType,
         'category': _selectedType,
       },
     );
@@ -186,73 +250,97 @@ class _HostScreen5PropertyTypeState extends State<HostScreen5PropertyType> {
                       ),
                     ),
                     const SizedBox(height: 24),
-                    GridView.builder(
-                      shrinkWrap: true,
-                      physics: const NeverScrollableScrollPhysics(),
-                      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                        crossAxisCount: 2,
-                        childAspectRatio: 2.7,
-                        crossAxisSpacing: 14,
-                        mainAxisSpacing: 14,
-                      ),
-                      itemCount: _propertyCategories.length,
-                      itemBuilder: (context, index) {
-                        final item = _propertyCategories[index];
-                        final title = item['title'] as String;
-                        final icon = item['icon'] as IconData;
-                        final isSelected = _selectedType == title;
-
-                        return InkWell(
-                          onTap: () {
-                            setState(() {
-                              _selectedType = title;
-                            });
-                          },
-                          borderRadius: BorderRadius.circular(12),
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                            decoration: BoxDecoration(
-                              color: isSelected ? const Color(0xFFF4F0FD) : Colors.white,
-                              borderRadius: BorderRadius.circular(12),
-                              border: Border.all(
-                                color: isSelected ? const Color(0xFF5E42C2) : const Color(0xFFE5E4ED),
-                                width: isSelected ? 1.8 : 1.0,
+                    if (_loading)
+                      const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 48),
+                        child: Center(
+                          child: CircularProgressIndicator(color: Color(0xFF5E42C2)),
+                        ),
+                      )
+                    else if (_error != null)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 32),
+                        child: Center(
+                          child: Column(
+                            children: [
+                              Text(
+                                _error!,
+                                textAlign: TextAlign.center,
+                                style: const TextStyle(color: Color(0xFF757585), fontSize: 14),
                               ),
-                              boxShadow: isSelected
-                                  ? [
-                                      BoxShadow(
-                                        color: const Color(0xFF5E42C2).withValues(alpha: 0.08),
-                                        blurRadius: 8,
-                                        offset: const Offset(0, 2),
-                                      )
-                                    ]
-                                  : null,
-                            ),
-                            child: Row(
-                              children: [
-                                Icon(
-                                  icon,
-                                  color: const Color(0xFF5E42C2),
-                                  size: 24,
+                              const SizedBox(height: 12),
+                              OutlinedButton.icon(
+                                onPressed: _loadPropertyTypes,
+                                icon: const Icon(Icons.refresh, size: 18),
+                                label: const Text('Retry'),
+                              ),
+                            ],
+                          ),
+                        ),
+                      )
+                    else
+                      GridView.builder(
+                        shrinkWrap: true,
+                        physics: const NeverScrollableScrollPhysics(),
+                        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                          crossAxisCount: 2,
+                          childAspectRatio: 2.7,
+                          crossAxisSpacing: 14,
+                          mainAxisSpacing: 14,
+                        ),
+                        itemCount: _propertyTypes.length,
+                        itemBuilder: (context, index) {
+                          final item = _propertyTypes[index];
+                          final title = item['name'].toString().trim();
+                          final isSelected = _selectedType == title;
+
+                          return InkWell(
+                            onTap: () {
+                              setState(() {
+                                _selectedType = title;
+                              });
+                            },
+                            borderRadius: BorderRadius.circular(12),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                              decoration: BoxDecoration(
+                                color: isSelected ? const Color(0xFFF4F0FD) : Colors.white,
+                                borderRadius: BorderRadius.circular(12),
+                                border: Border.all(
+                                  color: isSelected ? const Color(0xFF5E42C2) : const Color(0xFFE5E4ED),
+                                  width: isSelected ? 1.8 : 1.0,
                                 ),
-                                const SizedBox(width: 10),
-                                Expanded(
-                                  child: _AutoScrollText(
-                                    text: title,
-                                    active: isSelected,
-                                    style: TextStyle(
-                                      fontSize: 14,
-                                      fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
-                                      color: const Color(0xFF1E1E24),
+                                boxShadow: isSelected
+                                    ? [
+                                        BoxShadow(
+                                          color: const Color(0xFF5E42C2).withValues(alpha: 0.08),
+                                          blurRadius: 8,
+                                          offset: const Offset(0, 2),
+                                        )
+                                      ]
+                                    : null,
+                              ),
+                              child: Row(
+                                children: [
+                                  _buildTypeIcon(item),
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    child: _AutoScrollText(
+                                      text: title,
+                                      active: isSelected,
+                                      style: TextStyle(
+                                        fontSize: 14,
+                                        fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
+                                        color: const Color(0xFF1E1E24),
+                                      ),
                                     ),
                                   ),
-                                ),
-                              ],
+                                ],
+                              ),
                             ),
-                          ),
-                        );
-                      },
-                    ),
+                          );
+                        },
+                      ),
                     const SizedBox(height: 32),
                   ],
                 ),
@@ -262,7 +350,7 @@ class _HostScreen5PropertyTypeState extends State<HostScreen5PropertyType> {
               padding: const EdgeInsets.all(20.0),
               child: HostBottomButton(
                 text: 'Continue',
-                onPressed: _selectedType.isNotEmpty ? _onContinue : null,
+                onPressed: (!_loading && _error == null && _selectedType.isNotEmpty) ? _onContinue : null,
               ),
             ),
           ],

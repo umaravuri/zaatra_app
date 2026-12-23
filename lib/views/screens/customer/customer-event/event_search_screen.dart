@@ -23,10 +23,10 @@ class _EventSearchScreenState extends State<EventSearchScreen> {
   bool _loading = true;
   String? _error;
 
-  int? _cityIndex = 0;
+  int? _cityIndex;
   String? _eventType;
   final _locationCtrl = TextEditingController();
-  final _guests = TextEditingController(text: '300');
+  final _guests = TextEditingController();
   DateTime _date = DateTime.now().add(const Duration(days: 7));
 
   Timer? _debounce;
@@ -52,13 +52,6 @@ class _EventSearchScreenState extends State<EventSearchScreen> {
       setState(() {
         _meta = meta;
         _loading = false;
-        if (meta.cities.isNotEmpty && _locationCtrl.text.isEmpty) {
-          _cityIndex = 0;
-          _locationCtrl.text = meta.cities.first;
-        }
-        if (meta.eventTypes.isNotEmpty && _eventType == null) {
-          _eventType = meta.eventTypes.first;
-        }
       });
     } catch (e) {
       if (!mounted) return;

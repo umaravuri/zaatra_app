@@ -38,18 +38,46 @@ class TripCardShare {
   static TripShareCardData buildData({
     required String driverName,
     String vehicleLine = '',
+    String vehicleNumber = '',
     String rating = '',
+    bool isVerified = false,
+    String rideId = '',
+    String rideDate = '',
+    String rideLength = '',
+    String coveredLength = '',
+    String liveLocation = '',
+    String nextPickupLocation = '',
+    String distanceLabel = '',
+    String durationLabel = '',
+    String tripNumber = '',
+    String coTravelersCount = '',
+    String fuelContribution = '',
+    String fuelSaved = '',
     List<Map<String, dynamic>> timeline = const [],
     List<Map<String, dynamic>> seats = const [],
+    bool showSeats = true,
     String estimatedArrival = '',
     required String statusLabel,
     required Color statusColor,
+    String sloganPrimary = '',
+    String sloganSecondary = '',
   }) {
     final stops = <TripShareStop>[];
     for (final item in timeline) {
       final name = _shortPlace(item['location'] ?? item['station']);
       if (name.isEmpty) continue;
-      stops.add(TripShareStop(time: (item['time'] ?? '').toString(), name: name));
+      final statusStr = (item['status'] ?? '').toString().toLowerCase();
+      final done = item['isCompleted'] == true ||
+          item['completed'] == true ||
+          item['visited'] == true ||
+          statusStr == 'completed' ||
+          statusStr == 'reached' ||
+          statusStr == 'departed';
+      stops.add(TripShareStop(
+        time: (item['time'] ?? '').toString(),
+        name: name,
+        isCompleted: done,
+      ));
     }
 
     var eta = estimatedArrival.trim();
@@ -58,22 +86,41 @@ class TripCardShare {
     }
 
     final seatList = <TripShareSeat>[];
-    for (var i = 0; i < seats.length; i++) {
-      final seat = seats[i];
-      final n = int.tryParse((seat['seatNumber'] ?? '').toString().replaceAll(RegExp(r'[^0-9]'), '')) ?? (i + 1);
-      seatList.add(TripShareSeat(number: n, isBooked: seat['isBooked'] == true));
+    if (showSeats) {
+      for (var i = 0; i < seats.length; i++) {
+        final seat = seats[i];
+        final n = int.tryParse((seat['seatNumber'] ?? '').toString().replaceAll(RegExp(r'[^0-9]'), '')) ?? (i + 1);
+        seatList.add(TripShareSeat(number: n, isBooked: seat['isBooked'] == true));
+      }
     }
 
     return TripShareCardData(
       driverName: driverName == 'Driver' ? '' : driverName,
       vehicleLine: vehicleLine,
+      vehicleNumber: vehicleNumber,
       rating: rating,
+      isVerified: isVerified,
+      rideId: rideId,
+      rideDate: rideDate,
+      rideLength: rideLength,
+      coveredLength: coveredLength,
+      liveLocation: liveLocation,
+      nextPickupLocation: nextPickupLocation,
+      distanceLabel: distanceLabel,
+      durationLabel: durationLabel,
+      tripNumber: tripNumber,
+      coTravelersCount: coTravelersCount,
+      fuelContribution: fuelContribution,
+      fuelSaved: fuelSaved,
       stops: stops,
       estimatedArrival: eta,
       statusLabel: statusLabel,
       statusColor: statusColor,
       sharedAt: formatSharedTimestamp(),
       seats: seatList,
+      showSeats: showSeats,
+      sloganPrimary: sloganPrimary,
+      sloganSecondary: sloganSecondary,
     );
   }
 
@@ -85,7 +132,7 @@ class TripCardShare {
       case 'summary':
         return (label: 'Completed', color: const Color(0xFF475569));
       default:
-        return (label: 'Scheduled', color: const Color(0xFFB45309));
+        return (label: 'Seats Open', color: const Color(0xFF1B7F2A));
     }
   }
 
@@ -94,9 +141,26 @@ class TripCardShare {
     final last = d.stops.length > 1 ? d.stops.last.name : '';
     final route = (first.isNotEmpty && last.isNotEmpty) ? ' from $first to $last' : '';
     final by = d.driverName.isNotEmpty ? ' with ${d.driverName}' : '';
-    final eta = d.estimatedArrival.isNotEmpty ? ' ETA: ${d.estimatedArrival}.' : '';
-    final link = url.isNotEmpty ? ' Live link: $url' : '';
-    return 'Track my Zaatra ride$route$by. Status: ${d.statusLabel}.$eta$link';
+    final parts = <String>[
+      if (d.rideId.isNotEmpty) 'Ride ID: ${d.rideId}.',
+      if (d.rideDate.isNotEmpty) 'Date: ${d.rideDate}.',
+      if (d.tripNumber.isNotEmpty) 'Trip No: ${d.tripNumber}.',
+      if (d.distanceLabel.isNotEmpty) 'Distance: ${d.distanceLabel}.',
+      if (d.durationLabel.isNotEmpty) 'Time: ${d.durationLabel}.',
+      if (d.coveredLength.isNotEmpty) 'Covered: ${d.coveredLength}.',
+      if (d.coveredLength.isEmpty && d.distanceLabel.isEmpty && d.rideLength.isNotEmpty) 'Length: ${d.rideLength}.',
+      if (d.liveLocation.isNotEmpty) 'Live now: ${d.liveLocation}.',
+      if (d.nextPickupLocation.isNotEmpty) 'Next pickup: ${d.nextPickupLocation}.',
+      if (d.coTravelersCount.isNotEmpty) 'Co Travellers: ${d.coTravelersCount}.',
+      if (d.fuelSaved.isNotEmpty) 'Fuel saved: ${d.fuelSaved}.',
+      if (d.fuelSaved.isEmpty && d.fuelContribution.isNotEmpty) 'Fuel Contribution: ${d.fuelContribution}.',
+      if (d.vehicleNumber.isNotEmpty) 'Vehicle: ${d.vehicleNumber}.',
+      'Status: ${d.statusLabel}.',
+      if (d.sloganPrimary.isNotEmpty || d.sloganSecondary.isNotEmpty)
+        [d.sloganPrimary, d.sloganSecondary].where((s) => s.isNotEmpty).join(' — '),
+      if (url.isNotEmpty) 'Link: $url',
+    ];
+    return 'ZAATRA RIDE$route$by. ${parts.join(' ')}';
   }
 
   /// Renders [data] as the trip card off-screen and hands the PNG to the share

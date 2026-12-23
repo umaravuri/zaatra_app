@@ -12,6 +12,7 @@ import '../../../widgets/driver_conflict_dialogs.dart';
 import '../../../widgets/route_map_webview.dart';
 import '../../../widgets/route_timeline_tile.dart';
 import 'driver_passenger_pin_verification_screen_89.dart';
+import 'driver_on_trip_screen_39.dart';
 import 'driver_on_trip_seats_screen_91.dart';
 import 'driver_trip_shared_screen_94.dart';
 import 'trip_completed_summary_screen_35.dart';
@@ -161,6 +162,7 @@ class _DriverRideStartDetailsScreenState extends State<DriverRideStartDetailsScr
   }
 
   Future<void> _loadDirections() async {
+    if (_origin.trim().isEmpty || _destination.trim().isEmpty) return;
     try {
       final res = await GoogleMapsService.getDirectionsByAddress(
         origin: _origin,
@@ -187,6 +189,7 @@ class _DriverRideStartDetailsScreenState extends State<DriverRideStartDetailsScr
       if (res['success'] == true && mounted) {
         if (res['rideId'] != null) _rideId = res['rideId'].toString();
         if (res['distance'] != null && _totalDistance.isEmpty) _totalDistance = res['distance'].toString();
+        final hadMissingEndpoints = _origin.trim().isEmpty || _destination.trim().isEmpty;
 
         // Map API timeline if present
         if (res['timeline'] is List && (res['timeline'] as List).isNotEmpty) {
@@ -199,6 +202,17 @@ class _DriverRideStartDetailsScreenState extends State<DriverRideStartDetailsScr
               'status': item['status'],
             };
           }).toList();
+        }
+        if (_origin.trim().isEmpty) {
+          final apiFrom = (res['from'] ?? res['pickupLocation'] ?? res['ride']?['from'] ?? '').toString().trim();
+          _origin = apiFrom.isNotEmpty ? apiFrom : (_stops.isNotEmpty ? (_stops.first['station'] ?? '').toString().trim() : '');
+        }
+        if (_destination.trim().isEmpty) {
+          final apiTo = (res['to'] ?? res['destinationLocation'] ?? res['ride']?['to'] ?? '').toString().trim();
+          _destination = apiTo.isNotEmpty ? apiTo : (_stops.length > 1 ? (_stops.last['station'] ?? '').toString().trim() : '');
+        }
+        if (hadMissingEndpoints && _origin.trim().isNotEmpty && _destination.trim().isNotEmpty) {
+          _loadDirections();
         }
 
         // Map API passengers if present from backend
@@ -218,18 +232,21 @@ class _DriverRideStartDetailsScreenState extends State<DriverRideStartDetailsScr
               final sStr = p['seatNumber'].toString().replaceAll(RegExp(r'[^0-9]'), '');
               sNum = int.tryParse(sStr) ?? 1;
             }
+            final rawPrice = p['price'] ?? p['fare'] ?? p['amount'] ?? p['totalPrice'] ?? '';
             loadedPassengers.add({
               'id': p['passengerId'] ?? 'p${p['passengerIndex'] ?? (loadedPassengers.length + 1)}',
               'bookingId': p['bookingId'] ?? 'BK-${loadedPassengers.length + 1}',
               'name': p['name'] ?? 'Passenger',
+              'price': rawPrice.toString().trim(),
               'phone': _extractPhone(p),
               'userId': (p['userId'] ?? p['customerId'] ?? p['passengerUserId'] ?? '').toString(),
               'title': 'Passenger ${p['passengerIndex'] ?? (loadedPassengers.length + 1)}',
               'route': p['segment'] ?? p['route'] ?? '',
               'time': p['timeWindow'] ?? '',
-              'pickup': p['from'] ?? _origin,
-              'dropoff': p['to'] ?? _destination,
+              'pickup': p['boardingPoint'] ?? p['pickupLocation'] ?? p['from'] ?? _origin,
+              'dropoff': p['to'] ?? p['dropLocation'] ?? _destination,
               'seatNumber': sNum,
+              'seats': int.tryParse((p['seats'] ?? p['seatsBooked'] ?? 1).toString()) ?? 1,
               'isBoarded': p['isBoarded'] == true,
             });
           }
@@ -639,7 +656,7 @@ class _DriverRideStartDetailsScreenState extends State<DriverRideStartDetailsScr
               hoursRemainingUntilStart: 0,
               minutesRemainingUntilStart: 0,
               lockReason: '',
-              buttonText: 'Start Ride 🚀',
+              buttonText: 'Continue',
               preTripAlertSent: _startRideStatus.preTripAlertSent,
               hasActiveRideConflict: false,
               conflictingRide: null,
@@ -1219,11 +1236,13 @@ class _DriverRideStartDetailsScreenState extends State<DriverRideStartDetailsScr
                     final isStart = stop['isStart'] == true || stop['type'] == 'start' || i == 0;
                     final isLast = i == _stops.length - 1;
 
+                    final stationText = (stop['station'] ?? stop['location'] ?? '').toString();
                     return _buildWaypointTile(
                       time: stop['time'] ?? '--',
-                      station: stop['station'] ?? stop['location'] ?? '',
+                      station: stationText,
                       isStart: isStart,
                       isLast: isLast,
+                      boardingCount: _boardingCountForStop(stationText),
                     );
                   }),
 
@@ -1498,12 +1517,28 @@ class _DriverRideStartDetailsScreenState extends State<DriverRideStartDetailsScr
                       },
                     ),
                   ] else ...[
-                    // 3. Navigate to On-Trip Screen
+                    // 3. Navigate to On-Trip Screen (which launches Google Maps)
                     CustomButton(
-                      text: 'Start Ride 🚀',
+                      text: 'Start Navigation',
                       backgroundColor: AppColors.primary,
                       textColor: Colors.white,
-                      onPressed: _navigateToOnTripSeatsScreen,
+                      onPressed: () {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => DriverOnTripScreen(
+                              rideId: _rideId,
+                              rideData: widget.rideData,
+                              origin: _origin,
+                              destination: _destination,
+                              departureTime: widget.departureTime,
+                              totalDistance: widget.totalDistance,
+                              stops: _stops,
+                              passengers: _passengers,
+                            ),
+                          ),
+                        );
+                      },
                     ),
 
                     // 6. Complete Ride Button - Only shown when ride has been started!
@@ -1527,13 +1562,159 @@ class _DriverRideStartDetailsScreenState extends State<DriverRideStartDetailsScr
     );
   }
 
+  int _boardingCountForStop(String station) {
+    final normalizedStation = station.split(',').first.trim().toLowerCase();
+    if (normalizedStation.isEmpty) return 0;
+    int count = 0;
+    for (final p in _passengers) {
+      if (p['isVacant'] == true) continue;
+      final pickupRaw = (p['pickup'] ?? '').toString();
+      final normalizedPickup = pickupRaw.split(',').first.trim().toLowerCase();
+      if (normalizedPickup.isEmpty) continue;
+      if (normalizedPickup == normalizedStation ||
+          normalizedStation.contains(normalizedPickup) ||
+          normalizedPickup.contains(normalizedStation)) {
+        count += 1;
+      }
+    }
+    return count;
+  }
+
+  Future<void> _markSeatAsVacant(int index) async {
+    final passenger = _passengers[index];
+    final bookingId = (passenger['bookingId'] ?? '').toString().trim();
+    final name = (passenger['name'] ?? 'Passenger').toString();
+    final reasons = [
+      'Passenger did not show up',
+      'Passenger unreachable',
+      'Passenger cancelled verbally',
+      'Other',
+    ];
+    String selectedReason = reasons.first;
+    final customCtrl = TextEditingController();
+
+    final finalReason = await showDialog<String>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+          title: Text(
+            'Mark $name\'s Seat Vacant',
+            style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
+          ),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Why are you marking this seat as vacant? It will become available for booking again.',
+                  style: TextStyle(fontSize: 12.5, color: AppColors.textSecondary),
+                ),
+                const SizedBox(height: 10),
+                ...reasons.map(
+                  (r) => RadioListTile<String>(
+                    dense: true,
+                    contentPadding: EdgeInsets.zero,
+                    activeColor: AppColors.primary,
+                    title: Text(r, style: const TextStyle(fontSize: 13.5)),
+                    value: r,
+                    groupValue: selectedReason,
+                    onChanged: (val) {
+                      if (val != null) {
+                        setDialogState(() => selectedReason = val);
+                      }
+                    },
+                  ),
+                ),
+                if (selectedReason == 'Other') ...[
+                  const SizedBox(height: 8),
+                  TextField(
+                    controller: customCtrl,
+                    maxLines: 2,
+                    decoration: InputDecoration(
+                      hintText: 'Enter reason...',
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Cancel', style: TextStyle(color: Colors.grey)),
+            ),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFFC62828),
+                foregroundColor: Colors.white,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+              ),
+              onPressed: () {
+                final reasonText = selectedReason == 'Other'
+                    ? (customCtrl.text.trim().isNotEmpty ? customCtrl.text.trim() : 'Other')
+                    : selectedReason;
+                Navigator.pop(ctx, reasonText);
+              },
+              child: const Text('Mark Vacant'),
+            ),
+          ],
+        ),
+      ),
+    );
+    customCtrl.dispose();
+
+    if (finalReason == null || !mounted) return;
+
+    final res = await RideService.markSeatAsVacant(
+      rideId: _rideId,
+      bookingId: bookingId,
+      reason: finalReason,
+    );
+    if (!mounted) return;
+    if (res['success'] == true) {
+      setState(() {
+        _passengers.removeAt(index);
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            res['message']?.toString() ?? 'Seat marked as vacant and opened for booking.',
+          ),
+          backgroundColor: const Color(0xFF2E7D32),
+        ),
+      );
+      _loadRideData();
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            res['message']?.toString() ?? 'Could not mark seat as vacant. Please try again.',
+          ),
+          backgroundColor: Colors.redAccent,
+        ),
+      );
+    }
+  }
+
   Widget _buildWaypointTile({
     required String time,
     required String station,
     required bool isStart,
     required bool isLast,
+    int boardingCount = 0,
   }) {
-    return RouteTimelineTile(time: time, station: station, isStart: isStart, isLast: isLast);
+    return RouteTimelineTile(
+      time: time,
+      station: station,
+      isStart: isStart,
+      isLast: isLast,
+      boardingCount: boardingCount,
+    );
   }
 
   Widget _buildPassengerCard(int index) {
@@ -1599,9 +1780,37 @@ class _DriverRideStartDetailsScreenState extends State<DriverRideStartDetailsScr
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      passenger['name'] ?? '',
-                      style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: AppColors.textPrimary),
+                    Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                            passenger['name'] ?? '',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: AppColors.textPrimary),
+                          ),
+                        ),
+                        if ((passenger['price'] ?? '').toString().trim().isNotEmpty) ...[
+                          const SizedBox(width: 8),
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFF3EEFF),
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: Text(
+                              passenger['price'].toString().trim().startsWith('₹')
+                                  ? passenger['price'].toString().trim()
+                                  : '₹ ${passenger['price'].toString().trim()}',
+                              style: const TextStyle(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.bold,
+                                color: AppColors.primary,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
                     ),
                     const SizedBox(height: 2),
                     Text(
@@ -1669,11 +1878,11 @@ class _DriverRideStartDetailsScreenState extends State<DriverRideStartDetailsScr
                 const SizedBox(width: 8),
                 Expanded(
                   child: _buildSmallButton(
-                    'Location',
-                    _isLocationRequestUnlocked ? Icons.my_location_rounded : Icons.lock_outline_rounded,
-                    _isLocationRequestUnlocked ? const Color(0xFFE3F2FD) : Colors.grey.shade100,
-                    _isLocationRequestUnlocked ? const Color(0xFF1565C0) : Colors.grey.shade600,
-                    () => _requestPassengerLocation(passenger),
+                    'Mark as Vacant',
+                    Icons.event_seat_outlined,
+                    const Color(0xFFFFEBEE),
+                    const Color(0xFFC62828),
+                    () => _markSeatAsVacant(index),
                   ),
                 ),
               ],

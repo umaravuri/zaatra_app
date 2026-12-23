@@ -4,8 +4,11 @@ import '../../../core/navigation/app_navigator.dart';
 import '../../../models/host_updated_property_draft_model.dart';
 import '../../../services/auth_service.dart';
 import '../../../services/host_api_service.dart';
+import '../../../services/ride_socket_service.dart';
 import 'widgets/revenue_wave_chart.dart';
+import 'host_booking_details_screen.dart';
 import 'host_draft_router.dart';
+import 'host_payment_history_screen.dart';
 import 'host_screen_5_property_type.dart';
 import 'host_listings_screen.dart';
 import 'host_bookings_list_screen.dart';
@@ -57,6 +60,47 @@ class _HostDashboardScreenState extends State<HostDashboardScreen> {
     super.initState();
     _resolveHostName();
     _fetchDashboard();
+    _initHostSocket();
+  }
+
+  Future<void> _initHostSocket() async {
+    await RideSocketService.ensureConnected();
+    if (!mounted) return;
+    RideSocketService.socket?.off('booking:payment_updated', _onHostPaymentUpdated);
+    RideSocketService.socket?.on('booking:payment_updated', _onHostPaymentUpdated);
+  }
+
+  void _onHostPaymentUpdated(dynamic data) {
+    if (!mounted || data is! Map) return;
+    final map = Map<String, dynamic>.from(data);
+    _fetchDashboard(_selectedPeriod);
+    if (ModalRoute.of(context)?.isCurrent != true) return;
+    final pStatus = (map['paymentStatus'] ?? map['status'] ?? '').toString().toLowerCase();
+    if (pStatus != 'paid' && pStatus != 'success' && pStatus != 'completed') return;
+    final bookingId = (map['bookingId'] ?? map['id'] ?? '').toString().trim();
+    final amt = (map['paidAmount'] ?? map['amount'] ?? map['advance'] ?? 0);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('Payment received${amt is num && amt > 0 ? ': ₹${amt.round()}' : ''}'),
+        action: bookingId.isNotEmpty
+            ? SnackBarAction(
+                label: 'View',
+                onPressed: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => HostBookingDetailsScreen(bookingId: bookingId),
+                  ),
+                ),
+              )
+            : null,
+      ),
+    );
+  }
+
+  @override
+  void dispose() {
+    RideSocketService.socket?.off('booking:payment_updated', _onHostPaymentUpdated);
+    super.dispose();
   }
 
   void _resolveHostName() async {
@@ -595,23 +639,35 @@ class _HostDashboardScreenState extends State<HostDashboardScreen> {
       children: [
         // Total Earnings Card (Mint green)
         Expanded(
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-            decoration: BoxDecoration(
-              color: const Color(0xFFEAF7EE),
-              borderRadius: BorderRadius.circular(16),
+          child: InkWell(
+            onTap: () => Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => const HostPaymentHistoryScreen()),
             ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Total Earnings',
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w500,
-                    color: const Color(0xFF555566),
+            borderRadius: BorderRadius.circular(16),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+              decoration: BoxDecoration(
+                color: const Color(0xFFEAF7EE),
+                borderRadius: BorderRadius.circular(16),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        'Total Earnings',
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w500,
+                          color: const Color(0xFF555566),
+                        ),
+                      ),
+                      const Icon(Icons.history_rounded, size: 16, color: Color(0xFF00A86B)),
+                    ],
                   ),
-                ),
                 const SizedBox(height: 6),
                 Text(
                   _totalEarningsFormatted,
@@ -639,6 +695,7 @@ class _HostDashboardScreenState extends State<HostDashboardScreen> {
                 ),
               ],
             ),
+          ),
           ),
         ),
         const SizedBox(width: 14),

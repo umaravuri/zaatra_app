@@ -135,31 +135,59 @@ class _DriverEarningsHistoryScreenState extends State<DriverEarningsHistoryScree
       if (res['success'] == true || res['data'] != null || res['records'] != null || res['trips'] != null) {
         final data = res['data'] is Map<String, dynamic> ? res['data'] as Map<String, dynamic> : res;
 
-        // 1. Total Earnings
-        final rawEarnings = data['totalEarnings'] ?? data['totalFuelShare'] ?? data['formattedTotalEarnings'] ?? data['earnings'];
+        final summary = data['summary'] is Map ? data['summary'] as Map : null;
+
+        // 1. Total Fuel Cost Saved
+        final rawEarnings = data['totalEarnings'] ??
+            data['totalFuelShare'] ??
+            data['formattedTotalEarnings'] ??
+            data['earnings'] ??
+            summary?['totalEarnings'] ??
+            summary?['totalFuelShare'] ??
+            summary?['fuelShare'];
         if (rawEarnings != null) {
           final earningsStr = rawEarnings.toString();
           _totalEarnings = earningsStr.startsWith('₹') ? earningsStr : '₹$earningsStr';
         }
 
-        // 2. Summary Counts
-        final rawTrips = data['totalTrips'] ?? data['tripsCount'] ?? data['trips'] ?? data['totalCount'];
-        if (rawTrips != null && rawTrips is! List) {
-          _tripsCount = rawTrips.toString();
-        }
-
-        final rawCompleted = data['completedTrips'] ?? data['completedCount'] ?? data['completed'];
-        if (rawCompleted != null && rawCompleted is! List) {
-          _completedCount = rawCompleted.toString();
-        }
-
-        // 3. Records List
+        // 2. Records List
         final rawList = data['records'] ?? data['trips'] ?? data['items'] ?? data['fuelShareRecords'] ?? (data['data'] is List ? data['data'] : null);
         List<Map<String, dynamic>> newItems = [];
         if (rawList is List) {
           newItems = List<Map<String, dynamic>>.from(
             rawList.map((item) => Map<String, dynamic>.from(item as Map)),
           );
+        }
+
+        // 3. Summary Counts (check summary map & list length fallback)
+        final rawTrips = data['totalTrips'] ??
+            data['tripsCount'] ??
+            data['totalCount'] ??
+            summary?['totalTrips'] ??
+            summary?['tripsCount'] ??
+            summary?['trips'] ??
+            (data['trips'] is! List ? data['trips'] : null);
+        if (rawTrips != null && rawTrips is! List) {
+          _tripsCount = rawTrips.toString();
+        } else if (!isLoadMore) {
+          final fallbackTotal = data['totalEntries'] ?? data['total'] ?? data['count'] ?? newItems.length;
+          _tripsCount = fallbackTotal.toString();
+        }
+
+        final rawCompleted = data['completedTrips'] ??
+            data['completedCount'] ??
+            data['completed'] ??
+            summary?['completedTrips'] ??
+            summary?['completedCount'] ??
+            summary?['completed'];
+        if (rawCompleted != null && rawCompleted is! List) {
+          _completedCount = rawCompleted.toString();
+        } else if (!isLoadMore && newItems.isNotEmpty) {
+          final completedLen = newItems.where((item) {
+            final status = (item['status'] ?? item['rideStatus'] ?? '').toString().toLowerCase();
+            return status.contains('complete');
+          }).length;
+          _completedCount = completedLen.toString();
         }
 
         // 4. Pagination Metadata
@@ -1272,27 +1300,14 @@ class _DriverEarningsHistoryScreenState extends State<DriverEarningsHistoryScree
                         borderRadius: BorderRadius.circular(20),
                         boxShadow: const [BoxShadow(color: Colors.black12, blurRadius: 10, offset: Offset(0, 4))],
                       ),
-                      child: Row(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Container(
-                            padding: const EdgeInsets.all(12),
-                            decoration: const BoxDecoration(
-                              color: Color(0xFFFFB300),
-                              shape: BoxShape.circle,
-                            ),
-                            child: const Icon(Icons.monetization_on_rounded, color: Colors.white, size: 28),
-                          ),
-                          const SizedBox(width: 16),
-                          Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              const Text('Total Earnings', style: TextStyle(color: Colors.white70, fontSize: 13)),
-                              const SizedBox(height: 4),
-                              Text(
-                                _totalEarnings,
-                                style: const TextStyle(color: Colors.white, fontSize: 24, fontWeight: FontWeight.bold),
-                              ),
-                            ],
+                          const Text('Total Fuel Cost Saved', style: TextStyle(color: Colors.white70, fontSize: 13)),
+                          const SizedBox(height: 4),
+                          Text(
+                            _totalEarnings,
+                            style: const TextStyle(color: Colors.white, fontSize: 24, fontWeight: FontWeight.bold),
                           ),
                         ],
                       ),
@@ -1321,7 +1336,6 @@ class _DriverEarningsHistoryScreenState extends State<DriverEarningsHistoryScree
                                     Text(_tripsCount, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: AppColors.textPrimary)),
                                   ],
                                 ),
-                                const Icon(Icons.two_wheeler_rounded, color: AppColors.primary, size: 26),
                               ],
                             ),
                           ),

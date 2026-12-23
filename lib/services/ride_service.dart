@@ -153,14 +153,17 @@ class RideService {
   static Future<Map<String, dynamic>> quoteFare({
     required String rideId,
     required String pickupName,
+    String? boardingPointId,
     double? pickupLat,
     double? pickupLng,
     bool isDoorstepPickup = false,
     required String dropoffName,
+    String? droppingPointId,
     double? dropoffLat,
     double? dropoffLng,
     bool isDoorstepDrop = false,
     required int seatsCount,
+    bool? isWholeCar,
     String? promoCode,
   }) async {
     try {
@@ -168,17 +171,26 @@ class RideService {
         'rideId': rideId,
         'pickup': {
           'name': pickupName,
+          if (boardingPointId != null && boardingPointId.isNotEmpty) ...{
+            'stopId': boardingPointId,
+            'boardingPointId': boardingPointId,
+          },
           if (pickupLat != null && pickupLat != 0.0) 'latitude': pickupLat,
           if (pickupLng != null && pickupLng != 0.0) 'longitude': pickupLng,
           'isDoorstep': isDoorstepPickup,
         },
         'dropoff': {
           'name': dropoffName,
+          if (droppingPointId != null && droppingPointId.isNotEmpty) ...{
+            'stopId': droppingPointId,
+            'droppingPointId': droppingPointId,
+          },
           if (dropoffLat != null && dropoffLat != 0.0) 'latitude': dropoffLat,
           if (dropoffLng != null && dropoffLng != 0.0) 'longitude': dropoffLng,
           'isDoorstep': isDoorstepDrop,
         },
         'seatsCount': seatsCount,
+        if (isWholeCar != null) 'isWholeCar': isWholeCar,
         if (promoCode != null && promoCode.trim().isNotEmpty) 'promoCode': promoCode.trim().toUpperCase(),
       };
 
@@ -254,6 +266,33 @@ class RideService {
     }
   }
 
+  /// Select Dropping Point API: POST /api/rides/:id/dropping-points
+  static Future<Map<String, dynamic>> getDroppingPoints({
+    required String rideId,
+    String? boardingPointId,
+    String? boardingPointName,
+    int? stopNumber,
+    required int seatsCount,
+  }) async {
+    try {
+      final payload = <String, dynamic>{
+        if (boardingPointId != null && boardingPointId.isNotEmpty)
+          'boardingPointId': boardingPointId,
+        if (boardingPointName != null && boardingPointName.isNotEmpty)
+          'boardingPointName': boardingPointName,
+        if (stopNumber != null && stopNumber > 0) 'stopNumber': stopNumber,
+        'seatsCount': seatsCount,
+      };
+      return await ApiService.post('/rides/$rideId/dropping-points', payload);
+    } catch (e) {
+      return {
+        'success': false,
+        'message': 'Failed to load dropping points: $e',
+        'droppingPoints': [],
+      };
+    }
+  }
+
   /// Search Configuration & Placeholders API: GET /api/rides/search-config (or /api/rides/search-metadata)
   static Future<Map<String, dynamic>> getSearchConfig() async {
     try {
@@ -278,6 +317,9 @@ class RideService {
     required String emailID,
     required int numberOfSeats,
     required String boardingPoint,
+    String? boardingPointId,
+    String? droppingPoint,
+    String? droppingPointId,
     required String destination,
     String? quoteId,
     List<Map<String, dynamic>>? passengerDetailsList,
@@ -317,6 +359,12 @@ class RideService {
           'passengerDetails': passList,
           'contactPhone': phoneNumber,
           'paymentMethod': paymentMethod ?? 'PAY_TO_DRIVER',
+          if (boardingPointId != null && boardingPointId.isNotEmpty)
+            'boardingPointId': boardingPointId,
+          if (droppingPoint != null && droppingPoint.isNotEmpty)
+            'droppingPoint': droppingPoint,
+          if (droppingPointId != null && droppingPointId.isNotEmpty)
+            'droppingPointId': droppingPointId,
         };
 
         // Try POST /rides/:rideId/bookings
@@ -349,6 +397,12 @@ class RideService {
         "numberOfSeats": numberOfSeats,
         "seats": numberOfSeats,
         "boardingPoint": boardingPoint,
+        if (boardingPointId != null && boardingPointId.isNotEmpty)
+          "boardingPointId": boardingPointId,
+        if (droppingPoint != null && droppingPoint.isNotEmpty)
+          "droppingPoint": droppingPoint,
+        if (droppingPointId != null && droppingPointId.isNotEmpty)
+          "droppingPointId": droppingPointId,
         "destination": destination,
         "pickup": (pickup != null && pickup.isNotEmpty) ? pickup : boardingPoint,
         "customerPickupAddress": effectivePickupAddress,
@@ -395,10 +449,13 @@ class RideService {
           final freshQuoteRes = await quoteFare(
             rideId: cleanRideId.isNotEmpty ? cleanRideId : rideId,
             pickupName: effectivePickupAddress,
+            boardingPointId: boardingPointId,
             dropoffName: effectiveDropAddress,
+            droppingPointId: droppingPointId,
             seatsCount: numberOfSeats,
             isDoorstepPickup: doorstepPickupRequested ?? false,
             isDoorstepDrop: doorstepPickupRequested ?? false,
+            isWholeCar: isWholeCar,
           );
 
           if (freshQuoteRes['success'] == true && freshQuoteRes['data'] != null) {
@@ -632,7 +689,11 @@ class RideService {
       emailID: session.passengerEmail,
       numberOfSeats: session.seatsCount,
       boardingPoint: session.boardingPoint.isNotEmpty ? session.boardingPoint : session.pickup,
+      boardingPointId: session.boardingPointId.isNotEmpty ? session.boardingPointId : null,
+      droppingPoint: session.droppingPoint.isNotEmpty ? session.droppingPoint : null,
+      droppingPointId: session.droppingPointId.isNotEmpty ? session.droppingPointId : null,
       destination: session.destination,
+      quoteId: session.quoteId.isNotEmpty ? session.quoteId : null,
       pickup: session.pickup,
       customerPickupAddress: session.customerPickupAddress,
       customerDropAddress: session.customerDropAddress,
@@ -870,6 +931,7 @@ class RideService {
     required int selectedRouteIndex,
     required String selectedRouteId,
     required String departs,
+    List<String>? dates,
     required String departureTime,
     required int seats,
     required double pricePerSeat,
@@ -886,6 +948,7 @@ class RideService {
         'selectedRouteIndex': selectedRouteIndex,
         'selectedRouteId': selectedRouteId,
         'departs': departs,
+        if (dates != null && dates.isNotEmpty) 'dates': dates,
         'departureTime': departureTime,
         'seats': seats,
         'pricePerSeat': pricePerSeat,
@@ -1239,9 +1302,12 @@ class RideService {
     try {
       final response = await ApiService.put('/rides/$rideId', updateData);
       if (response['success'] == true) return response;
-      // Fallback to PATCH if PUT is not defined
-      final patchResponse = await ApiService.patch('/rides/$rideId', updateData);
-      return patchResponse;
+      // Fallback to PATCH only if PUT route/method is not supported
+      final statusCode = response['statusCode'];
+      if (statusCode == 404 || statusCode == 405) {
+        return await ApiService.patch('/rides/$rideId', updateData);
+      }
+      return response;
     } catch (e) {
       return {
         'success': false,
@@ -2386,6 +2452,28 @@ class RideService {
       return res;
     } catch (e) {
       return {'success': false, 'message': 'Failed to fetch live locations: $e'};
+    }
+  }
+
+  /// Mark a booked passenger seat as vacant and open it back for booking:
+  /// POST /api/rides/:rideId/passengers/:bookingId/mark-vacant
+  static Future<Map<String, dynamic>> markSeatAsVacant({
+    required String rideId,
+    required String bookingId,
+    required String reason,
+  }) async {
+    try {
+      final cleanRide = Uri.encodeComponent(rideId.trim());
+      final cleanBooking = Uri.encodeComponent(bookingId.trim());
+      return await ApiService.post(
+        '/rides/$cleanRide/passengers/$cleanBooking/mark-vacant',
+        {'reason': reason.trim()},
+      );
+    } catch (e) {
+      return {
+        'success': false,
+        'message': 'Failed to mark seat as vacant: $e',
+      };
     }
   }
 }
